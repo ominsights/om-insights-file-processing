@@ -12,3 +12,7 @@ dependency-injector~=4.46.0
 pydantic~=1.10.21
 mangum~=0.19.0
 uvicorn~=0.34.0
+
+# System dependencies (Install manually)
+# MacOS: brew install skopeo
+# Ubuntu: sudo apt install skopeo

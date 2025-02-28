@@ -1,10 +1,10 @@
-# Use the official AWS Lambda Python 3.9 image
+# Use the ARM64 version of the Lambda Python 3.9 image
 FROM public.ecr.aws/lambda/python:3.9-x86_64
 
 # Set working directory to /var/task
 WORKDIR /var/task
 
-# Copy only the requirements file first to leverage Docker cache
+# Install the function's dependencies
 COPY requirements.txt .
 
 # Install dependencies
