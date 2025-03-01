@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 import os
-import aws_cdk as cdk
-from network_stack import NetworkStack
-from backend_stack import OmInsightsBackendStack
+from aws_cdk import App, Environment
+from base_infrastructure_stack import BaseInfrastructureStack
 
-app = cdk.App()
+app = App()
 
-# Create the network stack
-network_stack = NetworkStack(app, "NetworkStack")
+# Define your AWS environment
+env = Environment(
+    account=os.environ.get("CDK_DEFAULT_ACCOUNT", ""),
+    region=os.environ.get("CDK_DEFAULT_REGION", "us-east-1")
+)
 
-# Create the backend stack, passing the VPC from the network stack
-backend_stack = OmInsightsBackendStack(app, "BackendStack", vpc=network_stack.vpc)
-
-# Add dependencies
-backend_stack.add_dependency(network_stack)
+# Create the base infrastructure stack
+base_infra = BaseInfrastructureStack(app, "OmniInsightsBaseInfraStack", env=env)
 
 app.synth()

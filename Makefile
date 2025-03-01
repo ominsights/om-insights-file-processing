@@ -21,6 +21,7 @@ AWS := aws
 CDK := cdk
 
 # Get the Lambda function name from the directory name and convert to lowercase
+#TODO: use the path of the lambda you want to deploy
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 
 # ECR repository naming - following best practices
@@ -165,7 +166,6 @@ cdk-deploy-network:
 		NetworkStack
 
 # Deploy only the backend stack
-# Deploy only the backend stack
 cdk-deploy-backend:
 	@echo "========================================="
 	@echo "🚀 Starting backend deployment..."
@@ -173,7 +173,6 @@ cdk-deploy-backend:
 	@echo ""
 
 	@echo "🔄 Building and pushing Docker image..."
-	@make docker-build
 	@make docker-push
 	@echo "✅ Docker build and push completed."
 	@echo ""
@@ -184,13 +183,15 @@ cdk-deploy-backend:
 
 	@echo "📂 Changing to infrastructure directory..."
 	cd infrastructure && \
-		echo "🚀 Running CDK deploy for BackendStack..." && \
-		$(CDK) deploy --app "python app.py" \
-			-c ecr_repo_name=$(ECR_REPO_NAME) \
-			-c lambda_image_name=$(LAMBDA_IMAGE_NAME) \
-			-c image_tag=$(IMAGE_TAG) \
-			--output cdk.out-$(IMAGE_TAG) \
-			BackendStack --require-approval never
+	    echo "🚀 Running CDK deploy for BackendStack..." && \
+	    $(CDK) deploy --app "python app.py" \
+	        -c ecr_repo_name=$(ECR_REPO_NAME) \
+	        -c lambda_image_name=$(LAMBDA_IMAGE_NAME) \
+	        -c image_tag=$(IMAGE_TAG) \
+	        -c aws_account_id=$(AWS_ACCOUNT_ID) \
+	        -c aws_region=$(AWS_REGION) \
+	        --output cdk.out-$(IMAGE_TAG) \
+	        BackendStack --require-approval never
 
 	@echo ""
 	@echo "✅ Backend deployment completed successfully!"

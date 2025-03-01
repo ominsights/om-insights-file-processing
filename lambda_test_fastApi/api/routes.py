@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from dependency_injector.wiring import inject, Provide
-from lambda_test_fastApi_ASGI.dependency_injection.container import Container
-from lambda_test_fastApi_ASGI.services.service import Service
-from lambda_test_fastApi_ASGI.models.item import Item, ItemCreate
+from lambda_test_fastApi.dependency_injection.container import Container
+from lambda_test_fastApi.services.service import Service
+from lambda_test_fastApi.models.item import Item, ItemCreate
 from typing import List
 
 router = APIRouter()

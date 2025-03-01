@@ -7,7 +7,6 @@ from aws_cdk import (
     aws_logs as logs,
     aws_iam as iam,
     Duration,
-    RemovalPolicy,
     CfnOutput,
     Tags
 )
@@ -77,8 +76,8 @@ class OmInsightsBackendStack(Stack):
                 "ENVIRONMENT": environment,
                 "PROJECT_NAME": project_name,
                 "VERSION": image_tag.split('-v')[1].split('-')[0] if '-v' in image_tag else 'unknown',
-                "AWS_ACCOUNT_ID": aws_account,
-                "REGION_NAME": aws_region
+                "AWS_ACCOUNT_ID": aws_account or "",  # Use aws_account from context instead of os.environ
+                "REGION_NAME": aws_region or "us-east-1"  # Provide a default region if aws_region is null
             },
             vpc=self.vpc,
             vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),

@@ -2,13 +2,13 @@
 # It defines how different components of the application are wired together, promoting modularity and testability.
 
 from dependency_injector import containers, providers
-from lambda_test_fastApi_ASGI.repository.repository import Repository
-from lambda_test_fastApi_ASGI.services.service import Service
+from lambda_test_fastApi.repository.repository import Repository
+from lambda_test_fastApi.services.service import Service
 
 class Container(containers.DeclarativeContainer):
     # Wiring configuration specifies which modules should be wired with the container.
     # This allows the container to inject dependencies into these modules automatically.
-    wiring_config = containers.WiringConfiguration(modules=["lambda_test_fastApi_ASGI.src.lambda.main"])
+    wiring_config = containers.WiringConfiguration(modules=["lambda_test_fastApi.src.lambda.main"])
 
     # Define a Singleton provider for the Repository class.
     # This ensures that only one instance of the Repository is created and shared across the application.
