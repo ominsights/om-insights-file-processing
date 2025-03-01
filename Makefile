@@ -1,29 +1,65 @@
-.PHONY: install run test clean lint format all cdk-synth cdk-deploy cdk-diff cdk-destroy infra
+# sed -i '' 's/^    /\t/g' Makefile --> run this to format
+.PHONY: install run test clean lint format all cdk-synth cdk-deploy cdk-diff cdk-destroy infra deploy-all
 
 PYTHON := /usr/bin/python3
 PIP := /usr/bin/pip3
+
+# Project settings
+PROJECT_NAME := omni-insights
+VERSION := 0.1.0
+ENV ?= dev
+
+# Available environments
+ENVIRONMENTS := dev staging prod
+
 # AWS and Docker settings
 AWS_ACCOUNT_ID := $(shell aws sts get-caller-identity --query Account --output text)
-AWS_REGION := us-east-1
-DOCKER := docker
+AWS_REGION ?= us-east-1
+# Find Docker in PATH dynamically
+DOCKER := $(shell which docker 2>/dev/null || echo "docker")
 AWS := aws
 CDK := cdk
 
 # Get the Lambda function name from the directory name and convert to lowercase
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 
-# UUID file and generation
-UUID_FILE := .ecr_uuid
-UUID := $(shell [ -f $(UUID_FILE) ] && cat $(UUID_FILE) || (uuidgen | tr '[:upper:]' '[:lower:]' | tee $(UUID_FILE)))
-
-# Generate ECR repository name
-ECR_REPO_NAME := $(LAMBDA_FUNCTION_NAME)-$(UUID)
+# ECR repository naming - following best practices
+ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 
 # Set Lambda image name to be the same as the function name
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
 
-# Image tag (using git commit hash)
-IMAGE_TAG := $(shell git rev-parse --short HEAD)
+# Image tag with environment, version and git commit hash for traceability
+IMAGE_TAG := $(ENV)-v$(VERSION)-$(shell git rev-parse --short HEAD)
+
+# CDK context parameters
+CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
+	           --context environment=$(ENV) \
+	           --context ecr_repo_name=$(ECR_REPO_NAME) \
+	           --context lambda_image_name=$(LAMBDA_IMAGE_NAME) \
+	           --context image_tag=$(IMAGE_TAG) \
+	           --context aws_account=$(AWS_ACCOUNT_ID) \
+	           --context aws_region=$(AWS_REGION)
+# Start Docker application (macOS specific)
+docker-start:
+	@echo "Starting Docker application..."
+	@if [ "$$(uname)" = "Darwin" ]; then \
+	    open -a Docker; \
+	    echo "Waiting for Docker to start..."; \
+	    sleep 10; \
+	    echo "Docker should be running now."; \
+	else \
+	    echo "This command is only supported on macOS. On other platforms, please start Docker manually."; \
+	fi
+
+# Login to Docker
+docker-login:
+	@echo "Logging in to Docker..."
+	$(DOCKER) login
+
+# Combined command to ensure Docker is running and logged in
+ensure-docker: docker-start docker-login
+	@echo "Docker is ready to use."
 
 install:
 	$(PIP) install -r requirements.txt
@@ -61,7 +97,7 @@ format:
 
 all: install lint format test run
 # Docker build and push
-docker-build:
+docker-build: ensure-docker
 	$(DOCKER) build --platform linux/amd64 -t $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) .
 # Add this new command to create the ECR repository if it doesn't exist
 create-ecr-repo:
@@ -97,10 +133,10 @@ verify-image-format:
 verify-ecr-image:
 	@echo "Verifying image in ECR: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)"
 	@if $(AWS) ecr describe-images --repository-name $(ECR_REPO_NAME) --image-ids imageTag=$(IMAGE_TAG) --region $(AWS_REGION) > /dev/null 2>&1; then \
-        echo "✅ Image exists in ECR"; \
+	    echo "✅ Image exists in ECR"; \
 	else \
-        echo "❌ Image does not exist in ECR"; \
-        exit 1; \
+	    echo "❌ Image does not exist in ECR"; \
+	    exit 1; \
 	fi
 
 # Infrastructure commands
