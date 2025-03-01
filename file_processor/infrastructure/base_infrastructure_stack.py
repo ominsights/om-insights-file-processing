@@ -5,6 +5,7 @@ from aws_cdk import (
     CfnOutput,
     Tags
 )
+from aws_cdk import PhysicalName
 from constructs import Construct
 
 class BaseInfrastructureStack(Stack):
@@ -13,7 +14,7 @@ class BaseInfrastructureStack(Stack):
 
         # Create VPC
         self.vpc = ec2.Vpc(
-            self, "OmniInsightsVpc",
+            self, "OmInsightsVpc",
             ip_addresses=ec2.IpAddresses.cidr("10.0.0.0/16"),  #Updated to use ipAddresses
             max_azs=2,
             subnet_configuration=[
@@ -34,6 +35,7 @@ class BaseInfrastructureStack(Stack):
         # Create IAM Role for Lambda
         self.lambda_role = iam.Role(
             self, "LambdaExecutionRole",
+            role_name=PhysicalName.GENERATE_IF_NEEDED,
             assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
             managed_policies=[
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
@@ -41,10 +43,57 @@ class BaseInfrastructureStack(Stack):
             ]
         )
 
+        # Add permissions for S3
+        self.lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:ListBucket",
+                    "s3:DeleteObject"
+                ],
+                resources=[
+                    "arn:aws:s3:::*/*",
+                    "arn:aws:s3:::*"
+                ]
+            )
+        )
+
+        # Add permissions for SQS
+        self.lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "sqs:SendMessage",
+                    "sqs:ReceiveMessage",
+                    "sqs:DeleteMessage",
+                    "sqs:GetQueueAttributes",
+                    "sqs:GetQueueUrl"
+                ],
+                resources=["arn:aws:sqs:*:*:*"]
+            )
+        )
+
+        # Add permissions for DynamoDB
+        self.lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem",
+                    "dynamodb:DeleteItem",
+                    "dynamodb:Query",
+                    "dynamodb:Scan",
+                    "dynamodb:BatchGetItem",
+                    "dynamodb:BatchWriteItem"
+                ],
+                resources=["arn:aws:dynamodb:*:*:table/*"]
+            )
+        )
+
         # Output VPC ID and Lambda Role ARN
         CfnOutput(self, "VpcId", value=self.vpc.vpc_id)
         CfnOutput(self, "LambdaRoleArn", value=self.lambda_role.role_arn)
 
         # Add Tags
-        Tags.of(self).add("Project", "OmniInsights")
+        Tags.of(self).add("Project", "OmInsights")
         Tags.of(self).add("ManagedBy", "CDK")

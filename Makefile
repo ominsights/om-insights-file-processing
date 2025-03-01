@@ -5,7 +5,7 @@ PYTHON := /usr/bin/python3
 PIP := /usr/bin/pip3
 
 # Project settings
-PROJECT_NAME := omni-insights
+PROJECT_NAME := om-insights
 VERSION := 0.1.0
 ENV ?= dev
 
@@ -142,14 +142,14 @@ verify-ecr-image:
 
 # Infrastructure commands
 # Deploy Lambda Test function
-deploy-lambda-test: docker-push
+deploy-file-processing:
 	@echo "🔍 Verifying image in ECR..."
 	@make verify-ecr-image
 	@echo "========================================="
 	@echo "🚀 Deploying Lambda Test function..."
 	@echo "========================================="
 	@echo ""
-	cd lambda_test/infrastructure && $(CDK) deploy --app "python app.py" \
+	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
 	    -c project_name=$(PROJECT_NAME) \
 	    -c environment=$(ENV) \
 	  	-c ecr_repo_name=$(ECR_REPO_NAME) \
@@ -158,7 +158,7 @@ deploy-lambda-test: docker-push
 	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
 	    -c aws_region=$(AWS_REGION) \
 	    --require-approval never \
-	    OmniInsightsLambdaTestStack
+	    OmInsightsFileProcessingStack
 	@echo ""
 	@echo "✅ Lambda Test deployment completed successfully!"
 	@echo "========================================="

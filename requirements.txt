@@ -7,7 +7,7 @@ flake8==3.9.2
 black==24.3.0
 aws-cdk-lib==2.87.0
 constructs>=10.0.0,<11.0.0
-
+boto3>=1.24.0
 dependency-injector~=4.46.0
 pydantic~=1.10.21
 mangum~=0.19.0
@@ -16,3 +16,7 @@ uvicorn~=0.34.0
 # System dependencies (Install manually)
 # MacOS: brew install skopeo
 # Ubuntu: sudo apt install skopeo
+
+
+
+

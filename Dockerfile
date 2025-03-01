@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy only the necessary files (no hardcoding)
-COPY lambda_test/src/lambda/ .
+COPY file_processor/src/lambda/ .
 # ✅ Ensures main.py is copied to /var/task
 
 # Set the entry point for AWS Lambda (ModuleName.FunctionName)

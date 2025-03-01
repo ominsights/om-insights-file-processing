@@ -2,13 +2,13 @@
 # It defines how different components of the application are wired together, promoting modularity and testability.
 
 from dependency_injector import containers, providers
-from lambda_test.repository.repository import Repository
-from lambda_test.services.service import Service
+from file_processor.repository.repository import Repository
+from file_processor.services.service import Service
 
 class Container(containers.DeclarativeContainer):
     # Wiring configuration specifies which modules should be wired with the container.
     # This allows the container to inject dependencies into these modules automatically.
-    wiring_config = containers.WiringConfiguration(modules=["lambda_test.src.lambda.main"])
+    wiring_config = containers.WiringConfiguration(modules=["file_processor.src.lambda.main"])
 
     # Define a Singleton provider for the Repository class.
     # This ensures that only one instance of the Repository is created and shared across the application.
