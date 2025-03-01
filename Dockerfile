@@ -1,17 +1,16 @@
-# Use the ARM64 version of the Lambda Python 3.9 image
+# Use AWS Lambda base image for Python 3.9
 FROM public.ecr.aws/lambda/python:3.9-x86_64
 
-# Set working directory to /var/task
+# Set working directory to /var/task (default Lambda execution path)
 WORKDIR /var/task
 
-# Install the function's dependencies
-COPY requirements.txt .
-
 # Install dependencies
-RUN pip install -r requirements.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the rest of your application's code
-COPY lambda_test/src/ .
+# Copy only the necessary files (no hardcoding)
+COPY lambda_test/src/lambda/ .
+# ✅ Ensures main.py is copied to /var/task
 
-# Set the CMD to your handler
+# Set the entry point for AWS Lambda (ModuleName.FunctionName)
 CMD ["main.lambda_handler"]

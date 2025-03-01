@@ -11,6 +11,7 @@ from aws_cdk import (
     Tags
 )
 from constructs import Construct
+import uuid
 
 class LambdaTestStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, vpc, lambda_role, **kwargs) -> None:
@@ -28,7 +29,7 @@ class LambdaTestStack(Stack):
         if not ecr_repo_name or not lambda_image_name or not image_tag:
             raise ValueError("ECR repository name, Lambda image name, and image tag must be provided via context.")
 
-            # Add stack tags for better resource management
+        # Add stack tags for better resource management
         Tags.of(self).add('Project', project_name)
         Tags.of(self).add('Environment', environment)
         Tags.of(self).add('ManagedBy', 'CDK')
@@ -39,15 +40,18 @@ class LambdaTestStack(Stack):
             self, "OmInsightsBackendRepo",
             repository_name=ecr_repo_name
         )
-        # Create the Lambda function
-        self.lambda_function = lambda_.Function(
+        
+        # Generate a short unique suffix for the function name
+        # This ensures CloudFormation creates a new function rather than trying to update the existing one
+        unique_id = str(uuid.uuid4())[:8]
+        
+        # Create the Lambda function using DockerImageFunction
+        self.lambda_function = lambda_.DockerImageFunction(
             self, "LambdaTestFunction",
-            function_name=f"{project_name}-lambda-test-{environment}-{self.stack_name}",
-            runtime=lambda_.Runtime.PYTHON_3_9,
-            handler="main.lambda_handler",
-            code=lambda_.Code.from_asset(
-                "../src/lambda",  # ✅ Point to correct folder
-                exclude=["cdk.out", "venv", "node_modules", "__pycache__", "*.pyc", "*.pyo", "*.pyd", "output.json"]
+            function_name=f"{project_name}-lambda-test-{environment}-{unique_id}",
+            code=lambda_.DockerImageCode.from_ecr(
+                repository=repository,
+                tag_or_digest=image_tag
             ),
             timeout=Duration.seconds(30),
             memory_size=256,
