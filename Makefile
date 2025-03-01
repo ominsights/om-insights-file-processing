@@ -1,5 +1,5 @@
 # sed -i '' 's/^    /\t/g' Makefile --> run this to format
-.PHONY: install run test clean lint format all cdk-synth cdk-deploy cdk-diff cdk-destroy infra deploy-all
+.PHONY: install run test clean lint format all cdk-synth cdk-deploy cdk-diff cdk-destroy infra deploy-all deploy-lambda-test deploy-all-lambdas
 
 PYTHON := /usr/bin/python3
 PIP := /usr/bin/pip3
@@ -141,6 +141,29 @@ verify-ecr-image:
 	fi
 
 # Infrastructure commands
+# Deploy Lambda Test function
+deploy-lambda-test: docker-push
+	@echo "🔍 Verifying image in ECR..."
+	@make verify-ecr-image
+	@echo "========================================="
+	@echo "🚀 Deploying Lambda Test function..."
+	@echo "========================================="
+	@echo ""
+	cd lambda_test/infrastructure && $(CDK) deploy --app "python app.py" \
+	    -c project_name=$(PROJECT_NAME) \
+	    -c environment=$(ENV) \
+	  	-c ecr_repo_name=$(ECR_REPO_NAME) \
+	    -c lambda_image_name=$(LAMBDA_IMAGE_NAME) \
+	    -c image_tag=$(IMAGE_TAG) \
+	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
+	    -c aws_region=$(AWS_REGION) \
+	    --require-approval never \
+	    OmniInsightsLambdaTestStack
+	@echo ""
+	@echo "✅ Lambda Test deployment completed successfully!"
+	@echo "========================================="
+
+
 # Synthesize the CloudFormation template
 cdk-synth:
 	cd infrastructure && $(CDK) synth --app "python app.py" \

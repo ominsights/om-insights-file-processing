@@ -4,26 +4,35 @@ import sys
 from aws_cdk import App, Environment
 from lambda_stack import LambdaTestStack
 
-# Add the infrastructure directory to the path to import the base infrastructure stack
-sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "infrastructure"))
-from base_infrastructure_stack import BaseInfrastructureStack
+# Add the parent directory to the path to import the base infrastructure stack
+parent_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(parent_dir)
+
+# Now import the base infrastructure stack
+from infrastructure.base_infrastructure_stack import BaseInfrastructureStack
 
 app = App()
 
-# Define your AWS environment
+# Define AWS environment
 env = Environment(
-    account=os.environ.get("CDK_DEFAULT_ACCOUNT", ""),
-    region=os.environ.get("CDK_DEFAULT_REGION", "us-east-1")
+    account=app.node.try_get_context('aws_account') or os.environ.get("CDK_DEFAULT_ACCOUNT", ""),
+    region=app.node.try_get_context('aws_region') or os.environ.get("CDK_DEFAULT_REGION", "us-east-1")
 )
 
-# Import the base infrastructure stack
-base_infra_stack_name = "OmniInsightsBaseInfraStack"
-base_infra = BaseInfrastructureStack.from_lookup(app, "ImportedBaseInfra", stack_name=base_infra_stack_name)
+# **STEP 1: Deploy Base Infrastructure Stack**
+base_stack = BaseInfrastructureStack(app, "OmniInsightsBaseInfraStack", env=env)
 
-# Create the Lambda stack
-lambda_stack = LambdaTestStack(app, "OmniInsightsLambdaTestStack", 
-                              vpc=base_infra.vpc,
-                              lambda_role=base_infra.lambda_role,
-                              env=env)
+# **STEP 2: Reference VPC and Lambda Role from Base Stack**
+vpc = base_stack.vpc  # Directly use the VPC created in BaseInfrastructureStack
+lambda_role = base_stack.lambda_role  # Directly use the Lambda Role
+
+# **STEP 3: Deploy Lambda Stack**
+lambda_stack = LambdaTestStack(
+    app, 
+    "OmniInsightsLambdaTestStack",
+    vpc=vpc,
+    lambda_role=lambda_role,
+    env=env
+)
 
 app.synth()

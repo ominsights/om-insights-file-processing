@@ -11,10 +11,10 @@ class BaseInfrastructureStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        # Create VPC and other shared infrastructure
+        # Create VPC
         self.vpc = ec2.Vpc(
             self, "OmniInsightsVpc",
-            cidr="10.0.0.0/16",
+            ip_addresses=ec2.IpAddresses.cidr("10.0.0.0/16"),  #Updated to use ipAddresses
             max_azs=2,
             subnet_configuration=[
                 ec2.SubnetConfiguration(
@@ -30,8 +30,8 @@ class BaseInfrastructureStack(Stack):
             ],
             nat_gateways=1
         )
-        
-        # Create a shared IAM role for Lambda functions
+
+        # Create IAM Role for Lambda
         self.lambda_role = iam.Role(
             self, "LambdaExecutionRole",
             assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
@@ -40,11 +40,11 @@ class BaseInfrastructureStack(Stack):
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole")
             ]
         )
-        
-        # Output the VPC ID and Lambda role ARN
+
+        # Output VPC ID and Lambda Role ARN
         CfnOutput(self, "VpcId", value=self.vpc.vpc_id)
         CfnOutput(self, "LambdaRoleArn", value=self.lambda_role.role_arn)
-        
-        # Add tags
+
+        # Add Tags
         Tags.of(self).add("Project", "OmniInsights")
         Tags.of(self).add("ManagedBy", "CDK")

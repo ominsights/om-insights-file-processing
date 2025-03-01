@@ -19,8 +19,6 @@ class LambdaTestStack(Stack):
         # Environment variables
         project_name = self.node.try_get_context('project_name') or 'omni-insights'
         environment = self.node.try_get_context('environment') or 'dev'
-        aws_account = self.node.try_get_context('aws_account')
-        aws_region = self.node.try_get_context('aws_region')
 
         # Retrieve the ECR repository name, Lambda image name, and image tag from context
         ecr_repo_name = self.node.try_get_context('ecr_repo_name')
@@ -44,9 +42,13 @@ class LambdaTestStack(Stack):
         # Create the Lambda function
         self.lambda_function = lambda_.Function(
             self, "LambdaTestFunction",
-            function_name=f"{project_name}-lambda-test-{environment}",
-            handler="lambda_test.src.lambda.main.lambda_handler",
-            code=lambda_.Code.from_asset("../"),  # Include the whole module
+            function_name=f"{project_name}-lambda-test-{environment}-{self.stack_name}",
+            runtime=lambda_.Runtime.PYTHON_3_9,
+            handler="main.lambda_handler",
+            code=lambda_.Code.from_asset(
+                "../src/lambda",  # ✅ Point to correct folder
+                exclude=["cdk.out", "venv", "node_modules", "__pycache__", "*.pyc", "*.pyo", "*.pyd", "output.json"]
+            ),
             timeout=Duration.seconds(30),
             memory_size=256,
             vpc=vpc,

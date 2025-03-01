@@ -25,7 +25,7 @@ class FastApiLambdaStack(Stack):
             function_name=f"{project_name}-fastapi-lambda-{environment}",
             runtime=lambda_.Runtime.PYTHON_3_9,
             handler="lambda_test_fastApi_ASGI.src.lambda.main.lambda_handler",
-            code=lambda_.Code.from_asset("../"),  # Include the whole module
+            code=lambda_.Code.from_asset("../../lambda_test_fastApi_ASGI/"),  # Include the whole module
             timeout=Duration.seconds(30),
             memory_size=512,  # FastAPI might need more memory
             vpc=vpc,
