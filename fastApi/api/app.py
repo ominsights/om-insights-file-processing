@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from mangum import Mangum
 
 # Change this line
-from lambda_test_fastApi.api.routes import router
+from fastApi.api.routes import router
 
 def create_app():
     app = FastAPI()

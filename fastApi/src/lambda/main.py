@@ -5,16 +5,16 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from mangum import Mangum
-from lambda_test_fastApi.api.app import app  # Change this line
+from fastApi.api.app import app  # Change this line
 from fastapi import FastAPI
-from lambda_test_fastApi.dependency_injection.container import Container
-from lambda_test_fastApi.api.routes import router
+from fastApi.dependency_injection.container import Container
+from fastApi.api.routes import router
 
 # Lambda handler
 handler = Mangum(app)
 app = FastAPI()
 container = Container()
-container.wire(modules=["lambda_test_fastApi.api.routes"])
+container.wire(modules=["fastApi.api.routes"])
 app.include_router(router)
 def lambda_handler(event, context):
     return handler(event, context)
