@@ -33,15 +33,15 @@ class Repository:
         """
         try:
             timestamp = int(time.time())  # ✅ Convert to epoch time (integer)
-            processed_timestamp = int(time.time())  # Store as an integer
-
+            # Store processed timestamp in a human-readable format
+            processed_timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")  # Format: YYYY-MM-DD HH:MM:SS
             item = {
                 "business_id": business_id,  # ✅ Partition Key
                 "file_id": file_id,  # ✅ Sort Key
                 "region_tier": f"{region}#{subscription}",
                 "status": status,
                 "upload_timestamp": timestamp,  # ✅ Now stored as Number
-                "processed_timestamp": processed_timestamp,  # ✅ Now stored as Number
+                "processed_timestamp": processed_timestamp,
                 "s3_path": s3_path
             }
             self.table.put_item(Item=item)
