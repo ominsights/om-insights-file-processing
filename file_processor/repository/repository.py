@@ -3,7 +3,8 @@ import os
 import logging
 from datetime import datetime
 from boto3.dynamodb.conditions import Key
-
+import time
+from datetime import datetime
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
@@ -14,30 +15,33 @@ class Repository:
     def __init__(self):
         """Initialize the repository with a DynamoDB table."""
         dynamodb = boto3.resource("dynamodb")
-        self.table_name = os.environ.get("DYNAMODB_TABLE",
-                                         "OmInsightsBaseInfraStack-FileProcessingMetadataDC82806F-OLX0TQGKYSDK")
+        self.table_name = os.environ.get("DYNAMODB_TABLE", "om-insights-file-metadata")
         self.table = dynamodb.Table(self.table_name)
         logger.info(f"✅ Connected to DynamoDB Table: {self.table_name}")
 
-    def save_metadata(self, file_name, region, subscription, status, s3_path):
+    def save_metadata(self, business_id, file_id, region, subscription, status, s3_path):
         """
         Save file processing metadata in DynamoDB.
 
         Args:
-            file_name (str): Name of the file.
+            business_id (str): Unique business identifier.
+            file_id (str): Unique file identifier.
             region (str): Region where the file was uploaded.
             subscription (str): Subscription tier (free, basic, pro).
             status (str): Processing status.
             s3_path (str): S3 path of the uploaded file.
         """
         try:
-            timestamp = datetime.utcnow().isoformat()
+            timestamp = int(time.time())  # ✅ Convert to epoch time (integer)
+            processed_timestamp = int(time.time())  # Store as an integer
+
             item = {
-                "file_name": file_name,  # Changed from file_id to file_name to match the table's key schema
+                "business_id": business_id,  # ✅ Partition Key
+                "file_id": file_id,  # ✅ Sort Key
                 "region_tier": f"{region}#{subscription}",
                 "status": status,
-                "upload_timestamp": timestamp,
-                "processed_timestamp": timestamp,
+                "upload_timestamp": timestamp,  # ✅ Now stored as Number
+                "processed_timestamp": processed_timestamp,  # ✅ Now stored as Number
                 "s3_path": s3_path
             }
             self.table.put_item(Item=item)
@@ -45,18 +49,19 @@ class Repository:
         except Exception as e:
             logger.error(f"❌ Error saving metadata to DynamoDB: {str(e)}", exc_info=True)
 
-    def get_metadata(self, file_name):
+    def get_metadata(self, business_id, file_id):
         """
-        Retrieve file metadata from DynamoDB by file name.
+        Retrieve file metadata from DynamoDB by business ID and file ID.
 
         Args:
-            file_name (str): Name of the file.
+            business_id (str): Unique business identifier.
+            file_id (str): Unique file identifier.
 
         Returns:
             dict: Metadata of the processed file.
         """
         try:
-            response = self.table.get_item(Key={"file_name": file_name})
+            response = self.table.get_item(Key={"business_id": business_id, "file_id": file_id})
             return response.get("Item", {})
         except Exception as e:
             logger.error(f"❌ Error retrieving metadata from DynamoDB: {str(e)}", exc_info=True)

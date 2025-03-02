@@ -21,7 +21,6 @@ AWS := aws
 CDK := cdk
 
 # Get the Lambda function name from the directory name and convert to lowercase
-#TODO: use the path of the geo_region_lambda you want to deploy
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 
 # ECR repository naming - following best practices

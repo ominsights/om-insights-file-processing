@@ -53,7 +53,7 @@ def main():
                                     "arn": "arn:aws:s3:::omni-insights-file-uploads-dev"
                                 },
                                 "object": {
-                                    "key": "guntur/pro/user123/smb_sales_data.csv",
+                                    "key": "guntur/pro/grand_venkatesa/smb_sales_data.csv",
                                     "size": 30010,
                                     "eTag": "a1fce9707868e894598c52a343113f4e",
                                     "versionId": "hL8tAa7MbYL3IKhQnTS3TP0K.M5lvqw.",

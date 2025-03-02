@@ -74,14 +74,14 @@ class FileProcessorService:
 
             logger.info(f"Processing file from Bucket: {bucket_name}, Key: {object_key}")
 
-            # Extract region and subscription from S3 path
+            # Extract region, subscription, and business ID from S3 path
             parts = object_key.split("/")
-            if len(parts) < 3:
+            if len(parts) < 4:
                 logger.warning(f"Skipping file with unexpected path structure: {object_key}")
                 return {"success": False, "error": "Invalid file path structure"}
-            region, subscription, _ = parts[:3]  # Extract region & subscription
 
-            # Validate file extension(only process csv for now)
+            region, subscription, business_id, file_name = parts[:4]
+            # Validate file extension (only process CSV for now)
             if not object_key.lower().endswith('.csv'):
                 logger.warning(f"Skipping non-CSV file: {object_key}")
                 return {"success": True, "skipped": True}
@@ -96,7 +96,7 @@ class FileProcessorService:
 
             # ✅ Store metadata in DynamoDB
             s3_path = f"s3://{bucket_name}/{object_key}"
-            self.repository.save_metadata(object_key, region, subscription, "Processed", s3_path)
+            self.repository.save_metadata(business_id, file_name, region, subscription, "Processed", s3_path)
 
             return {"success": True}
 
