@@ -15,6 +15,47 @@ from constructs import Construct
 import uuid
 
 class FileProcessingStack(Stack):
+    """
+    AWS CDK Stack for deploying file processing infrastructure.
+    
+    This stack creates a Lambda function that processes files from an S3 bucket
+    based on messages received from an SQS queue. The Lambda function is deployed
+    as a Docker container from an ECR repository.
+    
+    Parameters
+    ----------
+    scope : Construct
+        The parent construct (usually an App or a Stage)
+    construct_id : str
+        The ID of the construct within the parent
+    vpc : ec2.Vpc
+        The VPC where the Lambda function will be deployed
+    lambda_role : iam.Role
+        The IAM role that the Lambda function will assume
+    sqs_queue : sqs.Queue
+        The SQS queue that will trigger the Lambda function
+    file_bucket : s3.Bucket
+        The S3 bucket where files will be stored and processed
+    **kwargs
+        Additional keyword arguments to pass to the parent Stack constructor
+        
+    Returns
+    -------
+    None
+    
+    Attributes
+    ----------
+    vpc : ec2.Vpc
+        The VPC used by the stack
+    lambda_role : iam.Role
+        The IAM role used by the Lambda function
+    sqs_queue : sqs.Queue
+        The SQS queue used to trigger the Lambda function
+    file_bucket : s3.Bucket
+        The S3 bucket used for file storage
+    file_processor_lambda : lambda_.DockerImageFunction
+        The Lambda function that processes files
+    """
     def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, sqs_queue: sqs.Queue, file_bucket: s3.Bucket, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
@@ -83,8 +124,8 @@ class FileProcessingStack(Stack):
             "SqsEventSource",
             target=self.file_processor_lambda,
             event_source_arn=self.sqs_queue.queue_arn,
-            batch_size=10,
-            max_batching_window=Duration.seconds(30)
+            batch_size=5,
+            max_batching_window=Duration.seconds(120)
         )
 
         # Outputs
