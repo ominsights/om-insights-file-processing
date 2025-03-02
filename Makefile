@@ -158,7 +158,7 @@ deploy-file-processing:
 	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
 	    -c aws_region=$(AWS_REGION) \
 	    --require-approval never \
-	    OmInsightsFileProcessingStack
+	    OmInsightsBaseInfraStack OmInsightsFileProcessingStack
 	@echo ""
 	@echo "✅ Lambda Test deployment completed successfully!"
 	@echo "========================================="
