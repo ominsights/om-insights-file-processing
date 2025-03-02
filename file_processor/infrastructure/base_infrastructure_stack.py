@@ -24,7 +24,8 @@ class BaseInfrastructureStack(Stack):
             nat_gateways=1,
             subnet_configuration=[
                 ec2.SubnetConfiguration(name="PublicSubnet", subnet_type=ec2.SubnetType.PUBLIC, cidr_mask=24),
-                ec2.SubnetConfiguration(name="PrivateSubnet", subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS, cidr_mask=24),
+                ec2.SubnetConfiguration(name="PrivateSubnet", subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
+                                        cidr_mask=24),
             ]
         )
 
@@ -78,14 +79,63 @@ class BaseInfrastructureStack(Stack):
             ]
         )
 
-        # ✅ Create **DynamoDB Table** Here to Prevent Cyclic Dependency
-        self.file_metadata_table = dynamodb.Table(
-            self,
-            "FileProcessingMetadata",
-            partition_key=dynamodb.Attribute(name="file_name", type=dynamodb.AttributeType.STRING),
-            removal_policy=RemovalPolicy.RETAIN
-        )
+        # ✅ Dynamodb Table Creation (Modular - Use if Exists, Otherwise Create)
+        table_name = "om-insights-file-metadata"
+
+        # Check if the table already exists
+        existing_table = dynamodb.Table.from_table_name(self, "ExistingFileMetadataTable", table_name)
+
+        if existing_table:
+            self.file_metadata_table = existing_table
+            CfnOutput(self, "DynamoDBTableStatus", value=f"Reusing existing table: {table_name}")
+        else:
+            # ✅ Create New Table with Optimized Schema
+            self.file_metadata_table = dynamodb.Table(
+                self,
+                "FileProcessingMetadata",
+                table_name=table_name,
+                partition_key=dynamodb.Attribute(name="business_id", type=dynamodb.AttributeType.STRING),
+                sort_key=dynamodb.Attribute(name="file_id", type=dynamodb.AttributeType.STRING),
+                # Supports multiple file entries
+                billing_mode=dynamodb.BillingMode.PROVISIONED,  # Start with provisioned, can adjust later
+                read_capacity=5,
+                write_capacity=5,
+                removal_policy=RemovalPolicy.RETAIN,
+                time_to_live_attribute="ttl",  # ✅ Auto-expiry of old data
+            )
+
+            # ✅ Enable Auto-Scaling for Read/Write Capacity
+            read_scaling = self.file_metadata_table.auto_scale_read_capacity(
+                min_capacity=5, max_capacity=100
+            )
+            read_scaling.scale_on_utilization(target_utilization_percent=70)
+
+            write_scaling = self.file_metadata_table.auto_scale_write_capacity(
+                min_capacity=5, max_capacity=100
+            )
+            write_scaling.scale_on_utilization(target_utilization_percent=70)
+
+            # ✅ GSI for Region-Based AI Queries
+            self.file_metadata_table.add_global_secondary_index(
+                index_name="RegionTierIndex",
+                partition_key=dynamodb.Attribute(name="region_tier", type=dynamodb.AttributeType.STRING),
+                sort_key=dynamodb.Attribute(name="upload_timestamp", type=dynamodb.AttributeType.NUMBER),
+                projection_type=dynamodb.ProjectionType.ALL,
+            )
+
+            # ✅ LSI for Querying by File Type (E.g., Sales, Inventory, etc.)
+            self.file_metadata_table.add_local_secondary_index(
+                index_name="FileTypeIndex",
+                sort_key=dynamodb.Attribute(name="file_type", type=dynamodb.AttributeType.STRING),
+                projection_type=dynamodb.ProjectionType.ALL,
+            )
+
+            CfnOutput(self, "DynamoDBTableStatus", value=f"Created new table: {table_name}")
+
+        # ✅ Attach IAM Policy for Lambda to Access DynamoDB
+        self.file_metadata_table.grant_read_write_data(self.lambda_role)
 
         # ✅ Outputs
         CfnOutput(self, "BucketName", value=self.file_bucket.bucket_name)
         CfnOutput(self, "LambdaRoleArn", value=self.lambda_role.role_arn)
+        CfnOutput(self, "FileMetadataTableName", value=self.file_metadata_table.table_name)
