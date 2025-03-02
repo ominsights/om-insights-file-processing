@@ -5,6 +5,7 @@ from aws_cdk import (
     aws_s3 as s3,
     aws_iam as iam,
     aws_s3_notifications as s3n,
+    aws_dynamodb as dynamodb,
     Duration,
     RemovalPolicy,
     CfnOutput
@@ -15,7 +16,7 @@ class BaseInfrastructureStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        # ✅ Create a VPC for Lambda & Future Services
+        # ✅ Create a VPC
         self.vpc = ec2.Vpc(
             self,
             "OmInsightsVpc",
@@ -27,7 +28,7 @@ class BaseInfrastructureStack(Stack):
             ]
         )
 
-        # ✅ Create the S3 Bucket (with structured folders for regions)
+        # ✅ Create the S3 Bucket
         bucket_name = "omni-insights-file-uploads-dev"
         self.file_bucket = s3.Bucket(
             self,
@@ -59,7 +60,7 @@ class BaseInfrastructureStack(Stack):
                 )
                 self.sqs_queues[queue_name] = sqs_queue
 
-                # ✅ Attach S3 Event Notifications to Correct SQS Queue
+                # ✅ Attach S3 Event Notifications to SQS Queue
                 self.file_bucket.add_event_notification(
                     s3.EventType.OBJECT_CREATED,
                     s3n.SqsDestination(sqs_queue),
@@ -77,12 +78,12 @@ class BaseInfrastructureStack(Stack):
             ]
         )
 
-        # ✅ Allow Lambda to Access S3 & SQS
-        self.lambda_role.add_to_policy(
-            iam.PolicyStatement(
-                actions=["s3:GetObject", "s3:PutObject"],
-                resources=[self.file_bucket.bucket_arn + "/*"]
-            )
+        # ✅ Create **DynamoDB Table** Here to Prevent Cyclic Dependency
+        self.file_metadata_table = dynamodb.Table(
+            self,
+            "FileProcessingMetadata",
+            partition_key=dynamodb.Attribute(name="file_name", type=dynamodb.AttributeType.STRING),
+            removal_policy=RemovalPolicy.RETAIN
         )
 
         # ✅ Outputs
