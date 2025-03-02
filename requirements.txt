@@ -1,22 +1,15 @@
-# Add your project dependencies here
-# For example:
-requests==2.32.0
-fastapi==0.68.0
-pytest==6.2.5
-flake8==3.9.2
-black==24.3.0
+# AWS SDK and Infrastructure Dependencies
 aws-cdk-lib==2.87.0
 constructs>=10.0.0,<11.0.0
-boto3>=1.24.0
-dependency-injector~=4.46.0
-pydantic~=1.10.21
-mangum~=0.19.0
-uvicorn~=0.34.0
+boto3>=1.24.0  # AWS SDK for Python
 
-# System dependencies (Install manually)
-# MacOS: brew install skopeo
-# Ubuntu: sudo apt install skopeo
+# Python Utilities
+requests==2.32.0  # Required if Lambda makes API calls
+pydantic~=1.10.21  # Data validation (used in AWS SDK operations)
 
+# Dependency Injection
+dependency-injector~=4.46.0  # Required for DI pattern in your Python OOP
 
-
-
+# Formatting & Linting (Development only)
+black==24.3.0  # Code formatter
+flake8==3.9.2  # Linter (Optional: Used only in development)

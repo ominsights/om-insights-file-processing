@@ -133,7 +133,7 @@ deploy-lambda-update: docker-push
 cdk-synth:
 	cd infrastructure && $(CDK) synth --app "python app.py" $(CDK_CONTEXT) --output cdk.out-$(IMAGE_TAG)
 
-# 🚀 Deploy Base Infrastructure Stack
+# 🚀 Deploy Base Infrastructure Stack (VPC, S3, SQS, IAM)
 cdk-deploy-infra:
 	@echo "🚀 Deploying Base Infrastructure Stack..."
 	cd infrastructure && $(CDK) deploy --app "python app.py" $(CDK_CONTEXT) --require-approval never OmInsightsBaseInfraStack
@@ -144,10 +144,6 @@ cdk-deploy-processing:
 	@echo "🚀 Deploying File Processing Stack..."
 	cd infrastructure && $(CDK) deploy --app "python app.py" $(CDK_CONTEXT) --require-approval never OmInsightsFileProcessingStack
 	@echo "✅ File Processing Deployment Completed!"
-
-# 🧐 Show Differences Between Deployed and Local Stack
-cdk-diff:
-	cd infrastructure && $(CDK) diff --app "python app.py" $(CDK_CONTEXT)
 
 # ❌ Destroy Base Infrastructure Stack
 cdk-destroy-infra:
@@ -170,13 +166,3 @@ deploy-infra-all: cdk-synth cdk-deploy-infra cdk-deploy-processing
 
 # 🔄 Full Infrastructure Destroy
 destroy-infra-all: cdk-destroy-infra cdk-destroy-processing
-
-# 📜 Print Environment Variables for Debugging
-print-vars:
-	@echo "🔎 Debugging Variables:"
-	@echo "LAMBDA_FUNCTION_NAME: $(LAMBDA_FUNCTION_NAME)"
-	@echo "ECR_REPO_NAME: $(ECR_REPO_NAME)"
-	@echo "LAMBDA_IMAGE_NAME: $(LAMBDA_IMAGE_NAME)"
-	@echo "IMAGE_TAG: $(IMAGE_TAG)"
-	@echo "AWS_REGION: $(AWS_REGION)"
-	@echo "AWS_ACCOUNT_ID: $(AWS_ACCOUNT_ID)"
