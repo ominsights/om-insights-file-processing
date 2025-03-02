@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 import os
+import sys
+
 from aws_cdk import App, Environment, Tags
+# Add the parent directory to the path to properly import the stacks
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from infrastructure.stacks.base_infrastructure_stack import BaseInfrastructureStack
 from infrastructure.stacks.s3_stack import S3Stack
 from stacks.sqs_stack import SqsStack

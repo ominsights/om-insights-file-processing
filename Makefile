@@ -141,12 +141,27 @@ verify-ecr-image:
 	fi
 
 # Infrastructure commands
-# Deploy Lambda Test function
-deploy-file-processing:
+deploy-file-processing-infra:
+	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
+	    -c project_name=$(PROJECT_NAME) \
+	    -c environment=$(ENV) \
+	  	-c ecr_repo_name=$(ECR_REPO_NAME) \
+	    -c lambda_image_name=$(LAMBDA_IMAGE_NAME) \
+	    -c image_tag=$(IMAGE_TAG) \
+	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
+	    -c aws_region=$(AWS_REGION) \
+	    --require-approval never \
+	    OmInsightsBaseInfraStack
+	@echo ""
+	@echo "✅ file-processing infra deployment completed successfully!"
+	@echo "========================================="
+
+
+deploy-file-processing: docker-push
 	@echo "🔍 Verifying image in ECR..."
 	@make verify-ecr-image
 	@echo "========================================="
-	@echo "🚀 Deploying Lambda Test function..."
+	@echo "🚀 Deploying File processing function..."
 	@echo "========================================="
 	@echo ""
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
@@ -158,9 +173,9 @@ deploy-file-processing:
 	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
 	    -c aws_region=$(AWS_REGION) \
 	    --require-approval never \
-	    OmInsightsBaseInfraStack OmInsightsFileProcessingStack
+	    OmInsightsFileProcessingStack
 	@echo ""
-	@echo "✅ Lambda Test deployment completed successfully!"
+	@echo "✅ File processing deployment completed successfully!"
 	@echo "========================================="
 
 

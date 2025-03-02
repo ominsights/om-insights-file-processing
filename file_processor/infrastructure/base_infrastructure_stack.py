@@ -15,10 +15,27 @@ class BaseInfrastructureStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        # Define VPC
-        self.vpc = ec2.Vpc(self, "OmInsightsVpc", max_azs=2)
+        # ✅ VPC with Public and Private Subnets
+        self.vpc = ec2.Vpc(
+            self,
+            "OmInsightsVpc",
+            max_azs=2,
+            nat_gateways=1,
+            subnet_configuration=[
+                ec2.SubnetConfiguration(
+                    name="PublicSubnet",
+                    subnet_type=ec2.SubnetType.PUBLIC,
+                    cidr_mask=24
+                ),
+                ec2.SubnetConfiguration(
+                    name="PrivateSubnet",
+                    subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
+                    cidr_mask=24
+                )
+            ]
+        )
 
-        # Define IAM Role for Lambda
+        # ✅ IAM Role for Lambda
         self.lambda_role = iam.Role(
             self,
             "LambdaExecutionRole",
@@ -29,7 +46,7 @@ class BaseInfrastructureStack(Stack):
             ]
         )
 
-        # Move SQS Queue creation here to avoid cyclic dependency
+        # ✅ Ensure SQS queue is properly created
         self.sqs_queue = sqs.Queue(
             self,
             "FileProcessingQueue",
@@ -38,7 +55,7 @@ class BaseInfrastructureStack(Stack):
             retention_period=Duration.days(14)
         )
 
-        # **Move S3 Bucket to Base Stack**
+        # ✅ Ensure S3 Bucket is properly created
         self.file_bucket = s3.Bucket(
             self,
             "FileUploadBucket",
@@ -54,6 +71,8 @@ class BaseInfrastructureStack(Stack):
                 )
             ]
         )
+        # ✅ Fix: Explicitly use SQS queue ARN instead of manually referencing URLs
+        self.sqs_queue.grant_send_messages(self.lambda_role)
 
         # **Configure S3 to send event notifications to SQS**
         self.file_bucket.add_event_notification(
