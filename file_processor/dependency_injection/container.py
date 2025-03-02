@@ -5,17 +5,17 @@ from file_processor.services.file_processor_service import FileProcessorService
 import boto3
 
 class Container(containers.DeclarativeContainer):
+    """
+    Dependency Injection Container for managing application dependencies.
+    """
     # ✅ Ensure proper wiring by referencing 'main' correctly.
-    # Update wiring configuration to use the correct module path
     wiring_config = containers.WiringConfiguration(modules=[
         "file_processor.src.geo_region_lambda.main"
     ])
-    # External dependencies
+    # Configuration settings (Optional)
     config = providers.Configuration()
-    
-    # AWS clients
+    # AWS Clients
     s3_client = providers.Factory(boto3.client, "s3")
-
     # Repository Singleton
     repository = providers.Singleton(Repository)
 

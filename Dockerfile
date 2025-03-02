@@ -8,11 +8,8 @@ WORKDIR /var/task
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# ✅ Copy all necessary files while keeping the image lightweight
-COPY file_processor/src/geo_region_lambda/main.py ./
-# Ensures main.py is in /var/task
-COPY file_processor/ ./file_processor/
-# Copy full file_processor module
+# ✅ Copy the entire file_processor module with its package structure
+COPY file_processor/ /var/task/file_processor/
 
-# Set the entry point for AWS Lambda (ModuleName.FunctionName)
-CMD ["main.lambda_handler"]
+# ✅ Ensure the main entry point is properly referenced
+CMD ["file_processor.src.geo_region_lambda.main.lambda_handler"]

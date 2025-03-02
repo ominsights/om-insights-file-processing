@@ -18,7 +18,7 @@ logger.setLevel(logging.INFO)
 
 # ✅ Initialize Dependency Injection Container
 container = Container()
-# Use the full module name for wiring
+container.init_resources()
 container.wire(modules=["file_processor.src.geo_region_lambda.main"])
 
 @inject
@@ -39,6 +39,10 @@ def lambda_handler(
     - JSON response confirming processing.
     """
     try:
+        # ✅ Ensure dependency is correctly resolved
+        if isinstance(file_processor_service, Provide):
+            logger.warning("file_processor_service is not injected properly, resolving manually...")
+            file_processor_service = container.file_processor_service()
         return file_processor_service.process_event(event)
     except Exception as e:
         logger.error(f"Unhandled exception in lambda_handler: {str(e)}", exc_info=True)
