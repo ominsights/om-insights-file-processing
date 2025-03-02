@@ -3,6 +3,7 @@ from file_processor.repository.repository import Repository
 from file_processor.services.service import Service
 from file_processor.services.file_processor_service import FileProcessorService
 import boto3
+import os
 
 class Container(containers.DeclarativeContainer):
     """
@@ -16,13 +17,20 @@ class Container(containers.DeclarativeContainer):
     config = providers.Configuration()
     # AWS Clients
     s3_client = providers.Factory(boto3.client, "s3")
-    # Repository Singleton
-    repository = providers.Singleton(Repository)
+    dynamodb_client = providers.Factory(boto3.resource, "dynamodb")
 
-    # Service Singleton
-    service = providers.Singleton(Service, repository=repository)
+    # ✅ Repository Singleton (Manages DynamoDB table)
+    repository = providers.Singleton(
+        Repository
+    )
 
-    # ✅ Ensure file_processor_service correctly resolves dependencies
+    # ✅ Service Singleton
+    service = providers.Singleton(
+        Service,
+        repository=repository
+    )
+
+    # ✅ File Processor Service (Includes S3 and Repository for DynamoDB)
     file_processor_service = providers.Singleton(
         FileProcessorService,
         s3_client=s3_client,
