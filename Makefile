@@ -178,7 +178,24 @@ deploy-file-processing: docker-push
 	@echo "✅ File processing deployment completed successfully!"
 	@echo "========================================="
 
+# Deploy updated Lambda code without full CDK redeployment
+deploy-file-processing-update: docker-push
+	@echo "========================================="
+	@echo "🚀 Updating File Processing Lambda function with new Docker image..."
+	@echo "========================================="
+	@echo ""
 
+	# Ensure image exists in ECR before updating Lambda
+	@make verify-ecr-image
+
+	# Update Lambda function to use the new image
+	$(AWS) lambda update-function-code \
+	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+
+	@echo ""
+	@echo "✅ Lambda function updated successfully!"
+	@echo "========================================="
 # Synthesize the CloudFormation template
 cdk-synth:
 	cd infrastructure && $(CDK) synth --app "python app.py" \

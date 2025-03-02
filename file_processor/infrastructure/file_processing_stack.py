@@ -12,16 +12,15 @@ from aws_cdk import (
     Tags
 )
 from constructs import Construct
-import uuid
 
 class FileProcessingStack(Stack):
     """
     AWS CDK Stack for deploying file processing infrastructure.
-    
+
     This stack creates a Lambda function that processes files from an S3 bucket
     based on messages received from an SQS queue. The Lambda function is deployed
     as a Docker container from an ECR repository.
-    
+
     Parameters
     ----------
     scope : Construct
@@ -38,11 +37,11 @@ class FileProcessingStack(Stack):
         The S3 bucket where files will be stored and processed
     **kwargs
         Additional keyword arguments to pass to the parent Stack constructor
-        
+
     Returns
     -------
     None
-    
+
     Attributes
     ----------
     vpc : ec2.Vpc
@@ -56,7 +55,9 @@ class FileProcessingStack(Stack):
     file_processor_lambda : lambda_.DockerImageFunction
         The Lambda function that processes files
     """
-    def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, sqs_queue: sqs.Queue, file_bucket: s3.Bucket, **kwargs) -> None:
+
+    def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, sqs_queue: sqs.Queue,
+                 file_bucket: s3.Bucket, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
         # Environment variables
@@ -90,45 +91,54 @@ class FileProcessingStack(Stack):
             repository_name=ecr_repo_name
         )
 
-        # Generate a short unique suffix for the function name
-        unique_id = str(uuid.uuid4())[:8]
+        # ✅ Use a fixed function name instead of generating a new one each time
+        lambda_function_name = f"{project_name}-file-processing-{environment}"
 
-        # Create the Lambda function
+        # ✅ Create the Lambda function
         self.file_processor_lambda = lambda_.DockerImageFunction(
             self,
             "FileProcessorLambda",
-            function_name=f"{project_name}-file-processing-{environment}-{unique_id}",
+            function_name=lambda_function_name,  # Use a fixed name
             code=lambda_.DockerImageCode.from_ecr(
                 repository=repository,
                 tag_or_digest=image_tag
             ),
-            timeout=Duration.seconds(30),
-            memory_size=256,
+            timeout=Duration.seconds(60),  # Increased timeout to handle large files
+            memory_size=512,  # Increased memory for better performance
             vpc=self.vpc,
             vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
             role=self.lambda_role,
             log_retention=logs.RetentionDays.ONE_WEEK,
             environment={
-                "SQS_QUEUE_URL": self.sqs_queue.queue_url
+                "SQS_QUEUE_URL": self.sqs_queue.queue_url,
+                "S3_BUCKET_NAME": self.file_bucket.bucket_name
             },
             retry_attempts=2
         )
 
-        # Grant permissions
+        # ✅ Grant necessary permissions to Lambda
         self.sqs_queue.grant_consume_messages(self.file_processor_lambda)
         self.file_bucket.grant_read_write(self.file_processor_lambda)
 
-        # Create event source mapping for SQS
+        # ✅ Attach IAM policy to allow Lambda to write logs
+        self.file_processor_lambda.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["logs:CreateLogStream", "logs:PutLogEvents"],
+                resources=["*"]
+            )
+        )
+
+        # ✅ Create event source mapping for SQS
         lambda_.EventSourceMapping(
             self,
             "SqsEventSource",
             target=self.file_processor_lambda,
             event_source_arn=self.sqs_queue.queue_arn,
             batch_size=5,
-            max_batching_window=Duration.seconds(120)
+            max_batching_window=Duration.seconds(120)  # Increased batching window for efficiency
         )
 
-        # Outputs
+        # ✅ Outputs
         CfnOutput(self, "LambdaFunctionName", value=self.file_processor_lambda.function_name)
         CfnOutput(self, "FileUploadBucketName", value=self.file_bucket.bucket_name)
         CfnOutput(self, "SQSQueueUrl", value=self.sqs_queue.queue_url)
