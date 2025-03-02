@@ -8,7 +8,7 @@ from fastApi.services.service import Service
 class Container(containers.DeclarativeContainer):
     # Wiring configuration specifies which modules should be wired with the container.
     # This allows the container to inject dependencies into these modules automatically.
-    wiring_config = containers.WiringConfiguration(modules=["fastApi.src.lambda.main"])
+    wiring_config = containers.WiringConfiguration(modules=["fastApi.src.geo_region_lambda.main"])
 
     # Define a Singleton provider for the Repository class.
     # This ensures that only one instance of the Repository is created and shared across the application.

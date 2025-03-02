@@ -1,13 +1,13 @@
 import json
-import boto3
-import csv
-import os
 import logging
 import os
 import sys
 from typing import Dict, Any
-# Add the parent directory to the sys.path to resolve the imports
-sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+# Add the project root directory to the sys.path to resolve the imports
+project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.append(project_root)
+
 from dependency_injector.wiring import inject, Provide
 from file_processor.dependency_injection.container import Container
 from file_processor.services.file_processor_service import FileProcessorService
@@ -16,25 +16,24 @@ from file_processor.services.file_processor_service import FileProcessorService
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-# Initialize the container
+# ✅ Initialize Dependency Injection Container
 container = Container()
-container.wire(modules=[__name__])
+# Use the full module name for wiring
+container.wire(modules=["file_processor.src.geo_region_lambda.main"])
 
 @inject
 def lambda_handler(
-    event: Dict[str, Any], 
+    event: Dict[str, Any],
     context: Any,
     file_processor_service: FileProcessorService = Provide[Container.file_processor_service]
 ) -> Dict[str, Any]:
     """
-    Lambda function to process SQS messages triggered by S3 events.
-    
-    Uses dependency injection to delegate processing to the FileProcessorService.
+    AWS Lambda function to process S3 events from SQS.
 
     Parameters:
-    - event: The event data passed by SQS (contains S3 event details).
+    - event: AWS Lambda event object (SQS event containing S3 info).
     - context: AWS Lambda context object.
-    - file_processor_service: Injected service for file processing.
+    - file_processor_service: Injected service for processing files.
 
     Returns:
     - JSON response confirming processing.
@@ -50,8 +49,3 @@ def lambda_handler(
                 "error": str(e)
             })
         }
-
-if __name__ == "__main__":
-    # For local testing
-    import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8001, reload=True)

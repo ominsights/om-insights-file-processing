@@ -36,7 +36,7 @@ class BaseInfrastructureStack(Stack):
         self.lambda_role = iam.Role(
             self, "LambdaExecutionRole",
             role_name=PhysicalName.GENERATE_IF_NEEDED,
-            assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
+            assumed_by=iam.ServicePrincipal("geo_region_lambda.amazonaws.com"),
             managed_policies=[
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole")

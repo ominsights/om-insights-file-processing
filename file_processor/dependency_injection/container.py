@@ -5,25 +5,24 @@ from file_processor.services.file_processor_service import FileProcessorService
 import boto3
 
 class Container(containers.DeclarativeContainer):
-    # Wiring configuration specifies which modules should be wired with the container.
-    # This allows the container to inject dependencies into these modules automatically.
-    wiring_config = containers.WiringConfiguration(modules=["file_processor.src.lambda.main"])
-
+    # ✅ Ensure proper wiring by referencing 'main' correctly.
+    # Update wiring configuration to use the correct module path
+    wiring_config = containers.WiringConfiguration(modules=[
+        "file_processor.src.geo_region_lambda.main"
+    ])
     # External dependencies
     config = providers.Configuration()
     
     # AWS clients
-    s3_client = providers.Factory(boto3.client, 's3')
-    
-    # Define a Singleton provider for the Repository class.
-    # This ensures that only one instance of the Repository is created and shared across the application.
+    s3_client = providers.Factory(boto3.client, "s3")
+
+    # Repository Singleton
     repository = providers.Singleton(Repository)
 
-    # Define a Singleton provider for the Service class, injecting the repository instance.
-    # This setup allows the Service to access the Repository, promoting separation of concerns.
+    # Service Singleton
     service = providers.Singleton(Service, repository=repository)
-    
-    # File processor service
+
+    # ✅ Ensure file_processor_service correctly resolves dependencies
     file_processor_service = providers.Singleton(
         FileProcessorService,
         s3_client=s3_client,
