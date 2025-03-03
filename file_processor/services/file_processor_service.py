@@ -1,8 +1,13 @@
-import json
 import csv
-import os
+import json
 import logging
+import os
 from typing import Dict, Any
+
+import openai
+import pandas as pd
+from sentence_transformers import SentenceTransformer, util
+
 from file_processor.repository.repository import Repository
 
 # Configure logging
@@ -137,3 +142,120 @@ class FileProcessorService:
                     logger.info(f"Row {i + 1}: {row}")
                     if i == 4:
                         break
+
+#TODO: Finalize what is the best choice for CSV column header mapping standardization for any given set.
+    STANDARD_COLUMNS = ["transaction_id", "product", "sales", "transaction_date"]
+    def standardize_headers(headers, standard_columns):
+        """
+        Matches column headers to the best standard column using NLP similarity.
+
+        :param headers: List of column names from the CSV
+        :param standard_columns: List of standard column names
+        :return: Dictionary mapping original names to best-matching standard names
+        """
+        # Load the embedding model (fast and optimized for semantic similarity)
+        embedding_model_for_csv_headers_standardization = SentenceTransformer("all-MiniLM-L6-v2")
+        # Generate embeddings for input headers and standard column names
+        header_embeddings = embedding_model_for_csv_headers_standardization.encode(headers, convert_to_tensor=True)
+        standard_embeddings = embedding_model_for_csv_headers_standardization.encode(standard_columns, convert_to_tensor=True)
+
+        updated_headers = {}
+
+        # Match each header to the closest standard column
+        for i, header in enumerate(headers):
+            similarities = util.pytorch_cos_sim(header_embeddings[i], standard_embeddings)
+            best_match_idx = similarities.argmax().item()
+            updated_headers[header] = standard_columns[best_match_idx]
+
+        return updated_headers
+
+    def standardize_headers_gpt(headers, standard_columns):
+        openai.api_key = "your_api_key"
+        """
+        Uses GPT-4 to match headers to the best standard column.
+        """
+        prompt = f"""
+        I have the following column headers: {headers}.
+        I need to match them to the best-fitting column name from this list: {standard_columns}.
+        Return a JSON object where each original column is mapped to the best-matching standard column.
+        """
+
+        response = openai.ChatCompletion.create(
+            model="gpt-4",
+            messages=[{"role": "user", "content": prompt}]
+        )
+
+        return response['choices'][0]['message']['content']
+
+    def standardize_headers_with_confidence(self, headers, standard_columns, threshold=0.75):
+        """
+        Matches CSV headers to the best standard column using NLP similarity and provides confidence scores.
+
+        :param headers: List of column names from the CSV
+        :param standard_columns: List of standard column names
+        :param threshold: Minimum confidence score to accept a match
+        :return: Dictionary mapping original names to standardized names with confidence scores
+        """
+        embedding_model_for_csv_headers_standardization = SentenceTransformer("all-MiniLM-L6-v2")
+
+        # Generate embeddings for headers and standard column names
+        header_embeddings = embedding_model_for_csv_headers_standardization.encode(headers, convert_to_tensor=True)
+        standard_embeddings = embedding_model_for_csv_headers_standardization.encode(standard_columns, convert_to_tensor=True)
+
+        updated_headers = {}
+        flagged_mappings = []
+
+        # Match each header to the closest standard column
+        for i, header in enumerate(headers):
+            similarities = util.pytorch_cos_sim(header_embeddings[i], standard_embeddings)
+            best_match_idx = similarities.argmax().item()
+            confidence = similarities[0][best_match_idx].item()  # Confidence score (0-1)
+
+            best_match = standard_columns[best_match_idx]
+            updated_headers[header] = {"standard_name": best_match, "confidence": confidence}
+
+            # Flag headers if confidence is below the threshold
+            if confidence < threshold:
+                flagged_mappings.append({"original": header, "suggested": best_match, "confidence": confidence})
+
+        return updated_headers, flagged_mappings
+
+
+    def rename_csv_headers_with_confidence(self,file_path, output_path, standard_columns, threshold=0.75):
+        """
+        Reads a CSV file, renames its headers based on AI matching with confidence scores,
+        and logs uncertain matches.
+
+        :param file_path: Path to input CSV
+        :param output_path: Path to save modified CSV
+        :param standard_columns: List of standard column names
+        :param threshold: Minimum confidence score to accept a match
+        """
+        # Load CSV
+        df = pd.read_csv(file_path)
+
+        # Get original headers
+        original_headers = list(df.columns)
+
+        # Get standardized headers using AI model
+        standardized_headers, flagged_mappings = self.standardize_headers_with_confidence(original_headers, standard_columns,
+                                                                                               threshold)
+
+        # Apply only high-confidence mappings
+        confirmed_mappings = {col: mapping["standard_name"] for col, mapping in standardized_headers.items() if
+                              mapping["confidence"] >= threshold}
+
+        # Rename columns
+        df.rename(columns=confirmed_mappings, inplace=True)
+
+        # Save modified CSV
+        df.to_csv(output_path, index=False)
+
+        print(f"✅ CSV saved with standardized headers: {output_path}")
+
+        # Log flagged mappings for review
+        if flagged_mappings:
+            print("⚠️ Some mappings have low confidence and require manual review:")
+            print(json.dumps(flagged_mappings, indent=2))
+
+        return flagged_mappings  # Return flagged mappings for review
