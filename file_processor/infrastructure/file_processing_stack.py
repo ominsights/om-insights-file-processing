@@ -29,7 +29,8 @@ class FileProcessingStack(Stack):
         if not ecr_repo_name or not image_tag:
             raise ValueError("ECR repository name and image tag must be provided via context.")
 
-        repository = ecr.Repository.from_repository_name(
+        # **🔹 FIX: Store the repository as an instance variable**
+        self.repository = ecr.Repository.from_repository_name(
             self, "OmInsightsBackendRepo",
             repository_name=ecr_repo_name
         )
@@ -39,7 +40,7 @@ class FileProcessingStack(Stack):
             self,
             "FileProcessorLambda",
             function_name=f"{project_name}-file-processing-{environment}",
-            code=lambda_.DockerImageCode.from_ecr(repository=repository, tag_or_digest=image_tag),
+            code=lambda_.DockerImageCode.from_ecr(repository=self.repository, tag_or_digest=image_tag),
             timeout=Duration.seconds(30),
             memory_size=512,
             vpc=vpc,

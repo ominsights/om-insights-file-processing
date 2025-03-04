@@ -11,6 +11,7 @@ sys.path.append(parent_dir)
 # Import the stacks
 from file_processing_stack import FileProcessingStack
 from base_infrastructure_stack import BaseInfrastructureStack
+from file_processor.infrastructure.processing_lambdas_stack import ProcessingLambdasStack
 
 app = App()
 
@@ -18,11 +19,13 @@ env = Environment(
     account=os.environ.get("CDK_DEFAULT_ACCOUNT"),
     region=os.environ.get("CDK_DEFAULT_REGION", "us-east-1")
 )
+# Get the image tag from context or use a default value
+image_tag = app.node.try_get_context('image_tag') or 'latest'
 
-# **Deploy Base Stack First**
+# **Step 1: Deploy Base Stack First**
 base_stack = BaseInfrastructureStack(app, "OmInsightsBaseInfraStack", env=env)
 
-# **Deploy File Processing Stack After Base Stack is Ready**
+# **Step 2: Deploy File Processing Stack After Base Stack is Ready**
 file_processing_stack = FileProcessingStack(
     app,
     "OmInsightsFileProcessingStack",
@@ -31,6 +34,16 @@ file_processing_stack = FileProcessingStack(
     sqs_queues=base_stack.sqs_queues,
     file_bucket=base_stack.file_bucket,
     file_metadata_table=base_stack.file_metadata_table,
+    env=env
+)
+
+# **Step 3: Deploy Processing Lambdas Stack After File Processing Stack is Ready**
+processing_lambdas_stack = ProcessingLambdasStack(
+    app,
+    "OmInsightsProcessingLambdasStack",
+    lambda_role=base_stack.lambda_role,  # ✅ Use the same IAM role for all Lambdas
+    repository=file_processing_stack.repository,  # ✅ Pass ECR repo for Docker images
+    image_tag=image_tag,  # Change if needed
     env=env
 )
 

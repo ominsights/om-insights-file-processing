@@ -43,6 +43,14 @@ CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
                --context aws_account=$(AWS_ACCOUNT_ID) \
                --context aws_region=$(AWS_REGION)
 
+# Ensure AWS credentials are set before proceeding
+check-aws:
+	@echo "🔍 Verifying AWS Credentials..."
+	@if ! $(AWS) sts get-caller-identity > /dev/null 2>&1; then \
+	  echo "❌ AWS Credentials not found. Please configure AWS CLI (aws configure)"; exit 1; \
+	fi
+	@echo "✅ AWS Credentials Verified!"
+
 # ===============================
 # 🛠️ Install Dependencies
 # ===============================
@@ -123,14 +131,22 @@ deploy-infra:
 	    OmInsightsBaseInfraStack
 	@echo "✅ Infrastructure Deployment Complete!"
 
-deploy-file-processing: docker-push verify-ecr-image
+deploy-file-processing: docker-push verify-ecr-image check-aws
 	@echo "Deploying File Processing Lambda..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
 	    $(CDK_CONTEXT) --require-approval never \
 	    OmInsightsFileProcessingStack
 	@echo "✅ File Processing Deployment Complete!"
 
-deploy-file-processing-update: docker-push verify-ecr-image
+# Deploy Processing Lambdas Stack (Sales, Inventory, General)
+deploy-processing-lambdas: docker-push verify-ecr-image check-aws
+	@echo "🚀 Deploying Processing Lambdas Stack..."
+	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
+	    $(CDK_CONTEXT) --require-approval never \
+	    OmInsightsProcessingLambdasStack
+	@echo "✅ Processing Lambdas Deployment Complete!"
+
+deploy-file-processing-update: docker-push verify-ecr-image check-aws
 	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
 	$(AWS) lambda update-function-code \
 	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
