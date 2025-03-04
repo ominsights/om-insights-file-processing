@@ -1,0 +1,27 @@
+project_name: Om-insights
+default_environment: dev
+
+lambda_functions:
+  sales:
+    function_name_suffix: sales-processing
+    env_vars:
+      PROCESS_TYPE: SALES
+    memory: 1024
+    timeout: 120
+
+  inventory:
+    function_name_suffix: inventory-processing
+    env_vars:
+      PROCESS_TYPE: INVENTORY
+    memory: 1024
+    timeout: 120
+
+  general:
+    function_name_suffix: general-processing
+    env_vars:
+      PROCESS_TYPE: GENERAL
+    memory: 1024
+    timeout: 120
+
+ssm_parameter_prefix: /Om-insights/lambda
+log_retention_days: 7
