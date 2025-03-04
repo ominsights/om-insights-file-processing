@@ -1,70 +1,56 @@
-# sed -i '' 's/^    /\t/g' Makefile --> run this to format
-.PHONY: install run test clean lint format all cdk-synth cdk-deploy cdk-diff cdk-destroy infra deploy-all deploy-lambda-test deploy-all-lambdas
+# ========================================
+# 🚀 OmniInsights: Makefile (CI/CD + Infra)
+# ========================================
 
+.PHONY: install install-skopeo run test clean lint format all \
+        docker-start docker-login ensure-docker docker-build docker-push \
+        verify-ecr-image verify-deployment rollback-deployment \
+        deploy-infra deploy-file-processing deploy-file-processing-update \
+        cdk-synth cdk-diff cdk-destroy infra-all \
+        logs monitor print-vars print-ecr-image-uri
+
+# Python & Package Management
 PYTHON := /usr/bin/python3
 PIP := /usr/bin/pip3
 
-# Project settings
+# Project Metadata
 PROJECT_NAME := om-insights
 VERSION := 0.1.0
 ENV ?= dev
-
-# Available environments
 ENVIRONMENTS := dev staging prod
 
-# AWS and Docker settings
+# AWS & Docker Settings
 AWS_ACCOUNT_ID := $(shell aws sts get-caller-identity --query Account --output text)
 AWS_REGION ?= us-east-1
-# Find Docker in PATH dynamically
 DOCKER := $(shell which docker 2>/dev/null || echo "docker")
 AWS := aws
 CDK := cdk
 
-# Get the Lambda function name from the directory name and convert to lowercase
+# Function & ECR Naming
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
-
-# ECR repository naming - following best practices
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
-
-# Set Lambda image name to be the same as the function name
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
-
-# Image tag with environment, version and git commit hash for traceability
 IMAGE_TAG := $(ENV)-v$(VERSION)-$(shell git rev-parse --short HEAD)
 
-# CDK context parameters
+# AWS CDK Context Parameters
 CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
-	           --context environment=$(ENV) \
-	           --context ecr_repo_name=$(ECR_REPO_NAME) \
-	           --context lambda_image_name=$(LAMBDA_IMAGE_NAME) \
-	           --context image_tag=$(IMAGE_TAG) \
-	           --context aws_account=$(AWS_ACCOUNT_ID) \
-	           --context aws_region=$(AWS_REGION)
-# Start Docker application (macOS specific)
-docker-start:
-	@echo "Starting Docker application..."
-	@if [ "$$(uname)" = "Darwin" ]; then \
-	    open -a Docker; \
-	    echo "Waiting for Docker to start..."; \
-	    sleep 10; \
-	    echo "Docker should be running now."; \
-	else \
-	    echo "This command is only supported on macOS. On other platforms, please start Docker manually."; \
-	fi
+               --context environment=$(ENV) \
+               --context ecr_repo_name=$(ECR_REPO_NAME) \
+               --context lambda_image_name=$(LAMBDA_IMAGE_NAME) \
+               --context image_tag=$(IMAGE_TAG) \
+               --context aws_account=$(AWS_ACCOUNT_ID) \
+               --context aws_region=$(AWS_REGION)
 
-# Login to Docker
-docker-login:
-	@echo "Logging in to Docker..."
-	$(DOCKER) login
-
-# Combined command to ensure Docker is running and logged in
-ensure-docker: docker-start docker-login
-	@echo "Docker is ready to use."
+# ===============================
+# 🛠️ Install Dependencies
+# ===============================
 
 install:
 	$(PIP) install -r requirements.txt
+
+install-skopeo:
+	@echo "Installing skopeo..."
 	@if ! command -v skopeo >/dev/null 2>&1; then \
-		echo "Installing skopeo..."; \
 		if [[ "$$(uname)" == "Darwin" ]]; then \
 			brew install skopeo; \
 		elif [[ -f /etc/debian_version ]]; then \
@@ -72,139 +58,116 @@ install:
 		elif [[ -f /etc/redhat-release ]]; then \
 			sudo yum install -y skopeo; \
 		else \
-			echo "Unsupported OS. Please install skopeo manually."; \
+			echo "❌ Unsupported OS. Please install skopeo manually."; \
 			exit 1; \
 		fi \
 	else \
-		echo "Skopeo is already installed."; \
+		echo "✅ Skopeo is already installed."; \
 	fi
 
-run:
-	$(PYTHON) src/main.py
+# ===============================
+# 🐳 Docker Utilities
+# ===============================
 
-test:
-	pytest
+docker-start:
+	@echo "Starting Docker..."
+	@if [ "$$(uname)" = "Darwin" ]; then open -a Docker && sleep 10; fi
 
-clean:
-	find . -type f -name '*.pyc' -delete
-	find . -type d -name '__pycache__' -delete
+docker-login:
+	@echo "Logging into Docker..."
+	$(DOCKER) login
 
-lint:
-	flake8 src
+ensure-docker: docker-start docker-login install-skopeo
+	@echo "Docker & Skopeo are ready."
 
-format:
-	black src
-
-all: install lint format test run
-# Docker build and push
 docker-build: ensure-docker
+	@echo "Building Docker image..."
 	$(DOCKER) build --platform linux/amd64 -t $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) .
-# Add this new command to create the ECR repository if it doesn't exist
+
 create-ecr-repo:
+	@echo "Checking if ECR repository exists..."
 	@if ! $(AWS) ecr describe-repositories --repository-names $(ECR_REPO_NAME) --region $(AWS_REGION) > /dev/null 2>&1; then \
 		echo "Creating ECR repository: $(ECR_REPO_NAME)"; \
 		$(AWS) ecr create-repository --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION); \
-	else \
-		echo "ECR repository already exists: $(ECR_REPO_NAME)"; \
 	fi
 
-# Update the docker-push target to depend on create-ecr-repo
 docker-push: create-ecr-repo docker-build
+	@echo "🔄 Logging into AWS ECR..."
 	$(AWS) ecr get-login-password --region $(AWS_REGION) | $(DOCKER) login --username AWS --password-stdin $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
-	# Tag and push the image to ECR
+
+	@echo "🔄 Tagging and pushing Docker image to ECR..."
 	$(DOCKER) tag $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 	$(DOCKER) push $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
-	# Authenticate skopeo with AWS ECR
-	aws ecr get-login-password --region $(AWS_REGION) | skopeo login --username AWS --password-stdin $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
-
-	# Ensure correct format and architecture
+	@echo "🔄 Converting OCI image format to Docker v2 Schema 2 for AWS Lambda compatibility..."
 	skopeo copy --override-arch=amd64 --override-os=linux --format v2s2 \
 		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG) \
 		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-# Verify the image manifest format
-	make verify-image-format
 
-verify-image-format:
-	@echo "Verifying image format in ECR..."
-	skopeo inspect --raw docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG) | jq .
+	@echo "✅ Image successfully converted to Docker v2 Schema 2 format."
 
-# Verify if the Docker image exists in ECR
 verify-ecr-image:
-	@echo "Verifying image in ECR: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)"
-	@if $(AWS) ecr describe-images --repository-name $(ECR_REPO_NAME) --image-ids imageTag=$(IMAGE_TAG) --region $(AWS_REGION) > /dev/null 2>&1; then \
-	    echo "✅ Image exists in ECR"; \
-	else \
-	    echo "❌ Image does not exist in ECR"; \
-	    exit 1; \
-	fi
+	@echo "🔍 Verifying image format in ECR..."
+	skopeo inspect --raw docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)-converted | jq .
 
-# Infrastructure commands
-deploy-file-processing-infra:
+# ===============================
+# 🚀 Deployment & CI/CD
+# ===============================
+
+deploy-infra:
+	@echo "Deploying Infrastructure..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    -c project_name=$(PROJECT_NAME) \
-	    -c environment=$(ENV) \
-	  	-c ecr_repo_name=$(ECR_REPO_NAME) \
-	    -c lambda_image_name=$(LAMBDA_IMAGE_NAME) \
-	    -c image_tag=$(IMAGE_TAG) \
-	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
-	    -c aws_region=$(AWS_REGION) \
-	    --require-approval never \
+	    $(CDK_CONTEXT) --require-approval never \
 	    OmInsightsBaseInfraStack
-	@echo ""
-	@echo "✅ file-processing infra deployment completed successfully!"
-	@echo "========================================="
+	@echo "✅ Infrastructure Deployment Complete!"
 
-
-deploy-file-processing: docker-push
-	@echo "🔍 Verifying image in ECR..."
-	@make verify-ecr-image
-	@echo "========================================="
-	@echo "🚀 Deploying File processing function..."
-	@echo "========================================="
-	@echo ""
+deploy-file-processing: docker-push verify-ecr-image
+	@echo "Deploying File Processing Lambda..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    -c project_name=$(PROJECT_NAME) \
-	    -c environment=$(ENV) \
-	  	-c ecr_repo_name=$(ECR_REPO_NAME) \
-	    -c lambda_image_name=$(LAMBDA_IMAGE_NAME) \
-	    -c image_tag=$(IMAGE_TAG) \
-	    -c aws_account_id=$(AWS_ACCOUNT_ID) \
-	    -c aws_region=$(AWS_REGION) \
-	    --require-approval never \
+	    $(CDK_CONTEXT) --require-approval never \
 	    OmInsightsFileProcessingStack
-	@echo ""
-	@echo "✅ File processing deployment completed successfully!"
-	@echo "========================================="
+	@echo "✅ File Processing Deployment Complete!"
 
-# Deploy updated Lambda code without full CDK redeployment
-deploy-file-processing-update: docker-push
-	@echo "========================================="
-	@echo "🚀 Updating File Processing Lambda function with new Docker image..."
-	@echo "========================================="
-	@echo ""
-
-
-
-	# Ensure image exists in ECR before updating Lambda
-	@make verify-ecr-image
-
-	# Update Lambda function to use the new image
+deploy-file-processing-update: docker-push verify-ecr-image
+	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
 	$(AWS) lambda update-function-code \
 	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)-converted
 
-	@echo ""
-	@echo "✅ Lambda function updated successfully!"
-	@echo "========================================="
+	@echo "✅ AWS Lambda Function Updated Successfully!"
 
-# Print environment variables (for debugging)
+verify-deployment:
+	@echo "Verifying deployment status..."
+	$(AWS) lambda get-function-configuration --function-name $(PROJECT_NAME)-file-processing-$(ENV)
+
+rollback-deployment:
+	@echo "Rolling back to previous File Processing Lambda version..."
+	$(AWS) lambda update-function-code \
+	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):previous
+	@echo "✅ Rolled back successfully!"
+
+# ===============================
+# 📊 Monitoring & Logging
+# ===============================
+
+logs:
+	@echo "Fetching latest AWS Lambda logs..."
+	$(AWS) logs tail /aws/lambda/$(PROJECT_NAME)-file-processing-$(ENV) --follow
+
+monitor:
+	@echo "Monitoring File Processing Lambda function..."
+	$(AWS) lambda get-function --function-name $(PROJECT_NAME)-file-processing-$(ENV)
+
+# ===============================
+# 🔍 Debugging & Info Commands
+# ===============================
+
 print-vars:
 	@echo "LAMBDA_FUNCTION_NAME: $(LAMBDA_FUNCTION_NAME)"
 	@echo "ECR_REPO_NAME: $(ECR_REPO_NAME)"
 	@echo "LAMBDA_IMAGE_NAME: $(LAMBDA_IMAGE_NAME)"
 	@echo "IMAGE_TAG: $(IMAGE_TAG)"
-	@echo "UUID: $(UUID)"
 
 print-ecr-image-uri:
-	@echo "Full ECR image URI: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)"
+	@echo "Full ECR Image URI: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)-converted"
