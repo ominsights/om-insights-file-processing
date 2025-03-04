@@ -27,10 +27,12 @@ AWS := aws
 CDK := cdk
 
 # Function & ECR Naming
+# Generate a hash of `requirements.txt` to track changes
+REQS_HASH := $(shell sha256sum requirements-prod.txt | awk '{print $$1}' | cut -c1-8)
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
-IMAGE_TAG := $(ENV)-v$(VERSION)-$(shell git rev-parse --short HEAD)
+IMAGE_TAG := $(ENV)-latest-$(REQS_HASH)
 
 # AWS CDK Context Parameters
 CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
@@ -108,7 +110,7 @@ docker-push: create-ecr-repo docker-build
 
 verify-ecr-image:
 	@echo "🔍 Verifying image format in ECR..."
-	skopeo inspect --raw docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)-converted | jq .
+	skopeo inspect --raw docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG) | jq .
 
 # ===============================
 # 🚀 Deployment & CI/CD
@@ -132,7 +134,7 @@ deploy-file-processing-update: docker-push verify-ecr-image
 	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
 	$(AWS) lambda update-function-code \
 	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)-converted
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
 	@echo "✅ AWS Lambda Function Updated Successfully!"
 
@@ -170,4 +172,4 @@ print-vars:
 	@echo "IMAGE_TAG: $(IMAGE_TAG)"
 
 print-ecr-image-uri:
-	@echo "Full ECR Image URI: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)-converted"
+	@echo "Full ECR Image URI: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)"
