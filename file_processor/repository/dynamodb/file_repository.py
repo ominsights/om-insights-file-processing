@@ -1,10 +1,10 @@
-import boto3
-import os
 import logging
-from datetime import datetime
-from boto3.dynamodb.conditions import Key
+import os
 import time
 from datetime import datetime
+
+import boto3
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 

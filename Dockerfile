@@ -1,15 +1,24 @@
-# ✅ Use AWS Lambda base image for Python 3.9 (x86_64)
-FROM public.ecr.aws/lambda/python:3.9-x86_64
+# Stage 1: Use a temporary image to install dependencies
+FROM public.ecr.aws/lambda/python:3.9 AS build
 
-# ✅ Set working directory to AWS Lambda's execution path
+WORKDIR /app
+
+# Copy only requirements.txt first to leverage Docker layer caching
+COPY requirements.txt .
+
+# Install dependencies in a temporary folder
+RUN pip install --no-cache-dir --target /opt/python -r requirements.txt
+
+# Stage 2: Final image (minimal size)
+FROM public.ecr.aws/lambda/python:3.9
+
 WORKDIR /var/task
 
-# ✅ Install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Copy installed dependencies from the build stage
+COPY --from=build /opt/python /opt/python
 
-# ✅ Copy the entire file_processor module with its package structure
+# Copy the necessary source code
 COPY file_processor/ /var/task/file_processor/
 
-# ✅ Ensure the main entry point is properly referenced
-CMD ["file_processor.src.geo_region_lambda.main.lambda_handler"]
+# Ensure the correct entry point for AWS Lambda
+CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]

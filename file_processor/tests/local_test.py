@@ -12,13 +12,13 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger()
 
 # Now import the lambda handler
-from file_processor.src.geo_region_lambda.main import lambda_handler
+from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
 from file_processor.dependency_injection.container import Container
 
 
 def main():
     """
-    Run the geo_region_lambda handler locally with a simulated S3 event.
+    Run the routing_lambda handler locally with a simulated S3 event.
     """
     # Create a mock S3 event that would come from SQS
     mock_event = {
@@ -71,7 +71,7 @@ def main():
     class MockContext:
         function_name = "local-test"
         memory_limit_in_mb = 128
-        invoked_function_arn = "arn:aws:geo_region_lambda:local:123456789012:function:local-test"
+        invoked_function_arn = "arn:aws:routing_lambda:local:123456789012:function:local-test"
         aws_request_id = "local-request-id"
 
     mock_context = MockContext()
@@ -81,7 +81,7 @@ def main():
     container.init_resources()
     container.file_processor_service.override(container.file_processor_service())
 
-    # Call the geo_region_lambda handler
+    # Call the routing_lambda handler
     logger.info("Calling lambda_handler with mock event")
     result = lambda_handler(mock_event, mock_context)
 

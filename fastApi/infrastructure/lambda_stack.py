@@ -22,9 +22,9 @@ class FastApiLambdaStack(Stack):
         # Create the Lambda function
         self.lambda_function = lambda_.Function(
             self, "FastApiLambdaFunction",
-            function_name=f"{project_name}-fastapi-geo_region_lambda-{environment}",
+            function_name=f"{project_name}-fastapi-routing_lambda-{environment}",
             runtime=lambda_.Runtime.PYTHON_3_9,
-            handler="lambda_test_fastApi_ASGI.src.geo_region_lambda.main.lambda_handler",
+            handler="lambda_test_fastApi_ASGI.src.routing_lambda.main.lambda_handler",
             code=lambda_.Code.from_asset("../../lambda_test_fastApi_ASGI/"),  # Include the whole module
             timeout=Duration.seconds(30),
             memory_size=512,  # FastAPI might need more memory
@@ -41,7 +41,7 @@ class FastApiLambdaStack(Stack):
         # Create API Gateway
         api = apigw.LambdaRestApi(
             self, "FastApiLambdaApi",
-            rest_api_name=f"{project_name}-fastapi-geo_region_lambda-api-{environment}",
+            rest_api_name=f"{project_name}-fastapi-routing_lambda-api-{environment}",
             handler=self.lambda_function,
             proxy=True,
             deploy_options=apigw.StageOptions(

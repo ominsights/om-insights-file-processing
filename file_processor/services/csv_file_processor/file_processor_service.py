@@ -8,7 +8,7 @@ import openai
 import pandas as pd
 from sentence_transformers import SentenceTransformer, util
 
-from file_processor.repository.repository import Repository
+from file_processor.repository.dynamodb.file_repository import Repository
 
 # Configure logging
 logger = logging.getLogger()

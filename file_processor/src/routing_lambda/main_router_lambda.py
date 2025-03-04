@@ -10,7 +10,7 @@ sys.path.append(project_root)
 
 from dependency_injector.wiring import inject, Provide
 from file_processor.dependency_injection.container import Container
-from file_processor.services.file_processor_service import FileProcessorService
+from file_processor.services.csv_file_processor.file_processor_service import FileProcessorService
 
 # Configure logging
 logger = logging.getLogger()
@@ -19,7 +19,7 @@ logger.setLevel(logging.INFO)
 # ✅ Initialize Dependency Injection Container
 container = Container()
 container.init_resources()
-container.wire(modules=["file_processor.src.geo_region_lambda.main"])
+container.wire(modules=["file_processor.src.routing_lambda.main_router_lambda"])
 
 @inject
 def lambda_handler(

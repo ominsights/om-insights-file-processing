@@ -1,9 +1,8 @@
 from dependency_injector import containers, providers
-from file_processor.repository.repository import Repository
+from file_processor.repository.dynamodb.file_repository import Repository
 from file_processor.services.service import Service
-from file_processor.services.file_processor_service import FileProcessorService
+from file_processor.services.csv_file_processor.file_processor_service import FileProcessorService
 import boto3
-import os
 
 class Container(containers.DeclarativeContainer):
     """
@@ -11,7 +10,7 @@ class Container(containers.DeclarativeContainer):
     """
     # ✅ Ensure proper wiring by referencing 'main' correctly.
     wiring_config = containers.WiringConfiguration(modules=[
-        "file_processor.src.geo_region_lambda.main"
+        "file_processor.src.routing_lambda.main_router_lambda"
     ])
     # Configuration settings (Optional)
     config = providers.Configuration()
