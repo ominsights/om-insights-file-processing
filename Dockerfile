@@ -23,5 +23,15 @@ COPY --from=build /lambda_dependencies /var/task/
 # Copy application code (Minimized to avoid copying unnecessary files)
 COPY file_processor/ /var/task/file_processor/
 
+# Install AWS Lambda Runtime Interface Client
+RUN pip install awslambdaric
+
+# Set correct permissions
+RUN chmod 755 /var/task/file_processor/src/routing_lambda/main_router_lambda.py
+
+# Set Python path
+ENV PYTHONPATH=/var/task
+
 # Set AWS Lambda entry point
+ENTRYPOINT ["python", "-m", "awslambdaric"]
 CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]
