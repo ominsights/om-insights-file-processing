@@ -1,24 +1,27 @@
-# Stage 1: Use a temporary image to install dependencies
-FROM public.ecr.aws/lambda/python:3.9 AS build
+# Stage 1: Use a temporary lightweight image to install dependencies
+FROM python:3.9-slim AS build
 
 WORKDIR /app
 
-# Copy only requirements.txt first to leverage Docker layer caching
-COPY requirements.txt .
+# Install dependencies in a separate directory
+COPY requirements-prod.txt .
+RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements-prod.txt
 
-# Install dependencies in a temporary folder
-RUN pip install --no-cache-dir --target /opt/python -r requirements.txt
-
-# Stage 2: Final image (minimal size)
-FROM public.ecr.aws/lambda/python:3.9
+# Stage 2: Final minimal image
+FROM python:3.9-slim
 
 WORKDIR /var/task
 
-# Copy installed dependencies from the build stage
-COPY --from=build /opt/python /opt/python
+# Copy AWS Lambda runtime manually (AWS Lambda runtime doesn't come with slim images)
+RUN apt-get update && apt-get install -y \
+    libopenblas-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copy the necessary source code
+# Copy only necessary dependencies
+COPY --from=build /lambda_dependencies /var/task/
+
+# Copy application code (Minimized to avoid copying unnecessary files)
 COPY file_processor/ /var/task/file_processor/
 
-# Ensure the correct entry point for AWS Lambda
+# Set AWS Lambda entry point
 CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]
