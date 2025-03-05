@@ -3,15 +3,16 @@ import json
 import os
 import logging
 
+from file_processor.utils.logger import get_logger
+
 # Initialize AWS Clients
 s3_client = boto3.client('s3')
 lambda_client = boto3.client('lambda')
 ssm_client = boto3.client('ssm')
 batch_client = boto3.client('batch')
 
-# Logging Configuration
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# ✅ Use centralized logger
+logger = get_logger(__name__)
 
 # SSM Parameter Paths
 FILE_SIZE_THRESHOLD_PARAM = "/omni-insights/file-processing/size-threshold"

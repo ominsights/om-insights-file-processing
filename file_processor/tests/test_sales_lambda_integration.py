@@ -1,11 +1,13 @@
 import json
 import pytest
 import logging
+import datetime
 from file_processor.src.processing_lambdas.sales_lambda import lambda_handler
 from file_processor.dependency_injection.container import Container
 from file_processor.utils.logger import get_logger
 
-logger = get_logger(__name__)  # ✅ Use the centralized logger
+# ✅ Use centralized logger with consistent formatting
+logger = get_logger(__name__)
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_container():
@@ -43,24 +45,26 @@ def mock_s3_event():
 def test_sales_lambda_handler(mock_s3_event, caplog):
     """Test Sales Lambda handler with provided event JSON."""
 
-    # ✅ Ensure logging works in tests
+    # ✅ Ensure logging is captured at the correct level
     caplog.set_level(logging.INFO)
 
-    logger.info("🔹 Running Sales Lambda Test")
+    logger.info("🚀 Running Sales Lambda Test...")
 
     # ✅ Invoke the Sales Lambda Handler
     response = lambda_handler(mock_s3_event, None)
 
-    # ✅ Print logs after test execution
+    # ✅ Print logs after test execution with formatted timestamps
+    logger.info("📌 Captured Logs:")
     for record in caplog.records:
-        print(f"{record.levelname}: {record.getMessage()}")
+        timestamp = datetime.datetime.fromtimestamp(record.created).strftime("%Y-%m-%d %H:%M:%S")
+        print(f"{timestamp} - {record.levelname} - {record.message}")
 
     # ✅ Check expected response format
     assert "status" in response
     assert response["status"] in ["Processed", "Error"]
 
     # ✅ Print output for debugging
-    print(json.dumps(response, indent=2))
+    logger.info(f"📌 Lambda Response:\n{json.dumps(response, indent=2)}")
 
     if response["status"] == "Processed":
         assert "message" in response
@@ -68,4 +72,4 @@ def test_sales_lambda_handler(mock_s3_event, caplog):
         assert "details" in response
     else:
         assert "message" in response
-        print("❌ Lambda returned an error:", response["message"])
+        logger.error(f"❌ Lambda returned an error: {response['message']}")

@@ -49,7 +49,8 @@ class FileProcessingStack(Stack):
             log_retention=logs.RetentionDays.ONE_WEEK,
             environment={
                 "DYNAMODB_TABLE": file_metadata_table.table_name,
-                "S3_BUCKET_NAME": file_bucket.bucket_name
+                "S3_BUCKET_NAME": file_bucket.bucket_name,
+                "LOG_LEVEL": "INFO"  # ✅ Override default WARNING level
             }
         )
 
