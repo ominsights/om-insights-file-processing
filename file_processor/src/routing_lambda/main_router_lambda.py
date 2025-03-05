@@ -1,89 +1,145 @@
-import sys
 import boto3
 import json
-import logging
 import os
-import yaml
+import logging
 
+# Initialize AWS Clients
+s3_client = boto3.client('s3')
 lambda_client = boto3.client('lambda')
 ssm_client = boto3.client('ssm')
+batch_client = boto3.client('batch')
 
-# Add the project root directory to the sys.path to resolve the imports
-project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-sys.path.append(project_root)
+# Logging Configuration
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-# Load configuration
-config_path = os.path.join(project_root, 'file_processor', 'config', 'lambda_config.yaml')
-with open(config_path, 'r') as config_file:
-    config = yaml.safe_load(config_file)
+# SSM Parameter Paths
+FILE_SIZE_THRESHOLD_PARAM = "/omni-insights/file-processing/size-threshold"
+SSM_LAMBDA_PREFIX = "/omni-insights/lambda/"
 
-def get_processing_lambda(process_type):
-    param_name = f"{config['ssm_parameter_prefix']}/{process_type}-processing"
-    response = ssm_client.get_parameter(Name=param_name)
-    return response['Parameter']['Value']
+# Default File Size Threshold (10MB)
+DEFAULT_SIZE_THRESHOLD = 10 * 1024 * 1024  # 10MB
 
-# Configure logging
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
 
-def lambda_handler(event, context):
+def get_file_size_threshold():
+    """Fetch file size threshold from AWS SSM Parameter Store, fallback to default."""
     try:
-        file_size = event['Records'][0]['s3']['object']['size']
-        file_key = event['Records'][0]['s3']['object']['key']
-        file_type = file_key.split('.')[-1].lower()
+        response = ssm_client.get_parameter(Name=FILE_SIZE_THRESHOLD_PARAM)
+        return int(response['Parameter']['Value'])
+    except Exception as e:
+        logger.warning(f"Failed to retrieve size threshold from SSM. Using default (10MB). Error: {str(e)}")
+        return DEFAULT_SIZE_THRESHOLD
 
-        size_threshold_param = f"{config['ssm_parameter_prefix']}/file-processing/size-threshold"
-        size_threshold = int(ssm_client.get_parameter(Name=size_threshold_param)['Parameter']['Value'])
 
-        if file_size > size_threshold:
-            logger.info(f"File size {file_size} exceeds threshold {size_threshold}. Sending to AWS Batch.")
-            return {"status": "Sent to AWS Batch"}
+def get_processing_lambda(data_type):
+    """Fetch the correct processing Lambda from SSM Parameter Store."""
+    try:
+        param_name = f"{SSM_LAMBDA_PREFIX}{data_type}-processing"
+        response = ssm_client.get_parameter(Name=param_name)
+        return response['Parameter']['Value']
+    except Exception as e:
+        logger.error(f"Failed to retrieve Lambda function for data type {data_type}. Error: {str(e)}")
+        return None
 
-        # Determine processing type based on file type
-        if file_type in ["csv", "json"]:
-            process_type = "sales"
-        elif file_type in ["xml", "yaml"]:
-            process_type = "inventory"
-        else:
-            process_type = "general"
 
-        lambda_function_name = get_processing_lambda(process_type)
-
-        logger.info(f"Invoking {process_type} processing lambda: {lambda_function_name}")
-
-        # Invoke the Lambda asynchronously
-        response = lambda_client.invoke(
+def invoke_processing_lambda(lambda_function_name, event):
+    """Invoke the respective processing Lambda asynchronously."""
+    try:
+        lambda_client.invoke(
             FunctionName=lambda_function_name,
-            InvocationType='Event',
+            InvocationType='Event',  # Async execution
             Payload=json.dumps(event)
         )
+        logger.info(f"Successfully triggered {lambda_function_name} for processing.")
+        return {"status": "Processing initiated", "target_lambda": lambda_function_name}
+    except Exception as e:
+        logger.error(f"Failed to invoke processing Lambda {lambda_function_name}. Error: {str(e)}")
+        return {"status": "Error", "message": str(e)}
 
-        return {
-            "status": "Processing initiated",
-            "target_lambda": lambda_function_name,
-            "file_type": file_type,
-            "file_size": file_size
-        }
+
+def submit_aws_batch_job(file_metadata):
+    """Submit a job to AWS Batch for large file processing."""
+    try:
+        response = batch_client.submit_job(
+            jobName=f"process-{file_metadata['file_name']}",
+            jobQueue="YOUR_BATCH_QUEUE_NAME",
+            jobDefinition="YOUR_BATCH_JOB_DEFINITION",
+            containerOverrides={
+                "environment": [
+                    {"name": "S3_BUCKET", "value": file_metadata["bucket"]},
+                    {"name": "S3_KEY", "value": file_metadata["s3_key"]},
+                    {"name": "DATA_TYPE", "value": file_metadata["data_type"]},
+                    {"name": "COMPANY", "value": file_metadata["company"]}
+                ]
+            }
+        )
+        logger.info(f"Submitted AWS Batch Job: {response['jobId']}")
+        return {"status": "Batch job submitted", "jobId": response['jobId']}
+    except Exception as e:
+        logger.error(f"Failed to submit AWS Batch Job. Error: {str(e)}")
+        return {"status": "Error", "message": str(e)}
+
+
+def extract_metadata(s3_key):
+    """Extract metadata from the S3 path."""
+    parts = s3_key.split("/")
+    if len(parts) < 4:
+        raise ValueError("Invalid S3 path format. Expected: region/subscription/company/type/file.csv")
+
+    region, subscription, company, data_type, file_name = parts[0], parts[1], parts[2], parts[3], parts[4]
+
+    return {
+        "region": region,
+        "subscription": subscription,
+        "company": company,
+        "data_type": data_type,
+        "file_name": file_name,
+        "s3_key": s3_key
+    }
+
+
+def lambda_handler(event, context):
+    """Main Lambda function to route processing based on file metadata."""
+    try:
+        # Extract S3 event from SQS message body
+        if "Records" not in event:
+            raise ValueError("Invalid event format: No 'Records' key found.")
+
+        # Read first record (SQS message)
+        sqs_record = event["Records"][0]
+
+        # Decode the SQS body (contains the actual S3 event as a JSON string)
+        s3_event = json.loads(sqs_record["body"])  # 🔥 FIXED: Extract nested S3 event
+
+        # Extract actual S3 event details
+        record = s3_event["Records"][0]  # 🔥 FIXED: Extract inner S3 event
+        bucket = record["s3"]["bucket"]["name"]
+        s3_key = record["s3"]["object"]["key"]
+        file_size = record["s3"]["object"]["size"]
+
+        logger.info(f"Received file: s3://{bucket}/{s3_key} (Size: {file_size} bytes)")
+
+        # Extract metadata from S3 key
+        file_metadata = extract_metadata(s3_key)
+        file_metadata["bucket"] = bucket
+
+        # Get file size threshold
+        size_threshold = get_file_size_threshold()
+
+        # Decide whether to trigger AWS Batch or Processing Lambda
+        if file_size > size_threshold:
+            logger.info(f"File size exceeds {size_threshold} bytes. Sending to AWS Batch.")
+            return submit_aws_batch_job(file_metadata)
+        else:
+            # Fetch processing Lambda function name based on data type
+            lambda_function_name = get_processing_lambda(file_metadata["data_type"])
+            if lambda_function_name:
+                return invoke_processing_lambda(lambda_function_name, event)
+            else:
+                logger.error(f"No processing Lambda found for data type: {file_metadata['data_type']}")
+                return {"status": "Error",
+                        "message": f"No processing Lambda found for data type: {file_metadata['data_type']}"}
 
     except Exception as e:
-        logger.error(f"Error in lambda_handler: {str(e)}", exc_info=True)
-        return {
-            "status": "Error",
-            "message": str(e)
-        }
-
-if __name__ == "__main__":
-    # For local testing
-    test_event = {
-        "Records": [
-            {
-                "s3": {
-                    "object": {
-                        "key": "test_file.csv",
-                        "size": 1000
-                    }
-                }
-            }
-        ]
-    }
-    print(json.dumps(lambda_handler(test_event, None), indent=2))
+        logger.exception("Routing Lambda failed due to an unexpected error.")
+        return {"status": "Error", "message": str(e)}

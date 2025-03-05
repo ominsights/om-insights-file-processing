@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import logging
+import yaml
 
 # Add the project root directory to sys.path to resolve imports
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -13,8 +14,6 @@ logger = logging.getLogger()
 
 # Now import the lambda handler
 from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
-from file_processor.dependency_injection.container import Container
-
 
 def main():
     """
@@ -53,7 +52,7 @@ def main():
                                     "arn": "arn:aws:s3:::omni-insights-file-uploads-dev"
                                 },
                                 "object": {
-                                    "key": "guntur/pro/grand_venkatesa/smb_sales_data.csv",
+                                    "key": "guntur/pro/grand_venkatesa/sales/smb_sales_data.csv",
                                     "size": 30010,
                                     "eTag": "a1fce9707868e894598c52a343113f4e",
                                     "versionId": "hL8tAa7MbYL3IKhQnTS3TP0K.M5lvqw.",
@@ -76,10 +75,10 @@ def main():
 
     mock_context = MockContext()
 
-    # ✅ Ensure the dependency injection container is initialized
-    container = Container()
-    container.init_resources()
-    container.file_processor_service.override(container.file_processor_service())
+    # Load configuration
+    config_path = os.path.join(project_root, 'file_processor', 'config', 'lambda_config.yaml')
+    with open(config_path, 'r') as config_file:
+        config = yaml.safe_load(config_file)
 
     # Call the routing_lambda handler
     logger.info("Calling lambda_handler with mock event")
