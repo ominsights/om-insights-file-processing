@@ -1,9 +1,8 @@
 import json
-import logging
+from file_processor.utils.logger import get_logger
 
-# Logging Configuration
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# ✅ Use centralized logger
+logger = get_logger(__name__)
 
 class SalesProcessorService:
     """Service to process sales data from S3."""
@@ -11,7 +10,6 @@ class SalesProcessorService:
     def __init__(self, s3_client, repository):
         self.s3_client = s3_client
         self.repository = repository
-        self.logger = logging.getLogger(__name__)
 
     def process_sales_data(self, event):
         """
@@ -23,19 +21,17 @@ class SalesProcessorService:
         Returns:
             Dict with processing results
         """
-        logger.info("🔹 **Received SQS Event:**")
-        logger.info(json.dumps(event, indent=2))  # Print the full SQS message
+        logger.info("🔹 Received SQS Event", extra={"event": event})
 
-        # Extract S3 details
         try:
             s3_info = event["s3"]
             bucket_name = s3_info["bucket"]["name"]
             file_key = s3_info["object"]["key"]
             file_size = s3_info["object"]["size"]
 
-            logger.info(f"📂 Processing file: s3://{bucket_name}/{file_key} (Size: {file_size} bytes)")
+            logger.info(f"Processing file: s3://{bucket_name}/{file_key} (Size: {file_size} bytes)",
+                        extra={"bucket": bucket_name, "file_key": file_key, "file_size": file_size})
 
-            # Simulate processing (Modify to include actual business logic)
             processed_count = 1
             error_count = 0
 
@@ -45,5 +41,5 @@ class SalesProcessorService:
                 "errors": error_count
             }
         except KeyError as e:
-            logger.error(f"❌ Missing expected key in event: {e}")
+            logger.error("Missing expected key in event", extra={"error": str(e)})
             return {"status": "Error", "message": f"Missing key: {e}"}

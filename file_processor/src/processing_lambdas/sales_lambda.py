@@ -1,17 +1,11 @@
 import json
-import logging
 from dependency_injector.wiring import Provide, inject
 from file_processor.dependency_injection.container import Container
 from file_processor.services.processing_service.sales_processor_service import SalesProcessorService
+from file_processor.utils.logger import get_logger
 
-# ✅ Initialize Dependency Injection Container (Ensures reuse in AWS Lambda)
-container = Container()
-container.init_resources()
-container.wire(modules=["file_processor.src.processing_lambdas.sales_lambda"])
-
-# Logging Configuration
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# ✅ Use centralized logger
+logger = get_logger(__name__)
 
 @inject
 def lambda_handler(
@@ -29,6 +23,8 @@ def lambda_handler(
 
         # Process sales file
         result = sales_service.process_sales_data(s3_event)
+
+        logger.info(f"Processing result: {result}")
 
         return {
             "status": "Processed",

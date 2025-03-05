@@ -1,9 +1,11 @@
 import json
 import pytest
+import logging
 from file_processor.src.processing_lambdas.sales_lambda import lambda_handler
 from file_processor.dependency_injection.container import Container
-from file_processor.services.processing_service.sales_processor_service import SalesProcessorService
+from file_processor.utils.logger import get_logger
 
+logger = get_logger(__name__)  # ✅ Use the centralized logger
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_container():
@@ -11,8 +13,7 @@ def initialize_container():
     container = Container()
     container.init_resources()
     container.wire(modules=["file_processor.src.processing_lambdas.sales_lambda"])
-    yield container  # Ensures container is available throughout the tests
-
+    return container
 
 @pytest.fixture
 def mock_s3_event():
@@ -39,12 +40,20 @@ def mock_s3_event():
         ]
     }
 
-
-def test_sales_lambda_handler(mock_s3_event):
+def test_sales_lambda_handler(mock_s3_event, caplog):
     """Test Sales Lambda handler with provided event JSON."""
+
+    # ✅ Ensure logging works in tests
+    caplog.set_level(logging.INFO)
+
+    logger.info("🔹 Running Sales Lambda Test")
 
     # ✅ Invoke the Sales Lambda Handler
     response = lambda_handler(mock_s3_event, None)
+
+    # ✅ Print logs after test execution
+    for record in caplog.records:
+        print(f"{record.levelname}: {record.getMessage()}")
 
     # ✅ Check expected response format
     assert "status" in response
