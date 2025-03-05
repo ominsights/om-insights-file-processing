@@ -6,15 +6,8 @@ from file_processor.services.processing_service.sales_processor_service import S
 
 # ✅ Initialize Dependency Injection Container (Ensures reuse in AWS Lambda)
 container = Container()
-
-def initialize_container():
-    """Ensure DI container initializes only once per Lambda cold start."""
-    if not hasattr(container, "initialized"):
-        container.init_resources()
-        container.wire(modules=["file_processor.src.processing_lambdas.sales_lambda"])
-        container.initialized = True  # Prevents re-initialization
-
-initialize_container()
+container.init_resources()
+container.wire(modules=["file_processor.src.processing_lambdas.sales_lambda"])
 
 # Logging Configuration
 logging.basicConfig(level=logging.INFO)

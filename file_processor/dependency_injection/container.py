@@ -2,6 +2,7 @@ from dependency_injector import containers, providers
 import boto3
 from file_processor.repository.dynamodb.file_repository import Repository
 from file_processor.services.processing_service.sales_processor_service import SalesProcessorService
+
 class Container(containers.DeclarativeContainer):
     """Dependency Injection Container for managing application dependencies."""
 
@@ -17,7 +18,7 @@ class Container(containers.DeclarativeContainer):
     # Repository (Manages DynamoDB table)
     repository = providers.Singleton(Repository)
 
-    # Sales Processor Service
+    # ✅ Ensure Sales Processor Service is a properly instantiated Singleton
     sales_processor_service = providers.Singleton(
         SalesProcessorService,
         s3_client=s3_client,
