@@ -6,7 +6,8 @@ class Container(containers.DeclarativeContainer):
     """Dependency Injection Container for managing application dependencies."""
 
     wiring_config = containers.WiringConfiguration(modules=[
-        "file_processor.src.processing_lambdas.sales_lambda"
+        "file_processor.src.processing_lambdas.sales_lambda",
+        "file_processor.services.processing_service.sales_processor_service"  # ✅ Add SalesProcessorService
     ])
 
     # AWS Clients
