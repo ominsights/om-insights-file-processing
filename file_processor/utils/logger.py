@@ -1,41 +1,80 @@
-import logging
+import copy
 import os
-import json
-import sys
+import logging
+from typing import Optional, Mapping, Set, List
+from aws_lambda_powertools import Logger as AWSLogger
+from aws_lambda_powertools.logging.formatters.datadog import DatadogLogFormatter
+from file_processor.utils.string_util import StringUtil, REDACTED_STR
 
-class CustomJSONFormatter(logging.Formatter):
-    """Custom logging formatter for AWS Lambda (CloudWatch compatible)."""
+logger = logging.getLogger(__name__)
 
-    def format(self, record):
-        log_record = {
-            "timestamp": self.formatTime(record, datefmt="%Y-%m-%dT%H:%M:%S"),
-            "level": record.levelname,
-            "message": record.getMessage(),
-            "module": record.module,
-            "function": record.funcName,
-        }
-        if record.exc_info:
-            log_record["exception"] = self.formatException(record.exc_info)
-        return json.dumps(log_record)
 
-def get_logger(name):
-    """Configure a logger that works in both Local and AWS Lambda environments."""
-    logger = logging.getLogger(name)
+class Logger(AWSLogger):
+    """
+    Custom logging utility class to decouple AWS-related logging code.
+    """
 
-    # ✅ Prevent multiple handlers in AWS Lambda environment
-    if len(logger.handlers) == 0:
-        log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-        logger.setLevel(getattr(logging, log_level, logging.INFO))
+    OM_CORRELATION_ID_PATH = 'headers."OM-correlation-id" || requestContext.requestId'
+    OM_STEPFUNCTION_CORRELATION_ID_PATH = 'parent_execution_name || execution_name'
 
-        # ✅ Add handler
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setLevel(logger.level)
+    def __init__(self, *args, **kwargs):
+        location_format = "%(filename)s:%(lineno)d"
 
-        if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
-            console_handler.setFormatter(CustomJSONFormatter())  # JSON format for AWS Lambda
-        else:
-            console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))  # Local format
+        if not kwargs:
+            kwargs = {}
 
-        logger.addHandler(console_handler)
+        kwargs['log_uncaught_exceptions'] = True
 
-    return logger
+        if not kwargs.get('service') and os.environ.get('OM_SERVICE_NAME'):
+            kwargs['service'] = os.environ.get('OM_SERVICE_NAME')
+            os.environ['POWERTOOLS_SERVICE_NAME'] = os.environ.get('OM_SERVICE_NAME')
+
+        kwargs['location'] = location_format
+        kwargs['logger_formatter'] = DatadogLogFormatter()
+
+        super().__init__(*args, **kwargs)
+
+    def debug(self, msg: object, *args, redact: bool = False, redact_patterns: List[str] = None,
+              redact_keys: Set[str] = None, exc_info=None, stack_info: bool = False,
+              stacklevel: int = 3, extra: Optional[Mapping[str, object]] = None, **kwargs):
+        if redact and self.isEnabledFor(logging.DEBUG):
+            msg = self.redact_message(msg, redact_patterns, redact_keys)
+        super().debug(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, **kwargs)
+
+    def info(self, msg: object, *args, redact: bool = False, redact_patterns: List[str] = None,
+             redact_keys: Set[str] = None, exc_info=None, stack_info: bool = False,
+             stacklevel: int = 3, extra: Optional[Mapping[str, object]] = None, **kwargs):
+        if redact and self.isEnabledFor(logging.INFO):
+            msg = self.redact_message(msg, redact_patterns, redact_keys)
+        super().info(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, **kwargs)
+
+    def error(self, msg: object, *args, redact: bool = False, redact_patterns: List[str] = None,
+              redact_keys: Set[str] = None, exc_info=None, stack_info: bool = False,
+              stacklevel: int = 3, extra: Optional[Mapping[str, object]] = None, **kwargs):
+        if redact and self.isEnabledFor(logging.ERROR):
+            msg = self.redact_message(msg, redact_patterns, redact_keys)
+        super().error(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, **kwargs)
+
+    def warning(self, msg: object, *args, redact: bool = False, redact_patterns: List[str] = None,
+                redact_keys: Set[str] = None, exc_info=None, stack_info: bool = False,
+                stacklevel: int = 3, extra: Optional[Mapping[str, object]] = None, **kwargs):
+        if redact and self.isEnabledFor(logging.WARNING):
+            msg = self.redact_message(msg, redact_patterns, redact_keys)
+        super().warning(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, **kwargs)
+
+    @staticmethod
+    def redact_message(msg: object, redact_patterns: List[str] = None, redact_keys: Set[str] = None):
+        """
+        Redacts sensitive information from log messages.
+        """
+        try:
+            if isinstance(msg, dict):
+                msg = copy.deepcopy(msg)
+                msg = StringUtil.redact_dict(msg, redact_keys)
+            elif isinstance(msg, str):
+                msg = StringUtil.redact(msg, redact_patterns)
+        except Exception as ex:
+            msg = REDACTED_STR
+            logger.error({"error": "Failed to use custom formatting", "msg": str(ex)})
+
+        return msg

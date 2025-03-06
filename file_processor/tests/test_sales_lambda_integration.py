@@ -6,10 +6,10 @@ import logging
 import datetime
 from file_processor.src.processing_lambdas.sales_lambda import lambda_handler
 from file_processor.dependency_injection.container import Container
-from file_processor.utils.logger import get_logger
+from file_processor.utils.logger import Logger
 
 # ✅ Use centralized logger with consistent formatting
-logger = get_logger(__name__)
+logger =Logger()
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_container():
@@ -51,9 +51,6 @@ def mock_s3_event():
 def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):
     """Test Sales Lambda handler with provided event JSON."""
 
-    # ✅ Ensure logging is captured at the correct level
-    caplog.set_level(logging.INFO)
-
     logger.info("🚀 Running Sales Lambda Test...")
 
     # ✅ Invoke the Sales Lambda Handler
@@ -61,9 +58,6 @@ def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):
 
     # ✅ Print logs after test execution with formatted timestamps
     logger.info("📌 Captured Logs:")
-    for record in caplog.records:
-        timestamp = datetime.datetime.fromtimestamp(record.created).strftime("%Y-%m-%d %H:%M:%S")
-        print(f"{timestamp} - {record.levelname} - {record.message}")
 
     # ✅ Check expected response format
     assert "status" in response

@@ -4,8 +4,8 @@ FROM python:3.9-slim AS build
 WORKDIR /app
 
 # Install dependencies in a separate directory
-COPY requirements-prod.txt .
-RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements-prod.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements.txt
 
 # Stage 2: Final minimal image
 FROM python:3.9-slim

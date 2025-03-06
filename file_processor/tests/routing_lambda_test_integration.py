@@ -4,7 +4,7 @@ import sys
 import logging
 import yaml
 
-from file_processor.utils.logger import get_logger
+from file_processor.utils.logger import Logger
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
@@ -12,7 +12,7 @@ if project_root not in sys.path:
     sys.path.append(project_root)
 
 # ✅ Use centralized logger
-logger = get_logger(__name__)
+logger = Logger()
 
 # ✅ Import the Lambda handler after setting sys.path
 try:

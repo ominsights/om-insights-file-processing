@@ -3,7 +3,7 @@ import json
 import os
 import logging
 
-from file_processor.utils.logger import get_logger
+from file_processor.utils.logger import Logger
 
 # Initialize AWS Clients
 s3_client = boto3.client('s3')
@@ -12,7 +12,7 @@ ssm_client = boto3.client('ssm')
 batch_client = boto3.client('batch')
 
 # ✅ Use centralized logger
-logger = get_logger(__name__)
+logger = Logger()
 
 # SSM Parameter Paths
 FILE_SIZE_THRESHOLD_PARAM = "/Om-insights/file-processing/size-threshold"
@@ -102,7 +102,7 @@ def extract_metadata(s3_key):
         "s3_key": s3_key
     }
 
-
+@logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 def lambda_handler(event, context):
     """Main Lambda function to route processing based on file metadata."""
     try:

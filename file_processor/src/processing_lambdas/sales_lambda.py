@@ -2,10 +2,10 @@ import json
 from dependency_injector.wiring import Provide, inject
 from file_processor.dependency_injection.container import Container
 from file_processor.services.processing_service.sales_processor_service import SalesProcessorService
-from file_processor.utils.logger import get_logger
+from file_processor.utils.logger import Logger
 
 # ✅ Use centralized logger
-logger = get_logger(__name__)
+logger = Logger()
 
 
 @inject
