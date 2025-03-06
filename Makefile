@@ -20,10 +20,13 @@ ENV ?= dev
 ENVIRONMENTS := dev staging prod
 
 # AWS & Docker Settings
-AWS_ACCOUNT_ID := $(shell aws sts get-caller-identity --query Account --output text)
+AWS_PROFILE ?= my-profile  # ✅ Set the default AWS profile (change if needed)
+AWS := aws --profile $(AWS_PROFILE)  # ✅ Ensure all AWS CLI commands use this profile
+# AWS Account & Region
+AWS_ACCOUNT_ID := $(shell $(AWS) sts get-caller-identity --query Account --output text)
 AWS_REGION ?= us-east-1
+# Docker & CDK
 DOCKER := $(shell which docker 2>/dev/null || echo "docker")
-AWS := aws
 CDK := cdk
 
 # Function & ECR Naming
@@ -101,16 +104,20 @@ create-ecr-repo:
 		$(AWS) ecr create-repository --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION); \
 	fi
 
-docker-push: create-ecr-repo docker-build
-	@echo "🔄 Logging into AWS ECR..."
-	$(AWS) ecr get-login-password --region $(AWS_REGION) | $(DOCKER) login --username AWS --password-stdin $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
+ECR_TOKEN := $(shell $(AWS) ecr get-login-password --region $(AWS_REGION))
 
+docker-push: create-ecr-repo docker-build
+	@echo "🔄 Logging into AWS ECR using profile $(AWS_PROFILE)..."
+	$(AWS) ecr get-login-password --region $(AWS_REGION) | $(DOCKER) login --username AWS --password-stdin $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
 	@echo "🔄 Tagging and pushing Docker image to ECR..."
 	$(DOCKER) tag $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 	$(DOCKER) push $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
+	@echo "🔄 Re-authenticating before `skopeo copy`..."
+	$(AWS) ecr get-login-password --region $(AWS_REGION) | $(DOCKER) login --username AWS --password-stdin $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
 	@echo "🔄 Converting OCI image format to Docker v2 Schema 2 for AWS Lambda compatibility..."
 	skopeo copy --override-arch=amd64 --override-os=linux --format v2s2 \
+		--src-creds AWS:$(ECR_TOKEN) \
+		--dest-creds AWS:$(ECR_TOKEN) \
 		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG) \
 		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
@@ -146,13 +153,30 @@ deploy-processing-lambdas: docker-push verify-ecr-image check-aws
 	    OmInsightsProcessingLambdasStack
 	@echo "✅ Processing Lambdas Deployment Complete!"
 
-deploy-file-processing-update: docker-push verify-ecr-image check-aws
+deploy-file-processing-routing-lambda-update: docker-push verify-ecr-image check-aws
 	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
 	$(AWS) lambda update-function-code \
 	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
 	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
 	@echo "✅ AWS Lambda Function Updated Successfully!"
+
+deploy-file-processing-sales-lambda-update: docker-push verify-ecr-image check-aws
+	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
+	$(AWS) lambda update-function-code \
+	  --function-name $(PROJECT_NAME)-sales-processing-$(ENV) \
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+
+	@echo "✅ AWS Lambda Function Updated Successfully!"
+
+deploy-file-processing-inventory-lambda-update: docker-push verify-ecr-image check-aws
+	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
+	$(AWS) lambda update-function-code \
+	  --function-name $(PROJECT_NAME)-inventory-processing-$(ENV) \
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+
+	@echo "✅ AWS Lambda Function Updated Successfully!"
+
 
 verify-deployment:
 	@echo "Verifying deployment status..."

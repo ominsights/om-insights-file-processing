@@ -46,19 +46,37 @@ class BaseInfrastructureStack(Stack):
 
         self.sqs_queues = {}
 
-        # ✅ Create an SQS queue for each (region + subscription)
+        # ✅ Create an SQS queue + DLQ for each (region + subscription)
         for region in regions:
             for tier in subscription_tiers:
                 queue_name = f"{region}-{tier}-file-processing-queue"
+                dlq_name = f"{queue_name}-DLQ"
 
-                # Create SQS Queue
+                # ✅ Create Dead Letter Queue (DLQ)
+                dlq = sqs.Queue(
+                    self,
+                    dlq_name,
+                    queue_name=dlq_name,
+                    retention_period=Duration.days(7),  # ✅ Retain messages for 7 days
+                    removal_policy=RemovalPolicy.RETAIN
+                )
+                # ✅ Convert DLQ to IQueue explicitly
+                dlq_as_interface = sqs.Queue.from_queue_arn(
+                    self, f"{dlq_name}-ref", dlq.queue_arn
+                )
+                # ✅ Create Main SQS Queue with DLQ configured
                 sqs_queue = sqs.Queue(
                     self,
                     queue_name,
                     queue_name=queue_name,
                     retention_period=Duration.days(4),
-                    visibility_timeout=Duration.seconds(60)
+                    visibility_timeout=Duration.seconds(60),
+                    dead_letter_queue=sqs.DeadLetterQueue(
+                        max_receive_count=2,  # ✅ Message retries 2 times before moving to DLQ
+                        queue=dlq_as_interface  # ✅ Now properly typed as IQueue
+                    )
                 )
+
                 self.sqs_queues[queue_name] = sqs_queue
 
                 # ✅ Attach S3 Event Notifications to SQS Queue
@@ -76,6 +94,7 @@ class BaseInfrastructureStack(Stack):
             managed_policies=[
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess")  # ✅ Full SSM access
             ]
         )
 
