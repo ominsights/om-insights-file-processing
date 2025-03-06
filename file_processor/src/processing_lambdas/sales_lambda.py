@@ -7,6 +7,7 @@ from file_processor.utils.logger import get_logger
 # ✅ Use centralized logger
 logger = get_logger(__name__)
 
+
 @inject
 def lambda_handler(
         event,
@@ -14,6 +15,7 @@ def lambda_handler(
         sales_service: SalesProcessorService = Provide[Container.sales_processor_service]
 ):
     """Lambda handler for processing sales data from S3."""
+
     try:
         logger.info("✅ Sales Processing Lambda Invoked.")
 
@@ -24,7 +26,7 @@ def lambda_handler(
         # Process sales file
         result = sales_service.process_sales_data(s3_event)
 
-        logger.info(f"Processing result: {result}")
+        logger.info(f"✅ Processing result: {result}")
 
         return {
             "status": "Processed",

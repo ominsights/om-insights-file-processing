@@ -21,20 +21,21 @@ class CustomJSONFormatter(logging.Formatter):
 def get_logger(name):
     """Configure a logger that works in both Local and AWS Lambda environments."""
     logger = logging.getLogger(name)
-    logger.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
 
-    # ✅ Remove existing handlers only if they exist
-    if logger.hasHandlers():
-        for handler in logger.handlers[:]:  # Iterate over a copy of handlers
-            logger.removeHandler(handler)
+    # ✅ Prevent multiple handlers in AWS Lambda environment
+    if len(logger.handlers) == 0:
+        log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+        logger.setLevel(getattr(logging, log_level, logging.INFO))
 
-    # ✅ Add new handler
-    console_handler = logging.StreamHandler(sys.stdout)
+        # ✅ Add handler
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setLevel(logger.level)
 
-    if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
-        console_handler.setFormatter(CustomJSONFormatter())  # JSON logs for AWS
-    else:
-        console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))  # Local format
+        if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
+            console_handler.setFormatter(CustomJSONFormatter())  # JSON format for AWS Lambda
+        else:
+            console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))  # Local format
 
-    logger.addHandler(console_handler)
+        logger.addHandler(console_handler)
+
     return logger

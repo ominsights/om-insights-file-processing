@@ -1,4 +1,6 @@
 import json
+from unittest.mock import Mock
+
 import pytest
 import logging
 import datetime
@@ -16,7 +18,11 @@ def initialize_container():
     container.init_resources()
     container.wire(modules=["file_processor.src.processing_lambdas.sales_lambda"])
     return container
-
+@pytest.fixture
+def mock_context():
+    context = Mock()
+    context.aws_request_id = "test-request-id"
+    return context
 @pytest.fixture
 def mock_s3_event():
     """Fixture to provide the exact event JSON that Sales Lambda receives."""
@@ -42,7 +48,7 @@ def mock_s3_event():
         ]
     }
 
-def test_sales_lambda_handler(mock_s3_event, caplog):
+def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):
     """Test Sales Lambda handler with provided event JSON."""
 
     # ✅ Ensure logging is captured at the correct level
@@ -51,7 +57,7 @@ def test_sales_lambda_handler(mock_s3_event, caplog):
     logger.info("🚀 Running Sales Lambda Test...")
 
     # ✅ Invoke the Sales Lambda Handler
-    response = lambda_handler(mock_s3_event, None)
+    response = lambda_handler(mock_s3_event, mock_context)
 
     # ✅ Print logs after test execution with formatted timestamps
     logger.info("📌 Captured Logs:")
