@@ -22,28 +22,19 @@ def get_logger(name):
     """Configure a logger that works in both Local and AWS Lambda environments."""
 
     logger = logging.getLogger(name)
+    logger.setLevel(os.getenv("LOG_LEVEL", "DEBUG").upper())
 
-    # ✅ Prevent duplicate handlers (IMPORTANT for both local & Lambda)
-    if logger.hasHandlers():
-        return logger
+    # ✅ Remove existing handlers to prevent duplicates
+    while logger.hasHandlers():
+        logger.removeHandler(logger.handlers[0])
 
-    # Set log level (default: INFO, can be overridden via environment variable)
-    log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-    logger.setLevel(getattr(logging, log_level, logging.INFO))
-
-    # ✅ Detect if running in AWS Lambda
-    is_lambda = "AWS_LAMBDA_FUNCTION_NAME" in os.environ
-
-    # ✅ Console handler
+    # ✅ Add new handler
     console_handler = logging.StreamHandler(sys.stdout)
 
-    if is_lambda:
-        # 🔥 Use JSON format for AWS Lambda (CloudWatch-friendly logs)
-        console_handler.setFormatter(CustomJSONFormatter())
+    if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
+        console_handler.setFormatter(CustomJSONFormatter())  # JSON logs for AWS
     else:
-        # 🔥 Use a readable format for local development
-        log_format = "%(asctime)s - %(levelname)s - %(name)s - %(message)s"
-        console_handler.setFormatter(logging.Formatter(log_format))
+        console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))  # Readable logs locally
 
     logger.addHandler(console_handler)
 

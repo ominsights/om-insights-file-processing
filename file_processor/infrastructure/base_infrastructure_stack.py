@@ -102,6 +102,7 @@ class BaseInfrastructureStack(Stack):
                 iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),  # ✅ Full SQS Access
                 iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"), # ✅ Full CloudWatch Logging Access
                 iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"),  # ✅ Full AWS Batch Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchLogsFullAccess")
             ]
         )
 

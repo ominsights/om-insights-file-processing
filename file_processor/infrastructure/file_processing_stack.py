@@ -50,7 +50,7 @@ class FileProcessingStack(Stack):
             environment={
                 "DYNAMODB_TABLE": file_metadata_table.table_name,
                 "S3_BUCKET_NAME": file_bucket.bucket_name,
-                "LOG_LEVEL": "INFO"  # ✅ Override default WARNING level
+                "LOG_LEVEL": "DEBUG"  # ✅ Override default WARNING level
             }
         )
 
