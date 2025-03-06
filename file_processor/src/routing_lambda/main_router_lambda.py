@@ -15,8 +15,8 @@ batch_client = boto3.client('batch')
 logger = get_logger(__name__)
 
 # SSM Parameter Paths
-FILE_SIZE_THRESHOLD_PARAM = "/omni-insights/file-processing/size-threshold"
-SSM_LAMBDA_PREFIX = "/omni-insights/lambda/"
+FILE_SIZE_THRESHOLD_PARAM = "/Om-insights/file-processing/size-threshold"
+SSM_LAMBDA_PREFIX = "/Om-insights/lambda/"
 
 # Default File Size Threshold (10MB)
 DEFAULT_SIZE_THRESHOLD = 10 * 1024 * 1024  # 10MB
@@ -36,8 +36,12 @@ def get_processing_lambda(data_type):
     """Fetch the correct processing Lambda from SSM Parameter Store."""
     try:
         param_name = f"{SSM_LAMBDA_PREFIX}{data_type}-processing"
+        logger.info(f"Attempting to retrieve parameter: {param_name}")
         response = ssm_client.get_parameter(Name=param_name)
         return response['Parameter']['Value']
+    except ssm_client.exceptions.ParameterNotFound:
+        logger.error(f"Parameter not found: {param_name}")
+        return None
     except Exception as e:
         logger.error(f"Failed to retrieve Lambda function for data type {data_type}. Error: {str(e)}")
         return None
@@ -102,6 +106,9 @@ def extract_metadata(s3_key):
 def lambda_handler(event, context):
     """Main Lambda function to route processing based on file metadata."""
     try:
+        # Print the entire event for debugging
+        logger.info(f"Received event: {json.dumps(event, indent=2)}")
+
         # Extract S3 event from SQS message body
         if "Records" not in event:
             raise ValueError("Invalid event format: No 'Records' key found.")
@@ -137,9 +144,18 @@ def lambda_handler(event, context):
             if lambda_function_name:
                 return invoke_processing_lambda(lambda_function_name, event)
             else:
-                logger.error(f"No processing Lambda found for data type: {file_metadata['data_type']}")
-                return {"status": "Error",
-                        "message": f"No processing Lambda found for data type: {file_metadata['data_type']}"}
+                error_message = f"No processing Lambda found for data type: {file_metadata['data_type']}"
+                logger.error(error_message)
+                # Check if the parameter exists in SSM
+                ssm_param_name = f"{SSM_LAMBDA_PREFIX}{file_metadata['data_type']}-processing"
+                try:
+                    ssm_client.get_parameter(Name=ssm_param_name)
+                    logger.info(f"Parameter {ssm_param_name} exists but couldn't be retrieved.")
+                except ssm_client.exceptions.ParameterNotFound:
+                    logger.error(f"Parameter {ssm_param_name} does not exist in SSM.")
+                except Exception as e:
+                    logger.error(f"Error checking parameter {ssm_param_name}: {str(e)}")
+                return {"status": "Error", "message": error_message}
 
     except Exception as e:
         logger.exception("Routing Lambda failed due to an unexpected error.")

@@ -1,5 +1,5 @@
 # ========================================
-# 🚀 OmniInsights: Makefile (CI/CD + Infra)
+# 🚀 OmInsights: Makefile (CI/CD + Infra)
 # ========================================
 
 .PHONY: install install-skopeo run test clean lint format all \
@@ -122,6 +122,19 @@ docker-push: create-ecr-repo docker-build
 		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
 	@echo "✅ Image successfully converted to Docker v2 Schema 2 format."
+	@echo "🗑️ Cleaning up old images in ECR, keeping only the latest..."
+	@$(AWS) ecr list-images --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION) --query 'imageIds[*]' --output json \
+		| jq -c '.[]' \
+		| grep -v '$(IMAGE_TAG)' \
+		| jq -s '.' > delete_images.json
+
+	@if [ -s delete_images.json ]; then \
+		$(AWS) ecr batch-delete-image --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION) --image-ids file://delete_images.json; \
+		rm delete_images.json; \
+		echo "✅ Old images deleted, only the latest one is retained."; \
+	else \
+		echo "✅ No old images to delete."; \
+	fi
 
 verify-ecr-image:
 	@echo "🔍 Verifying image format in ECR..."

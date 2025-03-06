@@ -19,7 +19,7 @@ class FileProcessingStack(Stack):
                  file_bucket: s3.Bucket, file_metadata_table: dynamodb.Table, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        project_name = self.node.try_get_context('project_name') or 'omni-insights'
+        project_name = self.node.try_get_context('project_name') or 'om-insights'
         environment = self.node.try_get_context('environment') or 'dev'
 
         # ✅ Reference ECR Repository

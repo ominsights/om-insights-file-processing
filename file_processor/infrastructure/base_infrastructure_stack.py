@@ -86,16 +86,43 @@ class BaseInfrastructureStack(Stack):
                     s3.NotificationKeyFilter(prefix=f"{region}/{tier}/")
                 )
 
-        # ✅ IAM Role for Lambda
         self.lambda_role = iam.Role(
             self,
             "LambdaExecutionRole",
             assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
             managed_policies=[
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
+                # ✅ Basic Lambda Execution
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole"),
-                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess")  # ✅ Full SSM access
+                # ✅ VPC Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AWSLambda_FullAccess"),  # ✅ Full Lambda Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess"),  # ✅ Full Parameter Store Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonS3FullAccess"),  # ✅ Full S3 Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonDynamoDBFullAccess"),  # ✅ Full DynamoDB Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),  # ✅ Full SQS Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"), # ✅ Full CloudWatch Logging Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"),  # ✅ Full AWS Batch Access
             ]
+        )
+
+        # ✅ Add Lambda Invoke Permissions for ALL Functions (including future ones)
+        self.lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=["lambda:InvokeFunction"],
+                resources=[
+                    f"arn:aws:lambda:{self.region}:{self.account}:function:*",  # ✅ Allows invoking ANY Lambda function
+                ],
+                effect=iam.Effect.ALLOW
+            )
+        )
+
+        # ✅ Add Full IAM PassRole Permission for Lambda
+        self.lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=["iam:PassRole"],
+                resources=[self.lambda_role.role_arn],  # ✅ Allow Lambda to assume roles it needs
+                effect=iam.Effect.ALLOW
+            )
         )
 
         # ✅ Dynamodb Table Creation (Modular - Use if Exists, Otherwise Create)
