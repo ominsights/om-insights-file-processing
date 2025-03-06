@@ -68,7 +68,7 @@ class FileProcessingStack(Stack):
                 target=self.file_processor_lambda,
                 event_source_arn=queue.queue_arn,
                 batch_size=5,
-                max_batching_window=Duration.seconds(60)
+                max_batching_window=Duration.seconds(30)
             )
 
         # ✅ Outputs

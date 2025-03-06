@@ -70,7 +70,7 @@ class BaseInfrastructureStack(Stack):
                     queue_name,
                     queue_name=queue_name,
                     retention_period=Duration.days(4),
-                    visibility_timeout=Duration.seconds(60),
+                    visibility_timeout=Duration.seconds(30),
                     dead_letter_queue=sqs.DeadLetterQueue(
                         max_receive_count=2,  # ✅ Message retries 2 times before moving to DLQ
                         queue=dlq_as_interface  # ✅ Now properly typed as IQueue
