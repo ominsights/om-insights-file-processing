@@ -1,3 +1,6 @@
+import os
+
+import yaml
 from aws_cdk import (
     Stack,
     aws_ecr as ecr,
@@ -9,41 +12,46 @@ from aws_cdk import (
     aws_s3 as s3,
     aws_dynamodb as dynamodb,
     Duration,
-    CfnOutput,
-    Tags
+    CfnOutput
 )
 from constructs import Construct
+
+# ✅ Construct the correct path to `config.yaml`
+config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'routing_config.yaml')
+
+# ✅ Load Configuration from YAML File
+with open(config_path, "r") as config_file:
+    CONFIG = yaml.safe_load(config_file)
 
 class FileProcessingStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, sqs_queues: dict,
                  file_bucket: s3.Bucket, file_metadata_table: dynamodb.Table, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        project_name = self.node.try_get_context('project_name') or 'om-insights'
-        environment = self.node.try_get_context('environment') or 'dev'
-
-        # ✅ Reference ECR Repository
-        ecr_repo_name = self.node.try_get_context('ecr_repo_name')
-        image_tag = self.node.try_get_context('image_tag')
+        # ✅ Load Config Values
+        project_name = self.node.try_get_context('project_name') or CONFIG["project_name"]
+        environment = self.node.try_get_context('environment')  or CONFIG["environment"]
+        ecr_repo_name = self.node.try_get_context('ecr_repo_name') or CONFIG["ecr_repo"]["name"]
+        image_tag = self.node.try_get_context('image_tag') or CONFIG["ecr_repo"]["image_tag"]
+        lambda_memory = CONFIG["lambda"]["memory_size"]
+        lambda_timeout = CONFIG["lambda"]["timeout_seconds"]
 
         if not ecr_repo_name or not image_tag:
-            raise ValueError("ECR repository name and image tag must be provided via context.")
+            raise ValueError("ECR repository name and image tag must be provided in config.yaml.")
 
-        # **🔹 FIX: Store the repository as an instance variable**
+        # ✅ Reference ECR Repository
         self.repository = ecr.Repository.from_repository_name(
-            self, "OmInsightsBackendRepo",
-            repository_name=ecr_repo_name
+            self, "OmInsightsBackendRepo", repository_name=ecr_repo_name
         )
 
-        # ✅ Create Worker SQS Queues (Sales, Inventory, etc.)
-        self.worker_queues = {
-            "sales": sqs.Queue(self, "SalesQueue",
-                               queue_name=f"{project_name}-sales-queue-{environment}",
-                               visibility_timeout=Duration.seconds(60)),
-            "inventory": sqs.Queue(self, "InventoryQueue",
-                                   queue_name=f"{project_name}-inventory-queue-{environment}",
-                                   visibility_timeout=Duration.seconds(60))
-        }
+        # ✅ Create Worker SQS Queues Dynamically from Config
+        self.worker_queues = {}
+        for queue_name, queue_id in CONFIG["queues"].items():
+            self.worker_queues[queue_name] = sqs.Queue(
+                self, f"{queue_id.capitalize()}Queue",
+                queue_name=f"{project_name}-{queue_id}-{environment}",
+                visibility_timeout=Duration.seconds(30)
+            )
 
         # ✅ Routing Lambda
         self.routing_lambda = lambda_.DockerImageFunction(
@@ -51,8 +59,8 @@ class FileProcessingStack(Stack):
             "RoutingLambda",
             function_name=f"{project_name}-routing-{environment}",
             code=lambda_.DockerImageCode.from_ecr(repository=self.repository, tag_or_digest=image_tag),
-            timeout=Duration.seconds(30),
-            memory_size=512,
+            timeout=Duration.seconds(lambda_timeout),
+            memory_size=lambda_memory,
             vpc=vpc,
             vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
             role=lambda_role,
@@ -60,8 +68,7 @@ class FileProcessingStack(Stack):
             environment={
                 "DYNAMODB_TABLE": file_metadata_table.table_name,
                 "S3_BUCKET_NAME": file_bucket.bucket_name,
-                "SALES_QUEUE_URL": self.worker_queues["sales"].queue_url,
-                "INVENTORY_QUEUE_URL": self.worker_queues["inventory"].queue_url,
+                **{f"{queue_name.upper()}_QUEUE_URL": queue.queue_url for queue_name, queue in self.worker_queues.items()},
                 "LOG_LEVEL": "DEBUG"
             }
         )
@@ -87,5 +94,5 @@ class FileProcessingStack(Stack):
             )
 
         # ✅ Outputs
-        CfnOutput(self, "SalesQueueUrl", value=self.worker_queues["sales"].queue_url)
-        CfnOutput(self, "InventoryQueueUrl", value=self.worker_queues["inventory"].queue_url)
+        for queue_name, queue in self.worker_queues.items():
+            CfnOutput(self, f"{queue_name.capitalize()}QueueUrl", value=queue.queue_url)
