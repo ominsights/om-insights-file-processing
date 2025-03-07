@@ -1,13 +1,17 @@
-import boto3
 import json
 import os
+import boto3
 import yaml
-
 from file_processor.utils.logger import Logger
 
+# Get the root directory of the project
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+# Construct the path to the config file
+config_path = os.path.join(project_root, 'file_processor', 'config', 'routing_config.yaml')
+# Verify if the file exists
+if not os.path.exists(config_path):
+    raise FileNotFoundError(f"Config file not found at {config_path}")
 # ✅ Load YAML Config
-config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'routing_config.yaml')
-
 with open(config_path, "r") as config_file:
     CONFIG = yaml.safe_load(config_file)
 
@@ -92,13 +96,16 @@ def lambda_handler(event, context):
         logger.info(f"Received event: {json.dumps(event, indent=2)}")
 
         if "Records" not in event:
+            logger.error("Invalid event format: No 'Records' key found.")
             raise ValueError("Invalid event format: No 'Records' key found.")
 
         # Read first record (SQS message)
         sqs_record = event["Records"][0]
+        logger.info(f"Processing SQS record: {json.dumps(sqs_record)}")
 
         # Decode the SQS body (contains the actual S3 event as a JSON string)
         s3_event = json.loads(sqs_record["body"])
+        logger.info(f"Extracted S3 event from SQS body: {json.dumps(s3_event)}")
 
         # Extract actual S3 event details
         record = s3_event["Records"][0]
@@ -110,6 +117,8 @@ def lambda_handler(event, context):
 
         # Extract metadata from S3 key
         file_metadata = extract_metadata(s3_key)
+        logger.info(f"Extracted metadata: {json.dumps(file_metadata)}")
+
         # Manually add missing fields
         file_metadata.update({
             "bucket": bucket,
@@ -118,18 +127,24 @@ def lambda_handler(event, context):
 
         # Get file size threshold
         size_threshold = get_file_size_threshold()
+        logger.info(f"Using file size threshold: {size_threshold} bytes")
 
         # ✅ Decide Processing Path
         if file_size > size_threshold:
-            logger.info(f"File size exceeds {size_threshold} bytes. Sending to AWS Batch.")
-            return submit_aws_batch_queue_job(file_metadata)
+            logger.info(f"File size {file_size} exceeds threshold {size_threshold}. Sending to AWS Batch.")
+            batch_response = submit_aws_batch_queue_job(file_metadata)
+            logger.info(f"AWS Batch response: {json.dumps(batch_response)}")
+            return batch_response
         else:
             # ✅ Route to Worker Queue Based on File Type
             data_type = file_metadata["data_type"].lower()
             if data_type in WORKER_QUEUES:
-                return send_to_worker_queue(data_type, file_metadata)
+                logger.info(f"Routing file of type '{data_type}' to worker queue.")
+                queue_response = send_to_worker_queue(data_type, file_metadata)
+                logger.info(f"SQS queue response: {json.dumps(queue_response)}")
+                return queue_response
             else:
-                logger.warning(f"File type not recognized: {s3_key}")
+                logger.warning(f"File type '{data_type}' not recognized for routing. File: {s3_key}")
                 return {"status": "Unprocessed", "message": "Unknown file type"}
 
     except Exception as e:
