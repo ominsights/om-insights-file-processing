@@ -1,11 +1,17 @@
 import boto3
 import json
 import os
-import logging
+import yaml
 
 from file_processor.utils.logger import Logger
 
-# Initialize AWS Clients
+# ✅ Load YAML Config
+config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'routing_config.yaml')
+
+with open(config_path, "r") as config_file:
+    CONFIG = yaml.safe_load(config_file)
+
+# ✅ Initialize AWS Clients
 sqs_client = boto3.client('sqs')
 s3_client = boto3.client('s3')
 ssm_client = boto3.client('ssm')
@@ -14,15 +20,13 @@ batch_client = boto3.client('batch')
 # ✅ Use centralized logger
 logger = Logger()
 
-# SSM Parameter Paths
-FILE_SIZE_THRESHOLD_PARAM = "/Om-insights/file-processing/size-threshold"
-# Default File Size Threshold (10MB)
+# ✅ Load SSM Parameter for File Size Threshold
+FILE_SIZE_THRESHOLD_PARAM = CONFIG["file_processing"]["size_threshold_param"]
 DEFAULT_SIZE_THRESHOLD = 10 * 1024 * 1024  # 10MB
 
-# Environment Variables (Worker Queues)
-SALES_QUEUE_URL = os.getenv("SALES_QUEUE_URL")
-INVENTORY_QUEUE_URL = os.getenv("INVENTORY_QUEUE_URL")
-
+# ✅ Load Worker Queue URLs from Environment Variables (Uppercase keys)
+WORKER_QUEUES = {queue_name.lower(): os.getenv(f"{queue_name}_QUEUE_URL".upper()) for queue_name in
+                             CONFIG["queues"].keys()}
 
 def get_file_size_threshold():
     """Fetch file size threshold from AWS SSM Parameter Store, fallback to default."""
@@ -34,8 +38,13 @@ def get_file_size_threshold():
         return DEFAULT_SIZE_THRESHOLD
 
 
-def send_to_worker_queue(queue_url, file_metadata):
+def send_to_worker_queue(queue_name, file_metadata):
     """Send message to the appropriate worker SQS queue."""
+    queue_url = WORKER_QUEUES.get(queue_name)
+    if not queue_url:
+        logger.error(f"No queue URL found for {queue_name}. Check routing_config.yaml and environment variables.")
+        return {"status": "Error", "message": f"Unknown queue: {queue_name}"}
+
     try:
         response = sqs_client.send_message(
             QueueUrl=queue_url,
@@ -51,7 +60,7 @@ def send_to_worker_queue(queue_url, file_metadata):
 def submit_aws_batch_queue_job(file_metadata):
     """Submit a job to AWS Batch for large file processing."""
     try:
-        # ✅ TODO: Send to AWS Batch Queue (Replace with actual batch job submission logic)
+        # ✅ TODO: Replace with actual AWS Batch job submission logic
         logger.info(f"Submitting to AWS Batch: {file_metadata}")
         return {"status": "Sent to AWS Batch", "metadata": file_metadata}
     except Exception as e:
@@ -116,10 +125,9 @@ def lambda_handler(event, context):
             return submit_aws_batch_queue_job(file_metadata)
         else:
             # ✅ Route to Worker Queue Based on File Type
-            if "sales" in s3_key.lower():
-                return send_to_worker_queue(SALES_QUEUE_URL, file_metadata)
-            elif "inventory" in s3_key.lower():
-                return send_to_worker_queue(INVENTORY_QUEUE_URL, file_metadata)
+            data_type = file_metadata["data_type"].lower()
+            if data_type in WORKER_QUEUES:
+                return send_to_worker_queue(data_type, file_metadata)
             else:
                 logger.warning(f"File type not recognized: {s3_key}")
                 return {"status": "Unprocessed", "message": "Unknown file type"}

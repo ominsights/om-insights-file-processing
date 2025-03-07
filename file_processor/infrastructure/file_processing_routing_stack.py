@@ -44,13 +44,14 @@ class FileProcessingStack(Stack):
             self, "OmInsightsBackendRepo", repository_name=ecr_repo_name
         )
 
-        # ✅ Create Worker SQS Queues Dynamically from Config
+        # ✅ Create Worker SQS Queues Dynamically from Config (Lowercase queue names)
         self.worker_queues = {}
         for queue_name, queue_id in CONFIG["queues"].items():
+            queue_name = queue_name.lower()  # Ensure lowercase
             self.worker_queues[queue_name] = sqs.Queue(
-                self, f"{queue_id.capitalize()}Queue",
-                queue_name=f"{project_name}-{queue_id}-{environment}",
-                visibility_timeout=Duration.seconds(30)
+                self, f"{queue_id}Queue",  # No capitalization
+                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",  # Ensure lowercase
+                visibility_timeout=Duration.seconds(60)
             )
 
         # ✅ Routing Lambda
@@ -68,7 +69,8 @@ class FileProcessingStack(Stack):
             environment={
                 "DYNAMODB_TABLE": file_metadata_table.table_name,
                 "S3_BUCKET_NAME": file_bucket.bucket_name,
-                **{f"{queue_name.upper()}_QUEUE_URL": queue.queue_url for queue_name, queue in self.worker_queues.items()},
+                **{f"{queue_name}_queue_url".upper(): queue.queue_url for queue_name, queue in
+                   self.worker_queues.items()},  # Uppercase keys
                 "LOG_LEVEL": "DEBUG"
             }
         )

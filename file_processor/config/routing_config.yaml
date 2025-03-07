@@ -11,3 +11,5 @@ lambda:
   memory_size: 512
   timeout_seconds: 30
   log_retention_days: 7
+file_processing:
+  size_threshold_param: "/Om-insights/file-processing/size-threshold"
