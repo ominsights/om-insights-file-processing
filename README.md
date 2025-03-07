@@ -1,8 +1,8 @@
-# Omni-insights-backend
+# Om-insights-backend
 
 ## Project Overview
 
-Omni-insights-backend is a powerful, scalable backend service designed to provide data processing and insights capabilities. Built with a serverless architecture, it's optimized for flexibility and cost-effectiveness.
+Om-insights-backend is a powerful, scalable backend service designed to provide data processing and insights capabilities. Built with a serverless architecture, it's optimized for flexibility and cost-effectiveness.
 
 ## Table of Contents
 

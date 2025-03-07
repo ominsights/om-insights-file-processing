@@ -3,7 +3,7 @@ Transform: AWS::Serverless-2016-10-31
 Description: Om-insights-backend SAM Template
 
 Resources:
-  OmniInsightsFunction:
+  OmInsightsFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: src/

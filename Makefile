@@ -148,14 +148,14 @@ deploy-infra:
 	@echo "Deploying Infrastructure..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
 	    $(CDK_CONTEXT) --require-approval never \
-	    OmInsightsBaseInfraStack
+	    BaseInfrastructureStack
 	@echo "✅ Infrastructure Deployment Complete!"
 
 deploy-file-processing: docker-push verify-ecr-image check-aws
 	@echo "Deploying File Processing Lambda..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
 	    $(CDK_CONTEXT) --require-approval never \
-	    OmInsightsFileProcessingStack
+	    FileProcessingStack
 	@echo "✅ File Processing Deployment Complete!"
 
 # Deploy Processing Lambdas Stack (Sales, Inventory, General)
@@ -163,7 +163,7 @@ deploy-processing-lambdas: docker-push verify-ecr-image check-aws
 	@echo "🚀 Deploying Processing Lambdas Stack..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
 	    $(CDK_CONTEXT) --require-approval never \
-	    OmInsightsProcessingLambdasStack
+	    ProcessingLambdasStack
 	@echo "✅ Processing Lambdas Deployment Complete!"
 
 deploy-file-processing-routing-lambda-update: docker-push verify-ecr-image check-aws

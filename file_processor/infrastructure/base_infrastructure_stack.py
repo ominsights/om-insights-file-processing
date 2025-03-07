@@ -30,7 +30,7 @@ class BaseInfrastructureStack(Stack):
         )
 
         # ✅ Create the S3 Bucket
-        bucket_name = "omni-insights-file-uploads-dev"
+        bucket_name = "Om-insights-file-uploads-dev"
         self.file_bucket = s3.Bucket(
             self,
             "FileUploadBucket",

@@ -36,7 +36,7 @@ def mock_s3_event():
                             "eventTime": "2025-03-02T18:49:33.944Z",
                             "eventName": "ObjectCreated:Put",
                             "s3": {
-                                "bucket": {"name": "omni-insights-file-uploads-dev"},
+                                "bucket": {"name": "Om-insights-file-uploads-dev"},
                                 "object": {"key": "guntur/pro/grand_venkatesa/sales/smb_sales_data.csv", "size": 30010}
                             }
                         }

@@ -65,9 +65,9 @@ def main():
                                 "s3SchemaVersion": "1.0",
                                 "configurationId": "MWNjMzA5MDktOTY3Yy00NzRmLWFlZDUtNjBjZmUyMGUwYjUw",
                                 "bucket": {
-                                    "name": "omni-insights-file-uploads-dev",
+                                    "name": "Om-insights-file-uploads-dev",
                                     "ownerIdentity": {"principalId": "A14JTUOTL4UJNF"},
-                                    "arn": "arn:aws:s3:::omni-insights-file-uploads-dev"
+                                    "arn": "arn:aws:s3:::Om-insights-file-uploads-dev"
                                 },
                                 "object": {
                                     "key": "guntur/pro/grand_venkatesa/sales/smb_sales_data.csv",
