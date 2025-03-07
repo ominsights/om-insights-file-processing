@@ -1,4 +1,4 @@
-project_name: Om-insights
+project_name: om-insights
 default_environment: dev
 
 lambda_functions:
@@ -9,6 +9,7 @@ lambda_functions:
       LOG_LEVEL: DEBUG  # ✅ Set default log level for Sales Lambda
     memory: 1024
     timeout: 120
+    sqs_queue_name: sales-queue  # ✅ Associate SQS queue with the Lambda
 
   inventory:
     function_name_suffix: inventory-processing
@@ -17,6 +18,7 @@ lambda_functions:
       LOG_LEVEL: DEBUG  # ✅ Set default log level for Sales Lambda
     memory: 1024
     timeout: 120
+    sqs_queue_name: inventory-queue  # ✅ Associate SQS queue with the Lambda
 
   general:
     function_name_suffix: general-processing
@@ -25,5 +27,6 @@ lambda_functions:
       LOG_LEVEL: DEBUG  # ✅ Set default log level for Sales Lambda
     memory: 1024
     timeout: 120
+    sqs_queue_name: general-queue  # ✅ Associate SQS queue with the Lambda
 
 ssm_parameter_prefix: /Om-insights/lambda
