@@ -98,11 +98,13 @@ class BaseInfrastructureStack(Stack):
         self.worker_queues = {}
         for queue_name, queue_id in CONFIG["queues"].items():
             queue_name = queue_name.lower()
-            self.worker_queues[queue_name] = sqs.Queue(
+            queue = sqs.Queue(
                 self, f"{queue_id}Queue",
                 queue_name=f"{project_name}-{queue_id.lower()}-{environment}",
                 visibility_timeout=Duration.seconds(60)
             )
+            self.worker_queues[queue_name] = queue
+            CfnOutput(self, f"{queue_id}QueueName", value=queue.queue_name)
 
         self.lambda_role = iam.Role(
             self,
