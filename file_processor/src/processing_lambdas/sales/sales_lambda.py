@@ -8,7 +8,7 @@ from file_processor.utils.logger import Logger
 logger = Logger()
 
 
-@inject
+@logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 def lambda_handler(
         event,
         context,
