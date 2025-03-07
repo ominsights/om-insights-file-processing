@@ -2,10 +2,8 @@ import json
 from unittest.mock import Mock
 
 import pytest
-import logging
-import datetime
-from file_processor.src.processing_lambdas.sales_lambda import lambda_handler
-from file_processor.dependency_injection.container import Container
+from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
+from file_processor.src.processing_lambdas.sales.container import Container
 from file_processor.utils.logger import Logger
 
 # ✅ Use centralized logger with consistent formatting

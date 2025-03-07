@@ -9,7 +9,7 @@ parent_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 sys.path.append(parent_dir)
 
 # Import the stacks
-from file_processing_stack import FileProcessingStack
+from file_processing_routing_stack import FileProcessingStack
 from base_infrastructure_stack import BaseInfrastructureStack
 from file_processor.infrastructure.processing_lambdas_stack import ProcessingLambdasStack
 
