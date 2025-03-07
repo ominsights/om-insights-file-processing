@@ -74,25 +74,29 @@ class BaseInfrastructureStack(Stack):
                 dlq_as_interface = sqs.Queue.from_queue_arn(
                     self, f"{dlq_name}-ref", dlq.queue_arn
                 )
-                # ✅ Create Main SQS Queue with DLQ configured
-                sqs_queue = sqs.Queue(
-                    self,
-                    queue_name,
-                    queue_name=queue_name,
-                    retention_period=Duration.days(4),
-                    visibility_timeout=Duration.seconds(30),
-                    dead_letter_queue=sqs.DeadLetterQueue(
-                        max_receive_count=2,  # ✅ Message retries 2 times before moving to DLQ
-                        queue=dlq_as_interface  # ✅ Now properly typed as IQueue
-                    )
+                # ✅ Check if the queue already exists
+                existing_queue = sqs.Queue.from_queue_arn(
+                    self, f"{queue_name}-ref", f"arn:aws:sqs:{self.region}:{self.account}:{queue_name}"
                 )
-
-                self.sqs_queues[queue_name] = sqs_queue
+                if existing_queue:
+                    self.sqs_queues[queue_name] = existing_queue
+                else:
+                    self.sqs_queues[queue_name] = sqs.Queue(
+                        self,
+                        queue_name,
+                        queue_name=queue_name,
+                        retention_period=Duration.days(4),
+                        visibility_timeout=Duration.seconds(30),
+                        dead_letter_queue=sqs.DeadLetterQueue(
+                            max_receive_count=2,
+                            queue=dlq_as_interface
+                        )
+                    )
 
                 # ✅ Attach S3 Event Notifications to SQS Queue
                 self.file_bucket.add_event_notification(
                     s3.EventType.OBJECT_CREATED,
-                    s3n.SqsDestination(sqs_queue),
+                    s3n.SqsDestination(self.sqs_queues[queue_name]),
                     s3.NotificationKeyFilter(prefix=f"{region}/{tier}/")
                 )
 
