@@ -1,3 +1,4 @@
+import os
 from aws_cdk import (
     Stack,
     aws_ec2 as ec2,
@@ -11,11 +12,20 @@ from aws_cdk import (
     CfnOutput
 )
 from constructs import Construct
+import yaml
 
+# ✅ Construct the correct path to `config.yaml`
+config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'routing_config.yaml')
+
+# ✅ Load Configuration from YAML File
+with open(config_path, "r") as config_file:
+    CONFIG = yaml.safe_load(config_file)
 class BaseInfrastructureStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
-
+        # ✅ Load Config Values
+        project_name = self.node.try_get_context('project_name') or CONFIG["project_name"]
+        environment = self.node.try_get_context('environment') or CONFIG["environment"]
         # ✅ Create a VPC
         self.vpc = ec2.Vpc(
             self,
@@ -30,7 +40,7 @@ class BaseInfrastructureStack(Stack):
         )
 
         # ✅ Create the S3 Bucket
-        bucket_name = "Om-insights-file-uploads-dev"
+        bucket_name = "om-insights-file-uploads-dev"
         self.file_bucket = s3.Bucket(
             self,
             "FileUploadBucket",
@@ -125,6 +135,15 @@ class BaseInfrastructureStack(Stack):
                 effect=iam.Effect.ALLOW
             )
         )
+        # ✅ Create Worker SQS Queues Dynamically from Config (Lowercase queue names)
+        self.worker_queues = {}
+        for queue_name, queue_id in CONFIG["queues"].items():
+            queue_name = queue_name.lower()  # Ensure lowercase
+            self.worker_queues[queue_name] = sqs.Queue(
+                self, f"{queue_id}Queue",  # No capitalization
+                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",  # Ensure lowercase
+                visibility_timeout=Duration.seconds(60)
+            )
 
         # ✅ Dynamodb Table Creation (Modular - Use if Exists, Otherwise Create)
         table_name = "om-insights-file-metadata"

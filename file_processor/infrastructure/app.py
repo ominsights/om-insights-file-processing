@@ -35,6 +35,7 @@ file_processing_stack = FileProcessingStack(
     lambda_role=base_stack.lambda_role,
     sqs_queues=base_stack.sqs_queues,  # ✅ Pass SQS queues
     file_bucket=base_stack.file_bucket,
+    worker_sqs_queues=base_stack.worker_queues,
     file_metadata_table=base_stack.file_metadata_table,
     env=env
 )
@@ -46,7 +47,7 @@ processing_lambdas_stack = ProcessingLambdasStack(
     lambda_role=base_stack.lambda_role,  # ✅ Use the same IAM role for all Lambdas
     repository=file_processing_stack.repository,  # ✅ Pass ECR repo for Docker images
     image_tag=image_tag,  # ✅ Pass Image Tag for Processing Lambda
-    sqs_queues=base_stack.sqs_queues,  # ✅ Pass SQS queues for Lambda to listen
+    sqs_queues=base_stack.worker_queues,  # ✅ Correct (BaseInfraStack owns SQS)
     env=env
 )
 

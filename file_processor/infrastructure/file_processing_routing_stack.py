@@ -25,7 +25,7 @@ with open(config_path, "r") as config_file:
 
 class FileProcessingStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, sqs_queues: dict,
-                 file_bucket: s3.Bucket, file_metadata_table: dynamodb.Table, **kwargs) -> None:
+                 file_bucket: s3.Bucket, worker_sqs_queues:dict, file_metadata_table: dynamodb.Table, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
         # ✅ Load Config Values
@@ -70,7 +70,7 @@ class FileProcessingStack(Stack):
                 "DYNAMODB_TABLE": file_metadata_table.table_name,
                 "S3_BUCKET_NAME": file_bucket.bucket_name,
                 **{f"{queue_name}_queue_url".upper(): queue.queue_url for queue_name, queue in
-                   self.worker_queues.items()},  # Uppercase keys
+                   worker_sqs_queues.items()},  # Uppercase keys
                 "LOG_LEVEL": "DEBUG"
             }
         )
@@ -79,7 +79,7 @@ class FileProcessingStack(Stack):
         file_metadata_table.grant_write_data(self.routing_lambda)
         file_bucket.grant_read_write(self.routing_lambda)
 
-        for queue in self.worker_queues.values():
+        for queue in worker_sqs_queues.values():
             queue.grant_send_messages(self.routing_lambda)
 
         for queue in sqs_queues.values():
