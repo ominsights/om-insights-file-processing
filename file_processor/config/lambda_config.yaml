@@ -10,6 +10,7 @@ lambda_functions:
     memory: 1024
     timeout: 60
     sqs_queue_name: sales  # ✅ matches key exactly
+    handler: "file_processor.src.processing_lambdas.sales.sales_lambda.lambda_handler"
 
   inventory:
     function_name_suffix: inventory-processing
@@ -19,6 +20,7 @@ lambda_functions:
     memory: 1024
     timeout: 60
     sqs_queue_name: inventory  # ✅ match exactly
+    handler: "file_processor.src.processing_lambdas.inventory.inventory_lambda.lambda_handler"
 
   marketing:  # ✅ Changed from 'general' to 'marketing' to match queue
     function_name_suffix: marketing-processing
@@ -28,3 +30,4 @@ lambda_functions:
     memory: 1024
     timeout: 60
     sqs_queue_name: marketing  # ✅ exactly matches routing_config.yaml keys
+    handler: "file_processor.src.processing_lambdas.marketing.marketing_lambda.lambda_handler"
