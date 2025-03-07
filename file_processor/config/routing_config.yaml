@@ -4,9 +4,18 @@ ecr_repo:
   name: om-insights-backend
   image_tag: latest
 queues:
-  sales: sales-queue
-  inventory: inventory-queue
-  marketing: marketing-queue
+  sales:
+    name: om-insights-sales-queue-dev
+    url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-sales-queue-dev
+
+  inventory:
+    name: om-insights-inventory-queue-dev
+    url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-inventory-queue-dev
+
+  marketing:
+    name: om-insights-marketing-queue-dev
+    url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-marketing-queue-dev
+
 lambda:
   memory_size: 512
   timeout_seconds: 30

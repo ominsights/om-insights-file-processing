@@ -21,21 +21,6 @@ except ImportError as e:
     logger.error(f"Failed to import lambda_handler: {e}")
     sys.exit(1)
 
-def load_config():
-    """
-    Load the Lambda configuration file safely.
-    """
-    try:
-        config_path = os.path.join(project_root, 'file_processor', 'config', 'lambda_config.yaml')
-        if not os.path.exists(config_path):
-            logger.warning(f"Config file not found at {config_path}, using defaults.")
-            return {}
-
-        with open(config_path, 'r') as config_file:
-            return yaml.safe_load(config_file)
-    except Exception as e:
-        logger.error(f"Error loading configuration: {e}")
-        return {}
 
 def main():
     """
@@ -92,9 +77,6 @@ def main():
         aws_request_id = "local-request-id"
 
     mock_context = MockContext()
-
-    # ✅ Load configuration
-    config = load_config()
 
     # ✅ Call the routing_lambda handler
     logger.info("📡 Calling lambda_handler with mock event...")
