@@ -44,16 +44,6 @@ class FileProcessingStack(Stack):
             self, "OmInsightsBackendRepo", repository_name=ecr_repo_name
         )
 
-        # ✅ Create Worker SQS Queues Dynamically from Config (Lowercase queue names)
-        self.worker_queues = {}
-        for queue_name, queue_id in CONFIG["queues"].items():
-            queue_name = queue_name.lower()  # Ensure lowercase
-            self.worker_queues[queue_name] = sqs.Queue(
-                self, f"{queue_id}Queue",  # No capitalization
-                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",  # Ensure lowercase
-                visibility_timeout=Duration.seconds(60)
-            )
-
         # ✅ Routing Lambda
         self.routing_lambda = lambda_.DockerImageFunction(
             self,
@@ -96,5 +86,7 @@ class FileProcessingStack(Stack):
             )
 
         # ✅ Outputs
-        for queue_name, queue in self.worker_queues.items():
+        for queue_name, queue in worker_sqs_queues.items():
             CfnOutput(self, f"{queue_name.capitalize()}QueueUrl", value=queue.queue_url)
+        CfnOutput(self, "LambdaFunctionName", value=self.routing_lambda.function_name)
+        CfnOutput(self, "FileUploadBucketName", value=file_bucket.bucket_name)
