@@ -14,12 +14,11 @@ from aws_cdk import (
 from constructs import Construct
 import yaml
 
-# ✅ Construct the correct path to `config.yaml`
-config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'routing_config.yaml')
-
 # ✅ Load Configuration from YAML File
+config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'routing_config.yaml')
 with open(config_path, "r") as config_file:
     CONFIG = yaml.safe_load(config_file)
+
 class BaseInfrastructureStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -41,14 +40,17 @@ class BaseInfrastructureStack(Stack):
 
         # ✅ Create the S3 Bucket
         bucket_name = "om-insights-file-uploads-dev"
-        self.file_bucket = s3.Bucket(
-            self,
-            "FileUploadBucket",
-            bucket_name=bucket_name,
-            removal_policy=RemovalPolicy.RETAIN,
-            auto_delete_objects=False,
-            versioned=True
-        )
+        try:
+            self.file_bucket = s3.Bucket.from_bucket_name(self, "ExistingFileBucket", bucket_name)
+        except Exception:
+            self.file_bucket = s3.Bucket(
+                self,
+                "FileUploadBucket",
+                bucket_name=bucket_name,
+                removal_policy=RemovalPolicy.RETAIN,
+                auto_delete_objects=False,
+                versioned=True
+            )
 
         # ✅ Define Regions and Subscription Tiers
         regions = ["guntur", "hyderabad", "vizag"]
@@ -74,29 +76,23 @@ class BaseInfrastructureStack(Stack):
                 dlq_as_interface = sqs.Queue.from_queue_arn(
                     self, f"{dlq_name}-ref", dlq.queue_arn
                 )
-                # ✅ Check if the queue already exists
-                existing_queue = sqs.Queue.from_queue_arn(
-                    self, f"{queue_name}-ref", f"arn:aws:sqs:{self.region}:{self.account}:{queue_name}"
-                )
-                if existing_queue:
-                    self.sqs_queues[queue_name] = existing_queue
-                else:
-                    self.sqs_queues[queue_name] = sqs.Queue(
-                        self,
-                        queue_name,
-                        queue_name=queue_name,
-                        retention_period=Duration.days(4),
-                        visibility_timeout=Duration.seconds(30),
-                        dead_letter_queue=sqs.DeadLetterQueue(
-                            max_receive_count=2,
-                            queue=dlq_as_interface
-                        )
+                # ✅ Create Main SQS Queue with DLQ configured
+                sqs_queue = sqs.Queue(
+                    self,
+                    queue_name,
+                    queue_name=queue_name,
+                    retention_period=Duration.days(4),
+                    visibility_timeout=Duration.seconds(30),
+                    dead_letter_queue=sqs.DeadLetterQueue(
+                        max_receive_count=2,  # ✅ Message retries 2 times before moving to DLQ
+                        queue=dlq_as_interface  # ✅ Now properly typed as IQueue
                     )
-
+                )
+                self.sqs_queues[queue_name] = sqs_queue
                 # ✅ Attach S3 Event Notifications to SQS Queue
                 self.file_bucket.add_event_notification(
                     s3.EventType.OBJECT_CREATED,
-                    s3n.SqsDestination(self.sqs_queues[queue_name]),
+                    s3n.SqsDestination(sqs_queue),
                     s3.NotificationKeyFilter(prefix=f"{region}/{tier}/")
                 )
 
@@ -106,17 +102,15 @@ class BaseInfrastructureStack(Stack):
             assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
             managed_policies=[
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
-                # ✅ Basic Lambda Execution
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole"),
-                # ✅ VPC Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("AWSLambda_FullAccess"),  # ✅ Full Lambda Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess"),  # ✅ Full Parameter Store Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonS3FullAccess"),  # ✅ Full S3 Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonDynamoDBFullAccess"),  # ✅ Full DynamoDB Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),  # ✅ Full SQS Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"), # ✅ Full CloudWatch Logging Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AWSLambda_FullAccess"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonS3FullAccess"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonDynamoDBFullAccess"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"),
+                iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchLogsFullAccess"),
                 iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"),  # ✅ Full AWS Batch Access
-                iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchLogsFullAccess")
             ]
         )
 
@@ -139,27 +133,24 @@ class BaseInfrastructureStack(Stack):
                 effect=iam.Effect.ALLOW
             )
         )
-        # ✅ Create Worker SQS Queues Dynamically from Config (Lowercase queue names)
+        # ✅ Create Worker SQS Queues Dynamically from Config
         self.worker_queues = {}
         for queue_name, queue_id in CONFIG["queues"].items():
-            queue_name = queue_name.lower()  # Ensure lowercase
+            queue_name = queue_name.lower()
             self.worker_queues[queue_name] = sqs.Queue(
-                self, f"{queue_id}Queue",  # No capitalization
-                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",  # Ensure lowercase
+                self, f"{queue_id}Queue",
+                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",
                 visibility_timeout=Duration.seconds(60)
             )
 
         # ✅ Dynamodb Table Creation (Modular - Use if Exists, Otherwise Create)
         table_name = "om-insights-file-metadata"
 
-        # Check if the table already exists
-        existing_table = dynamodb.Table.from_table_name(self, "ExistingFileMetadataTable", table_name)
-
-        if existing_table:
+        try:
+            existing_table = dynamodb.Table.from_table_name(self, "ExistingFileMetadataTable", table_name)
             self.file_metadata_table = existing_table
             CfnOutput(self, "DynamoDBTableStatus", value=f"Reusing existing table: {table_name}")
-        else:
-            # ✅ Create New Table with Optimized Schema
+        except Exception:
             self.file_metadata_table = dynamodb.Table(
                 self,
                 "FileProcessingMetadata",
