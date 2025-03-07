@@ -169,7 +169,7 @@ deploy-processing-lambdas: docker-push verify-ecr-image check-aws
 deploy-file-processing-routing-lambda-update: docker-push verify-ecr-image check-aws
 	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
 	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-file-processing-$(ENV) \
+	  --function-name $(PROJECT_NAME)-routing-$(ENV) \
 	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
 	@echo "✅ AWS Lambda Function Updated Successfully!"

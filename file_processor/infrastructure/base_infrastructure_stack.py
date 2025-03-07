@@ -72,10 +72,6 @@ class BaseInfrastructureStack(Stack):
                     retention_period=Duration.days(7),  # ✅ Retain messages for 7 days
                     removal_policy=RemovalPolicy.RETAIN
                 )
-                # ✅ Convert DLQ to IQueue explicitly
-                dlq_as_interface = sqs.Queue.from_queue_arn(
-                    self, f"{dlq_name}-ref", dlq.queue_arn
-                )
                 # ✅ Create Main SQS Queue with DLQ configured
                 sqs_queue = sqs.Queue(
                     self,
@@ -85,7 +81,7 @@ class BaseInfrastructureStack(Stack):
                     visibility_timeout=Duration.seconds(30),
                     dead_letter_queue=sqs.DeadLetterQueue(
                         max_receive_count=2,  # ✅ Message retries 2 times before moving to DLQ
-                        queue=dlq_as_interface  # ✅ Now properly typed as IQueue
+                        queue=dlq  # ✅ Now properly typed as IQueue
                     )
                 )
                 self.sqs_queues[queue_name] = sqs_queue
@@ -95,6 +91,18 @@ class BaseInfrastructureStack(Stack):
                     s3n.SqsDestination(sqs_queue),
                     s3.NotificationKeyFilter(prefix=f"{region}/{tier}/")
                 )
+
+
+
+        # ✅ Create Worker SQS Queues Dynamically from Config
+        self.worker_queues = {}
+        for queue_name, queue_id in CONFIG["queues"].items():
+            queue_name = queue_name.lower()
+            self.worker_queues[queue_name] = sqs.Queue(
+                self, f"{queue_id}Queue",
+                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",
+                visibility_timeout=Duration.seconds(60)
+            )
 
         self.lambda_role = iam.Role(
             self,
@@ -133,15 +141,6 @@ class BaseInfrastructureStack(Stack):
                 effect=iam.Effect.ALLOW
             )
         )
-        # ✅ Create Worker SQS Queues Dynamically from Config
-        self.worker_queues = {}
-        for queue_name, queue_id in CONFIG["queues"].items():
-            queue_name = queue_name.lower()
-            self.worker_queues[queue_name] = sqs.Queue(
-                self, f"{queue_id}Queue",
-                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",
-                visibility_timeout=Duration.seconds(60)
-            )
 
         # ✅ Dynamodb Table Creation (Modular - Use if Exists, Otherwise Create)
         table_name = "om-insights-file-metadata"
