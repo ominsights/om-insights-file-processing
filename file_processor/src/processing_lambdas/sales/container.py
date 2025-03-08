@@ -1,26 +1,39 @@
 from dependency_injector import containers, providers
-import boto3
-from file_processor.repository.dynamodb.file_repository import Repository
+from file_processor.adapters.s3_adapter import S3Adapter
+from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
+from file_processor.utils.logger import Logger
 
 class Container(containers.DeclarativeContainer):
     """Dependency Injection Container for managing application dependencies."""
 
+    config = providers.Configuration()
+
     wiring_config = containers.WiringConfiguration(modules=[
         "file_processor.src.processing_lambdas.sales.sales_lambda",
-        "file_processor.services.processing_service.sales.sales_processor_service"  # ✅ Add SalesProcessorService
     ])
 
-    # AWS Clients
-    s3_client = providers.Factory(boto3.client, "s3")
-    dynamodb_client = providers.Factory(boto3.resource, "dynamodb")
+    # Logger
+    logger = providers.Singleton(Logger)
 
-    # Repository (Manages DynamoDB table)
-    repository = providers.Singleton(Repository)
+    # S3 Adapter
+    s3_adapter = providers.Singleton(
+        S3Adapter,
+        config=config.s3,
+        logger=logger
+    )
 
-    # ✅ Ensure Sales Processor Service is a properly instantiated Singleton
+    # DynamoDB Repository
+    dynamo_repository = providers.Singleton(
+        DynamoRepository,
+        config=config.dynamodb,
+        logger=logger
+    )
+
+    # Sales Processor Service
     sales_processor_service = providers.Singleton(
         SalesProcessorService,
-        s3_client=s3_client,
-        repository=repository
+        s3_adapter=s3_adapter,
+        dynamo_repository=dynamo_repository,
+        logger=logger
     )

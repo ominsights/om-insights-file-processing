@@ -9,7 +9,7 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 
-class Repository:
+class DynamoRepository:
     """Repository class for data operations with DynamoDB."""
 
     def __init__(self):

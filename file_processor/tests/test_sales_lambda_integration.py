@@ -14,7 +14,7 @@ def initialize_container():
     """Fixture to properly initialize and wire the DI container once per test session."""
     container = Container()
     container.init_resources()
-    container.wire(modules=["file_processor.src.processing_lambdas.sales_lambda"])
+    container.wire(modules=["file_processor.src.processing_lambdas.sales.sales_lambda"])
     return container
 @pytest.fixture
 def mock_context():
@@ -25,26 +25,14 @@ def mock_context():
 def mock_s3_event():
     """Fixture to provide the exact event JSON that Sales Lambda receives."""
     return {
-        "Records": [
-            {
-                "body": json.dumps({
-                    "Records": [
-                        {
-                            "eventVersion": "2.1",
-                            "eventSource": "aws:s3",
-                            "awsRegion": "us-east-1",
-                            "eventTime": "2025-03-02T18:49:33.944Z",
-                            "eventName": "ObjectCreated:Put",
-                            "s3": {
-                                "bucket": {"name": "Om-insights-file-uploads-dev"},
-                                "object": {"key": "guntur/pro/grand_venkatesa/sales/smb_sales_data.csv", "size": 30010}
-                            }
-                        }
-                    ]
-                })
-            }
-        ]
+  "Records": [
+    {
+      "messageId": "some-uuid",
+      "receiptHandle": "some-receipt-handle",
+      "body": "{\"bucket\": \"Om-insights-file-uploads-dev\", \"company\": \"grand_venkatesa\", \"data_type\": \"sales\", \"file_name\": \"smb_sales_data.csv\", \"file_size\": 30010, \"region\": \"guntur\", \"s3_key\": \"guntur/pro/grand_venkatesa/sales/smb_sales_data.csv\", \"subscription\": \"pro\"}"
     }
+  ]
+}
 
 def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):
     """Test Sales Lambda handler with provided event JSON."""
