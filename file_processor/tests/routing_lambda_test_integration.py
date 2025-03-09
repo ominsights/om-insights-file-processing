@@ -1,10 +1,8 @@
 import json
 import os
 import sys
-import logging
-import yaml
 
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))

@@ -4,10 +4,7 @@ from unittest.mock import Mock
 import pytest
 from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
 from file_processor.src.processing_lambdas.sales.container import Container
-from file_processor.utils.logger import Logger
-
-# ✅ Use centralized logger with consistent formatting
-logger =Logger()
+from file_processor.utils.logging.logger import logger
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_container():
@@ -27,12 +24,36 @@ def mock_s3_event():
     return {
   "Records": [
     {
-      "messageId": "some-uuid",
-      "receiptHandle": "some-receipt-handle",
-      "body": "{\"bucket\": \"Om-insights-file-uploads-dev\", \"company\": \"grand_venkatesa\", \"data_type\": \"sales\", \"file_name\": \"smb_sales_data.csv\", \"file_size\": 30010, \"region\": \"guntur\", \"s3_key\": \"guntur/pro/grand_venkatesa/sales/smb_sales_data.csv\", \"subscription\": \"pro\"}"
+      "messageId": "uuid-1234",
+      "receiptHandle": "SomeReceiptHandle",
+      "body": json.dumps({
+        "bucket": "om-insights-file-uploads-dev",
+        "business_region": "guntur",
+        "company": "grand_venkatesa",
+        "data_type": "sales",
+        "event_time": "2025-03-02T18:49:33.944Z",
+        "file_format": "csv",
+        "file_name": "smb_sales_data.csv",
+        "file_size": 30010,
+        "s3_key": "guntur/pro/grand_venkatesa/sales/smb_sales_data.csv",
+        "status": "Received",
+        "subscription": "pro"
+      }),
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1649997287642",
+        "SenderId": "some-sender-id",
+        "ApproximateFirstReceiveTimestamp": "1649997287645"
+      },
+      "messageAttributes": {},
+      "md5OfBody": "md5checksum",
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:region:account-id:queue-name",
+      "awsRegion": "us-east-1"
     }
   ]
 }
+
 
 def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):
     """Test Sales Lambda handler with provided event JSON."""

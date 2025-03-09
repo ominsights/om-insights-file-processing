@@ -1,7 +1,7 @@
 from dependency_injector.wiring import inject, Provide
 from file_processor.src.routing_lambda.container import Container
 from file_processor.services.routing_service.routing_service import RoutingService
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
 
 # Initialize the container
 container = Container()

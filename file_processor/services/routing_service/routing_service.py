@@ -1,7 +1,7 @@
 import json
-
+import os
 from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
 
 
 class RoutingService:
@@ -35,22 +35,28 @@ class RoutingService:
         bucket = record["s3"]["bucket"]["name"]
         s3_key = record["s3"]["object"]["key"]
         file_size = record["s3"]["object"]["size"]
-
+        event_time = record["eventTime"]
         parts = s3_key.split("/")
         if len(parts) < 4:
-            raise ValueError("Invalid S3 path format. Expected: region/subscription/company/type/file.csv")
+            raise ValueError("Invalid S3 path format. Expected: business_region/subscription/company/type/file.csv")
 
-        region, subscription, company, data_type, file_name = parts[0], parts[1], parts[2], parts[3], parts[4]
+        business_region, subscription, company, data_type, file_name = parts[0], parts[1], parts[2], parts[3], parts[4]
+        # Extract file format
+        _, file_extension = os.path.splitext(file_name)
+        file_format = file_extension.lstrip('.').lower()  # Remove leading dot and convert to lowercase
 
         return {
-            "region": region,
+            "business_region": business_region,
             "subscription": subscription,
             "company": company,
             "data_type": data_type,
             "file_name": file_name,
             "s3_key": s3_key,
             "bucket": bucket,
-            "file_size": file_size
+            "file_size": file_size,
+            "event_time": event_time,
+            "file_format": file_format,
+            "status": "Received"  # Set initial status to received for tracking purposes only. Actual status will be updated by AWS Lambda.
         }
 
     def _process_large_file(self, file_metadata):

@@ -1,9 +1,8 @@
 import os
-import yaml
 from dependency_injector import containers, providers
 from file_processor.services.routing_service.routing_service import RoutingService
 from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
 
 class Container(containers.DeclarativeContainer):
 

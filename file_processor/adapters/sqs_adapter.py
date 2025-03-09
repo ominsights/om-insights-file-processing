@@ -1,7 +1,6 @@
 import json
-import os
 import boto3
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
 
 
 class SQSAdapter:

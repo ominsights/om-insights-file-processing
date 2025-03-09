@@ -1,22 +1,22 @@
-import logging
 import os
 import time
 from datetime import datetime
 
 import boto3
 
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+from file_processor.utils.logging.logger import Logger
 
 
 class DynamoRepository:
     """Repository class for data operations with DynamoDB."""
 
-    def __init__(self):
+    def __init__(self,config: dict, logger: Logger):
         """Initialize the repository with a DynamoDB table."""
         dynamodb = boto3.resource("dynamodb")
+        self.config = config
         self.table_name = os.environ.get("DYNAMODB_TABLE", "om-insights-file-metadata")
         self.table = dynamodb.Table(self.table_name)
+        self.logger = logger
         logger.info(f"✅ Connected to DynamoDB Table: {self.table_name}")
 
     def save_metadata(self, business_id, file_id, region, subscription, status, s3_path):
@@ -45,9 +45,9 @@ class DynamoRepository:
                 "s3_path": s3_path
             }
             self.table.put_item(Item=item)
-            logger.info(f"✅ Successfully stored metadata in DynamoDB: {item}")
+            self.logger.info(f"✅ Successfully stored metadata in DynamoDB: {item}")
         except Exception as e:
-            logger.error(f"❌ Error saving metadata to DynamoDB: {str(e)}", exc_info=True)
+            self.logger.error(f"❌ Error saving metadata to DynamoDB: {str(e)}", exc_info=True)
 
     def get_metadata(self, business_id, file_id):
         """
@@ -64,5 +64,5 @@ class DynamoRepository:
             response = self.table.get_item(Key={"business_id": business_id, "file_id": file_id})
             return response.get("Item", {})
         except Exception as e:
-            logger.error(f"❌ Error retrieving metadata from DynamoDB: {str(e)}", exc_info=True)
+            self.logger.error(f"❌ Error retrieving metadata from DynamoDB: {str(e)}", exc_info=True)
             return {}

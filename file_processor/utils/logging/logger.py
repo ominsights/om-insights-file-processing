@@ -4,7 +4,7 @@ import logging
 from typing import Optional, Mapping, Set, List
 from aws_lambda_powertools import Logger as AWSLogger
 from aws_lambda_powertools.logging.formatters.datadog import DatadogLogFormatter
-from file_processor.utils.string_util import StringUtil, REDACTED_STR
+from file_processor.utils.logging.string_util import StringUtil, REDACTED_STR
 
 logger = logging.getLogger(__name__)
 

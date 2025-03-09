@@ -2,28 +2,39 @@ import json
 from dependency_injector.wiring import Provide, inject
 from file_processor.src.processing_lambdas.sales.container import Container
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
+
+# ✅ Initialize the Dependency Injection Container
+container = Container()
 
 # ✅ Use centralized logger
-logger = Logger()
-# Add this at the end of the file
-container = Container()
+logger = container.logger()
+
 
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject
 def lambda_handler(
-    event,
-    context,
-    sales_service: SalesProcessorService = Provide[Container.sales_processor_service]
+        event,
+        context,
+        sales_service: SalesProcessorService = Provide[Container.sales_processor_service],
 ):
-    """Lambda handler for processing sales data from S3."""
+    """Lambda handler for processing sales data from SQS event."""
     try:
         logger.info("✅ Sales Processing Lambda Invoked.")
 
-        # Extract metadata directly from the SQS message body
-        sqs_body = json.loads(event["Records"][0]["body"])
+        # ✅ Check if SQS event contains `Records`
+        if "Records" not in event or not event["Records"]:
+            raise ValueError("Invalid SQS Event: No Records found.")
 
-        # Directly pass metadata to your service
+        # ✅ Extract metadata directly from the SQS message body
+        try:
+            sqs_body = json.loads(event["Records"][0]["body"])  # Load JSON from body
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Invalid SQS message format: {e}")
+
+        logger.info(f"📩 Received SQS Message: {json.dumps(sqs_body, indent=2)}")
+
+        # ✅ Directly pass metadata to the processing service
         result = sales_service.process_sales_data(sqs_body)
 
         logger.info(f"✅ Processing result: {result}")
@@ -38,5 +49,6 @@ def lambda_handler(
         logger.exception("❌ Sales Processing Lambda Failed.")
         return {"status": "Error", "message": str(e)}
 
-# Wire the container to allow dependency injection in the lambda_handler
+
+# ✅ Wire the container to allow dependency injection in the lambda_handler
 container.wire(modules=[__name__])

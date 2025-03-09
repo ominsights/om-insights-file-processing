@@ -1,17 +1,16 @@
+import os
 from dependency_injector import containers, providers
 from file_processor.adapters.s3_adapter import S3Adapter
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
-from file_processor.utils.logger import Logger
+from file_processor.utils.logging.logger import Logger
 
 class Container(containers.DeclarativeContainer):
     """Dependency Injection Container for managing application dependencies."""
-
     config = providers.Configuration()
 
-    wiring_config = containers.WiringConfiguration(modules=[
-        "file_processor.src.processing_lambdas.sales.sales_lambda",
-    ])
+    # Load configuration
+    config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'lambda_config.yaml'))
 
     # Logger
     logger = providers.Singleton(Logger)
@@ -19,14 +18,14 @@ class Container(containers.DeclarativeContainer):
     # S3 Adapter
     s3_adapter = providers.Singleton(
         S3Adapter,
-        config=config.s3,
+        config=config,
         logger=logger
     )
 
     # DynamoDB Repository
     dynamo_repository = providers.Singleton(
         DynamoRepository,
-        config=config.dynamodb,
+        config=config,
         logger=logger
     )
 
@@ -37,3 +36,7 @@ class Container(containers.DeclarativeContainer):
         dynamo_repository=dynamo_repository,
         logger=logger
     )
+    # Add wiring configuration
+    wiring_config = containers.WiringConfiguration(modules=[
+        "file_processor.src.processing_lambdas.sales.sales_lambda",
+    ])
