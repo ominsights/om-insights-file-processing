@@ -1,0 +1,26 @@
+project_name: om-insights
+environment: dev
+
+bucket_name: om-insights-file-uploads-dev
+table_name: om-insights-file-metadata
+
+regions:
+  - guntur
+  - hyderabad
+  - vizag
+
+subscription_tiers:
+  - free
+  - basic
+  - pro
+
+# Provide any additional SQS config as needed
+queues:
+  sales: sales-queue
+  inventory: inventory-queue
+  marketing: marketing-queue
+
+dynamodb_read_capacity: 5
+dynamodb_write_capacity: 5
+dynamodb_min_scaling: 5
+dynamodb_max_scaling: 100

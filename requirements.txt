@@ -1,29 +1,22 @@
-# AWS SDK and Infrastructure Dependencies
+# AWS & infra
 aws-cdk-lib==2.87.0
 constructs>=10.0.0,<11.0.0
-boto3>=1.24.0  # AWS SDK for Python
+boto3>=1.24.0
 aws-lambda-powertools~=3.7.0
 
-# Python Utilities
-requests==2.32.0  # Required if Lambda makes API calls
-pydantic~=1.10.21  # Data validation (used in AWS SDK operations)
+# Utilities
+requests==2.32.0
+pydantic~=1.10.21
 pytest~=8.3.4
 PyYAML~=6.0.2
-
-# Dependency Injection
-dependency-injector~=4.46.0  # Required for DI pattern in your Python OOP
-
-# Formatting & Linting (Development only)
-flake8==3.9.2  # Linter (Optional: Used only in development)
+dependency-injector~=4.46.0
+flake8==3.9.2
 fastapi~=0.68.0
 mangum~=0.19.0
 
-# AI related
-#sentence-transformers~=3.4.1
-#openai~=1.65.2
-#pandas~=2.2.3
-
+# >>> Comment out or remove the heavy AI dependencies if they are now in the layer:
 numpy~=2.0.2
-scikit-learn~=1.6.1
+pandas~=2.2.3
 sentence-transformers~=3.4.1
-torch~=2.2.1  # Needed for SentenceTransformers but avoids bloating
+scikit-learn~=1.6.1
+fuzzywuzzy~=0.18.0

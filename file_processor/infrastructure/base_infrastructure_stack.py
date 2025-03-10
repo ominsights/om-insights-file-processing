@@ -14,36 +14,100 @@ from aws_cdk import (
 from constructs import Construct
 import yaml
 
-# ✅ Load Configuration from YAML File
-config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'infra_config.yaml')
-with open(config_path, "r") as config_file:
-    CONFIG = yaml.safe_load(config_file)
-
 class BaseInfrastructureStack(Stack):
+
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
-        # ✅ Load Config Values
-        project_name = self.node.try_get_context('project_name') or CONFIG["project_name"]
-        environment = self.node.try_get_context('environment') or CONFIG["environment"]
-        # ✅ Create a VPC
-        self.vpc = ec2.Vpc(
+
+        # --------------------------------------------------------------------------------
+        # 1) LOAD CONFIG
+        # --------------------------------------------------------------------------------
+        config_path = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            'config',
+            'infra_config',
+            'infra_config.yaml'
+        )
+        with open(config_path, "r") as config_file:
+            self.config = yaml.safe_load(config_file)
+
+        # Always allow context override via cdk.json or CLI
+        self.project_name = self.node.try_get_context('project_name') or self.config["project_name"]
+        self.env_name = self.node.try_get_context('environment') or self.config["environment"]
+        # --------------------------------------------------------------------------------
+        # 2) CREATE VPC
+        # --------------------------------------------------------------------------------
+        self.vpc = self._create_vpc()
+
+        # --------------------------------------------------------------------------------
+        # 3) CREATE S3 BUCKET
+        # --------------------------------------------------------------------------------
+        self.file_bucket = self._create_s3_bucket()
+
+        # --------------------------------------------------------------------------------
+        # 4) CREATE SQS QUEUES (REGION + SUBSCRIPTION TIERS)
+        # --------------------------------------------------------------------------------
+        self.sqs_queues = self._create_region_subscription_queues()
+
+        # --------------------------------------------------------------------------------
+        # 5) CREATE WORKER SQS QUEUES DYNAMICALLY FROM CONFIG
+        # --------------------------------------------------------------------------------
+        self.worker_queues = self._create_worker_queues()
+
+        # --------------------------------------------------------------------------------
+        # 6) CREATE LAMBDA ROLE
+        # --------------------------------------------------------------------------------
+        self.lambda_role = self._create_lambda_execution_role()
+
+        # --------------------------------------------------------------------------------
+        # 7) CREATE / REUSE DYNAMODB TABLE
+        # --------------------------------------------------------------------------------
+        self.file_metadata_table = self._create_or_reuse_dynamodb_table()
+
+        # --------------------------------------------------------------------------------
+        # 8) OUTPUTS
+        # --------------------------------------------------------------------------------
+        CfnOutput(self, "BucketName", value=self.file_bucket.bucket_name)
+        CfnOutput(self, "LambdaRoleArn", value=self.lambda_role.role_arn)
+        CfnOutput(self, "FileMetadataTableName", value=self.file_metadata_table.table_name)
+
+    # ------------------------------------------------------------------------------------
+    # HELPER METHODS FOR RESOURCE CREATION
+    # ------------------------------------------------------------------------------------
+    def _create_vpc(self) -> ec2.IVpc:
+        """Create a VPC with public & private subnets."""
+        return ec2.Vpc(
             self,
             "OmInsightsVpc",
             max_azs=2,
             nat_gateways=1,
             subnet_configuration=[
-                ec2.SubnetConfiguration(name="PublicSubnet", subnet_type=ec2.SubnetType.PUBLIC, cidr_mask=24),
-                ec2.SubnetConfiguration(name="PrivateSubnet", subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
-                                        cidr_mask=24),
+                ec2.SubnetConfiguration(
+                    name="PublicSubnet",
+                    subnet_type=ec2.SubnetType.PUBLIC,
+                    cidr_mask=24
+                ),
+                ec2.SubnetConfiguration(
+                    name="PrivateSubnet",
+                    subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
+                    cidr_mask=24
+                ),
             ]
         )
 
-        # ✅ Create the S3 Bucket
-        bucket_name = "om-insights-file-uploads-dev"
+    def _create_s3_bucket(self) -> s3.IBucket:
+        """Create or import an S3 bucket for file uploads."""
+        bucket_name = self.config["bucket_name"]
         try:
-            self.file_bucket = s3.Bucket.from_bucket_name(self, "ExistingFileBucket", bucket_name)
+            # Attempt to import existing
+            return s3.Bucket.from_bucket_name(
+                self,
+                "ExistingFileBucket",
+                bucket_name
+            )
         except Exception:
-            self.file_bucket = s3.Bucket(
+            # Otherwise create a new one
+            return s3.Bucket(
                 self,
                 "FileUploadBucket",
                 bucket_name=bucket_name,
@@ -52,27 +116,31 @@ class BaseInfrastructureStack(Stack):
                 versioned=True
             )
 
-        # ✅ Define Regions and Subscription Tiers
-        regions = ["guntur", "hyderabad", "vizag"]
-        subscription_tiers = ["free", "basic", "pro"]
+    def _create_region_subscription_queues(self) -> dict:
+        """
+        Create SQS queue + DLQ for each (region + subscription_tier).
+        Return a dict { queue_name: sqs.Queue }.
+        """
+        queue_dict = {}
 
-        self.sqs_queues = {}
+        regions = self.config["regions"]
+        subscription_tiers = self.config["subscription_tiers"]
 
-        # ✅ Create an SQS queue + DLQ for each (region + subscription)
         for region in regions:
             for tier in subscription_tiers:
                 queue_name = f"{region}-{tier}-file-processing-queue"
                 dlq_name = f"{queue_name}-DLQ"
 
-                # ✅ Create Dead Letter Queue (DLQ)
+                # Create DLQ
                 dlq = sqs.Queue(
                     self,
                     dlq_name,
                     queue_name=dlq_name,
-                    retention_period=Duration.days(7),  # ✅ Retain messages for 7 days
+                    retention_period=Duration.days(7),
                     removal_policy=RemovalPolicy.RETAIN
                 )
-                # ✅ Create Main SQS Queue with DLQ configured
+
+                # Main queue with DLQ
                 sqs_queue = sqs.Queue(
                     self,
                     queue_name,
@@ -80,33 +148,52 @@ class BaseInfrastructureStack(Stack):
                     retention_period=Duration.days(4),
                     visibility_timeout=Duration.seconds(30),
                     dead_letter_queue=sqs.DeadLetterQueue(
-                        max_receive_count=2,  # ✅ Message retries 2 times before moving to DLQ
-                        queue=dlq  # ✅ Now properly typed as IQueue
+                        max_receive_count=2,
+                        queue=dlq
                     )
                 )
-                self.sqs_queues[queue_name] = sqs_queue
-                # ✅ Attach S3 Event Notifications to SQS Queue
+
+                queue_dict[queue_name] = sqs_queue
+
+                # Attach S3 event notification (prefix = region/tier)
                 self.file_bucket.add_event_notification(
                     s3.EventType.OBJECT_CREATED,
                     s3n.SqsDestination(sqs_queue),
                     s3.NotificationKeyFilter(prefix=f"{region}/{tier}/")
                 )
 
+        return queue_dict
 
+    def _create_worker_queues(self) -> dict:
+        """
+        Create Worker SQS queues from config["queues"]
+        and output them (e.g., to reference in Lambdas).
+        """
+        worker_queues = {}
 
-        # ✅ Create Worker SQS Queues Dynamically from Config
-        self.worker_queues = {}
-        for queue_name, queue_id in CONFIG["queues"].items():
-            queue_name = queue_name.lower()
+        for queue_name, queue_id in self.config["queues"].items():
+            # Lower-case or handle naming as you wish
+            normalized_name = queue_name.lower()
+
+            # Build the final queue name with project/env
+            final_queue_name = f"{self.project_name}-{queue_id.lower()}-{self.env_name}"
+
             queue = sqs.Queue(
-                self, f"{queue_id}Queue",
-                queue_name=f"{project_name}-{queue_id.lower()}-{environment}",
+                self,
+                f"{queue_id}Queue",
+                queue_name=final_queue_name,
                 visibility_timeout=Duration.seconds(60)
             )
-            self.worker_queues[queue_name] = queue
+            worker_queues[normalized_name] = queue
+
+            # Output the queue name
             CfnOutput(self, f"{queue_id}QueueName", value=queue.queue_name)
 
-        self.lambda_role = iam.Role(
+        return worker_queues
+
+    def _create_lambda_execution_role(self) -> iam.Role:
+        """Create a Lambda execution role with various managed policies."""
+        lambda_role = iam.Role(
             self,
             "LambdaExecutionRole",
             assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
@@ -120,73 +207,89 @@ class BaseInfrastructureStack(Stack):
                 iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),
                 iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"),
                 iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchLogsFullAccess"),
-                iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"),  # ✅ Full AWS Batch Access
+                iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"),
             ]
         )
 
-        # ✅ Add Lambda Invoke Permissions for ALL Functions (including future ones)
-        self.lambda_role.add_to_policy(
+        # Add Lambda Invoke Permissions for *all* functions
+        lambda_role.add_to_policy(
             iam.PolicyStatement(
                 actions=["lambda:InvokeFunction"],
                 resources=[
-                    f"arn:aws:lambda:{self.region}:{self.account}:function:*",  # ✅ Allows invoking ANY Lambda function
+                    f"arn:aws:lambda:{self.region}:{self.account}:function:*",
                 ],
                 effect=iam.Effect.ALLOW
             )
         )
 
-        # ✅ Add Full IAM PassRole Permission for Lambda
-        self.lambda_role.add_to_policy(
+        # Add Full iam:PassRole permission
+        lambda_role.add_to_policy(
             iam.PolicyStatement(
                 actions=["iam:PassRole"],
-                resources=[self.lambda_role.role_arn],  # ✅ Allow Lambda to assume roles it needs
+                resources=[lambda_role.role_arn],
                 effect=iam.Effect.ALLOW
             )
         )
 
-        # ✅ Dynamodb Table Creation (Modular - Use if Exists, Otherwise Create)
-        table_name = "om-insights-file-metadata"
+        return lambda_role
 
+    def _create_or_reuse_dynamodb_table(self) -> dynamodb.ITable:
+        """
+        Reuse if table with config["table_name"] exists,
+        otherwise create a new table with recommended GSI & LSI.
+        """
+        table_name = self.config["table_name"]
         try:
-            existing_table = dynamodb.Table.from_table_name(self, "ExistingFileMetadataTable", table_name)
-            self.file_metadata_table = existing_table
+            existing_table = dynamodb.Table.from_table_name(
+                self,
+                "ExistingFileMetadataTable",
+                table_name
+            )
             CfnOutput(self, "DynamoDBTableStatus", value=f"Reusing existing table: {table_name}")
+            return existing_table
         except Exception:
-            self.file_metadata_table = dynamodb.Table(
+            # Create new table
+            read_capacity = self.config["dynamodb_read_capacity"]
+            write_capacity = self.config["dynamodb_write_capacity"]
+            min_cap = self.config["dynamodb_min_scaling"]
+            max_cap = self.config["dynamodb_max_scaling"]
+
+            new_table = dynamodb.Table(
                 self,
                 "FileProcessingMetadata",
                 table_name=table_name,
                 partition_key=dynamodb.Attribute(name="business_id", type=dynamodb.AttributeType.STRING),
                 sort_key=dynamodb.Attribute(name="file_id", type=dynamodb.AttributeType.STRING),
-                # Supports multiple file entries
-                billing_mode=dynamodb.BillingMode.PROVISIONED,  # Start with provisioned, can adjust later
-                read_capacity=5,
-                write_capacity=5,
+                billing_mode=dynamodb.BillingMode.PROVISIONED,
+                read_capacity=read_capacity,
+                write_capacity=write_capacity,
                 removal_policy=RemovalPolicy.RETAIN,
-                time_to_live_attribute="ttl",  # ✅ Auto-expiry of old data
+                time_to_live_attribute="ttl",
             )
 
-            # ✅ Enable Auto-Scaling for Read/Write Capacity
-            read_scaling = self.file_metadata_table.auto_scale_read_capacity(
-                min_capacity=5, max_capacity=100
+            # Enable Auto-Scaling
+            read_scaling = new_table.auto_scale_read_capacity(
+                min_capacity=min_cap,
+                max_capacity=max_cap
             )
             read_scaling.scale_on_utilization(target_utilization_percent=70)
 
-            write_scaling = self.file_metadata_table.auto_scale_write_capacity(
-                min_capacity=5, max_capacity=100
+            write_scaling = new_table.auto_scale_write_capacity(
+                min_capacity=min_cap,
+                max_capacity=max_cap
             )
             write_scaling.scale_on_utilization(target_utilization_percent=70)
 
-            # ✅ GSI for Region-Based AI Queries
-            self.file_metadata_table.add_global_secondary_index(
+            # GSI for region-based queries
+            new_table.add_global_secondary_index(
                 index_name="RegionTierIndex",
                 partition_key=dynamodb.Attribute(name="region_tier", type=dynamodb.AttributeType.STRING),
                 sort_key=dynamodb.Attribute(name="upload_timestamp", type=dynamodb.AttributeType.NUMBER),
                 projection_type=dynamodb.ProjectionType.ALL,
             )
 
-            # ✅ LSI for Querying by File Type (E.g., Sales, Inventory, etc.)
-            self.file_metadata_table.add_local_secondary_index(
+            # LSI for file type queries
+            new_table.add_local_secondary_index(
                 index_name="FileTypeIndex",
                 sort_key=dynamodb.Attribute(name="file_type", type=dynamodb.AttributeType.STRING),
                 projection_type=dynamodb.ProjectionType.ALL,
@@ -194,10 +297,7 @@ class BaseInfrastructureStack(Stack):
 
             CfnOutput(self, "DynamoDBTableStatus", value=f"Created new table: {table_name}")
 
-        # ✅ Attach IAM Policy for Lambda to Access DynamoDB
-        self.file_metadata_table.grant_read_write_data(self.lambda_role)
+            # Grant lambda read/write
+            new_table.grant_read_write_data(self.lambda_role)
 
-        # ✅ Outputs
-        CfnOutput(self, "BucketName", value=self.file_bucket.bucket_name)
-        CfnOutput(self, "LambdaRoleArn", value=self.lambda_role.role_arn)
-        CfnOutput(self, "FileMetadataTableName", value=self.file_metadata_table.table_name)
+            return new_table
