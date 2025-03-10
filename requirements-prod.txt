@@ -13,7 +13,8 @@ dependency-injector~=4.46.0  # Required for DI pattern in your Python OOP
 
 
 # AI-Related Dependencies
-#sentence-transformers~=3.4.1
-#openai~=1.65.2
-#pandas~=2.2.3
+numpy~=2.0.2
+scikit-learn~=1.6.1
+sentence-transformers~=3.4.1
+torch~=2.2.1  # Needed for SentenceTransformers but avoids bloating
 
