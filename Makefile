@@ -31,7 +31,7 @@ CDK := cdk
 
 # Function & ECR Naming
 # Generate a hash of `requirements.txt` to track changes
-REQS_HASH := $(shell sha256sum requirements-prod.txt | awk '{print $$1}' | cut -c1-8)
+REQS_HASH := $(shell sha256sum requirements.txt | awk '{print $$1}' | cut -c1-8)
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)

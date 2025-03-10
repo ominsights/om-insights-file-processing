@@ -17,7 +17,7 @@ from aws_cdk import (
 from constructs import Construct
 
 # ✅ Construct the correct path to `config.yaml`
-config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'routing_config.yaml')
+config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'infra_config','routing_config.yaml')
 
 # ✅ Load Configuration from YAML File
 with open(config_path, "r") as config_file:

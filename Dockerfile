@@ -1,37 +1,45 @@
-# Stage 1: Use a temporary lightweight image to install dependencies
-FROM python:3.9-slim AS build
+# ----------------------------------------------------------------
+# Stage 1: BUILD (compilation / heavy deps)
+# ----------------------------------------------------------------
+FROM python:3.9-slim as build
 
-WORKDIR /app
+# 1) Install build tools / system dependencies (if you need to compile libs)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libopenblas0 \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install dependencies in a separate directory
-COPY requirements.txt .
+WORKDIR /build
+
+# 2) Copy ONLY requirements.txt so Docker can cache this step
+COPY requirements.txt requirements.txt
+
+# 3) Install Python dependencies into /lambda_dependencies
 RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements.txt
 
-# Stage 2: Final minimal image
+
+# ----------------------------------------------------------------
+# Stage 2: RUNTIME (final minimal image)
+# ----------------------------------------------------------------
 FROM python:3.9-slim
+
+# If runtime needs OpenBLAS, etc.:
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libopenblas0 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/task
 
-# Copy AWS Lambda runtime manually (AWS Lambda runtime doesn't come with slim images)
-RUN apt-get update && apt-get install -y \
-    libopenblas-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy only necessary dependencies
+# 4) Copy previously installed dependencies from build stage
 COPY --from=build /lambda_dependencies /var/task/
 
-# Copy application code (Minimized to avoid copying unnecessary files)
+# 5) Install AWS Lambda Runtime Interface Client
+RUN pip install --no-cache-dir awslambdaric
+
+# 6) Copy your *application code* last (so only this step changes on code updates!)
 COPY file_processor/ /var/task/file_processor/
 
-# Install AWS Lambda Runtime Interface Client
-RUN pip install awslambdaric
-
-# Set correct permissions
-RUN chmod 755 /var/task/file_processor/src/routing_lambda/main_router_lambda.py
-
-# Set Python path
+# 7) Set permissions, environment, entrypoint, etc.
 ENV PYTHONPATH=/var/task
-
-# Set AWS Lambda entry point
 ENTRYPOINT ["python", "-m", "awslambdaric"]
 CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]

@@ -1,5 +1,5 @@
 import os
-
+print("Current working directory:", os.getcwd())
 import yaml
 from aws_cdk import (
     Stack,
@@ -16,20 +16,22 @@ class ProcessingLambdasStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, lambda_role: iam.Role, repository, image_tag: str, sqs_queues: dict, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
         # Load configuration
-        config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'lambda_config.yaml')
+        config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config','infra_config','lambda_config.yaml')
         with open(config_path, 'r') as config_file:
             config = yaml.safe_load(config_file)
 
         project_name = self.node.try_get_context('project_name') or config['project_name']
         environment = self.node.try_get_context('environment') or config['default_environment']
 
-        # ✅ Create Lambda functions dynamically
+        # NOTE: Layers are NOT supported with DockerImageFunction, so we skip creating/attaching a layer here.
+
+        # Create Lambda functions dynamically
         for key, lambda_config in config["lambda_functions"].items():
-            # ✅ Get handler from config
             handler = lambda_config.get("handler")
             if not handler:
                 raise ValueError(f"No handler defined for Lambda '{key}' in config")
             handler_cmd = [handler]
+            # 1) Create the Docker-based Lambda function
             lambda_function = lambda_.DockerImageFunction(
                 self,
                 f"{key.capitalize()}ProcessingLambda",
@@ -37,7 +39,7 @@ class ProcessingLambdasStack(Stack):
                 code=lambda_.DockerImageCode.from_ecr(
                     repository=repository,
                     tag_or_digest=image_tag,
-                    cmd=handler_cmd  # ✅ Dynamically set CMD handler here
+                    cmd=handler_cmd
                 ),
                 timeout=Duration.seconds(lambda_config.get("timeout", 60)),
                 memory_size=lambda_config.get("memory", 1024),
@@ -46,7 +48,16 @@ class ProcessingLambdasStack(Stack):
                 environment=lambda_config["env_vars"]
             )
 
-            queue_key = key  # direct and clear
+            # 2) Enable Provisioned Concurrency via an alias
+            #    This creates an alias named "live" with a specified concurrency count.
+            prov_concurrency = lambda_config.get("provisioned_concurrency", 2)
+            lambda_alias = lambda_function.add_alias(
+                "live",
+                provisioned_concurrent_executions=prov_concurrency
+            )
+
+            # 3) Configure SQS event source (if applicable)
+            queue_key = key
             if queue_key in sqs_queues:
                 queue = sqs_queues[queue_key]
                 queue.grant_consume_messages(lambda_function)
