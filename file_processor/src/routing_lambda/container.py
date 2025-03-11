@@ -9,7 +9,7 @@ class Container(containers.DeclarativeContainer):
     config = providers.Configuration()
 
     # Load configuration
-    config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'routing_config.yaml'))
+    config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config','routing_config.yaml'))
 
     # Providers
     logger = providers.Singleton(Logger)
