@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from fuzzywuzzy import fuzz
@@ -11,13 +12,19 @@ import pandas as pd
 from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "all-MiniLM-L6-v2"
+MODEL_PATH = "/var/task/all-MiniLM-L6-v2"  # ✅ Load from pre-downloaded path
 _model = None  # Lazy-loaded model variable
 
 def get_embedding_model():
     """Lazy loads the embedding model to avoid cold-start issues and runtime downloads."""
     global _model
     if _model is None:
-        _model = SentenceTransformer(MODEL_NAME)
+        if os.path.exists(MODEL_PATH):  # ✅ First, try loading from local storage
+            print(f"✅ Loading SentenceTransformer model from: {MODEL_PATH}")
+            _model = SentenceTransformer(MODEL_PATH)
+        else:  # ⚠️ If not found, fallback to downloading (shouldn't happen in Lambda)
+            print(f"⚠️ WARNING: Model not found locally, falling back to HuggingFace...")
+            _model = SentenceTransformer(MODEL_NAME)
     return _model
 
 
@@ -208,31 +215,6 @@ class AIEmbeddings:
                 if fuzzy_best:
                     mapped_name = variant_to_key[fuzzy_best]
 
-            # Step 3: Data-type check if sample_data is provided
-            # If still not mapped, we can see if the data type helps
-            if not mapped_name and sample_data is not None:
-                if col in sample_data.columns:
-                    col_values = sample_data[col].dropna().head(50).tolist()
-                    guessed_type = AIEmbeddings.guess_column_type(col_values)
-
-                    # Very naive approach: if it's numeric, guess "amount" or "quantity"
-                    # if it's date, guess "date"
-                    # etc.
-                    if guessed_type == "numeric":
-                        # We could pick between "amount" or "quantity" based on distribution or synonyms
-                        # For simplicity, let's guess "amount" if there are decimals, else "quantity"
-                        # You can refine this logic significantly.
-                        # We'll do a quick check:
-                        any_floats = any("." in str(v) for v in col_values if isinstance(v, str))
-                        mapped_name = "amount" if any_floats else "quantity"
-
-                    elif guessed_type == "date":
-                        mapped_name = "date"
-                    else:
-                        # default to "unmapped"
-                        mapped_name = None
-
-            # Step 4: If still unmapped after all approaches, label as "unmapped"
             if not mapped_name:
                 mapped_name = f"unmapped_{col}"
                 logger.warning(f"⚠️ Column '{col}' could not be mapped confidently. Assigning '{mapped_name}'.")

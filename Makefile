@@ -31,11 +31,12 @@ CDK := cdk
 
 # Function & ECR Naming
 # Generate a hash of `requirements.txt` to track changes
+DOCKERFILE_HASH := $(shell sha256sum Dockerfile | awk '{print $$1}' | cut -c1-8)
 REQS_HASH := $(shell sha256sum requirements.txt | awk '{print $$1}' | cut -c1-8)
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
-IMAGE_TAG := $(ENV)-latest-$(REQS_HASH)
+IMAGE_TAG := $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
 
 # AWS CDK Context Parameters
 CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
