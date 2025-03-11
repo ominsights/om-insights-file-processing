@@ -1,11 +1,25 @@
 import numpy as np
-from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 from fuzzywuzzy import fuzz
-
 import logging
 import re
 import pandas as pd
+
+# --------------------------------------------------
+# ✅ FIX: Lazy-loading SentenceTransformer Model (Prevents runtime download issues)
+# --------------------------------------------------
+from sentence_transformers import SentenceTransformer
+
+MODEL_NAME = "all-MiniLM-L6-v2"
+_model = None  # Lazy-loaded model variable
+
+def get_embedding_model():
+    """Lazy loads the embedding model to avoid cold-start issues and runtime downloads."""
+    global _model
+    if _model is None:
+        _model = SentenceTransformer(MODEL_NAME)
+    return _model
+
 
 # --------------------------------------------------
 # Example expansions of synonyms for Indian SMBs:
@@ -54,12 +68,6 @@ RULE_BASED_MAPPINGS = {
     "bill no": "order_id"
 }
 
-# --------------------------------------------------
-# SentenceTransformer Model
-# --------------------------------------------------
-MODEL_NAME = "all-MiniLM-L6-v2"
-model = SentenceTransformer(MODEL_NAME)
-
 
 class AIEmbeddings:
     """
@@ -72,6 +80,7 @@ class AIEmbeddings:
     # ----------------------------------------------
     @staticmethod
     def get_embedding(text: str) -> np.ndarray:
+        model = get_embedding_model()  # ✅ Uses lazy-loaded model
         return model.encode(text, convert_to_numpy=True)
 
     # ----------------------------------------------
@@ -84,31 +93,24 @@ class AIEmbeddings:
         Given a list/Series of sample cell values, try to infer the column type.
         Returns one of: ["numeric", "date", "text", "mixed"].
         """
-        # Heuristics: check how many parse as float vs. date vs. remain strings
         numeric_count = 0
         date_count = 0
         total_count = len(sample_values)
 
         for val in sample_values:
             if val is None or (isinstance(val, float) and np.isnan(val)):
-                continue  # skip empties
+                continue
 
-            # Try numeric
             try:
-                float_val = float(str(val).replace(",", ""))  # remove commas
+                float(str(val).replace(",", ""))
                 numeric_count += 1
             except ValueError:
                 pass
 
-            # Try date (very naive check)
             date_pattern = r"\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}|\d{4}/\d{2}/\d{2}"
             if isinstance(val, str) and re.search(date_pattern, val):
                 date_count += 1
 
-        # Decide which type wins
-        # If numeric is majority => numeric
-        # If date is majority => date
-        # Otherwise => text or mixed
         if numeric_count > 0.7 * total_count:
             return "numeric"
         elif date_count > 0.7 * total_count:
@@ -121,11 +123,6 @@ class AIEmbeddings:
     # ----------------------------------------------
     @staticmethod
     def fuzzy_match(col_lower: str, candidates: list, threshold: int = 80) -> str:
-        """
-        Given a column name and a list of candidates, uses fuzzywuzzy
-        to find the best match. If the score is above threshold, return match;
-        otherwise return None.
-        """
         best_match = None
         best_score = 0
         for candidate in candidates:
@@ -171,7 +168,7 @@ class AIEmbeddings:
         # Flatten the synonyms from the STANDARD_SALES_SCHEMA
         # ------------------------------------------------
         schema_variants = []
-        variant_to_key = {}  # e.g., "price" -> "amount"
+        variant_to_key = {}
 
         for key, variants in STANDARD_SALES_SCHEMA.items():
             for var in variants:
@@ -182,44 +179,31 @@ class AIEmbeddings:
 
         standardized_columns = []
 
-        # ------------------------------------------------
-        # Iterate over each column
-        # ------------------------------------------------
         for col in column_names:
             col_lower = col.strip().lower()
 
-            # Step 0: Quick Rule-Based/Regex pass
-            # If there's a direct match in RULE_BASED_MAPPINGS:
             if col_lower in RULE_BASED_MAPPINGS:
                 mapped_name = RULE_BASED_MAPPINGS[col_lower]
             else:
                 mapped_name = None
 
-            # Step 1: AI Embeddings approach if not matched
             if not mapped_name:
                 col_embedding = AIEmbeddings.get_embedding(col_lower)
                 similarities = cosine_similarity([col_embedding], schema_embeddings)[0]
 
-                # Get top N matches, e.g., top 3
                 top_n = 3
-                best_indices = similarities.argsort()[::-1][:top_n]  # sorted descending
+                best_indices = similarities.argsort()[::-1][:top_n]
 
-                # Determine if top-1 is confidently above threshold
                 top_1_score = similarities[best_indices[0]]
                 top_2_score = similarities[best_indices[1]] if len(best_indices) > 1 else -1
 
-                # "Dynamic threshold" check - see the gap between top-1 and top-2
                 if (top_1_score > confidence_threshold) and ((top_1_score - top_2_score) > 0.10):
-                    # If we have a good margin above threshold, accept top-1
                     best_match_variant = schema_variants[best_indices[0]]
                     mapped_name = variant_to_key[best_match_variant]
                 else:
-                    # If it's not obviously high confidence, we hold off -> None for now
                     mapped_name = None
 
-            # Step 2: Fuzzy Matching if AI not sure
             if not mapped_name:
-                # Use fuzzy matching against all synonyms
                 fuzzy_best = AIEmbeddings.fuzzy_match(col_lower, schema_variants, threshold=80)
                 if fuzzy_best:
                     mapped_name = variant_to_key[fuzzy_best]
