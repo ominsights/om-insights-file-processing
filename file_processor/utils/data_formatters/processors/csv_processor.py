@@ -49,7 +49,6 @@ class CSVProcessor:
                     # ✅ Remove duplicates based on ID
                     record_id = cleaned_row["product_id"]
                     if record_id in seen_records:
-                        logger.warning(f"⚠️ Skipping duplicate record with ID: {record_id}")
                         skipped_rows += 1
                         continue
 

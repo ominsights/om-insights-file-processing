@@ -166,8 +166,8 @@ class BaseInfrastructureStack(Stack):
 
     def _create_worker_queues(self) -> dict:
         """
-        Create Worker SQS queues from config["queues"]
-        and output them (e.g., to reference in Lambdas).
+        Create Worker SQS queues from config["queues"].
+        - ✅ Automatically assigns a DLQ for EVERY queue created.
         """
         worker_queues = {}
 
@@ -178,16 +178,33 @@ class BaseInfrastructureStack(Stack):
             # Build the final queue name with project/env
             final_queue_name = f"{self.project_name}-{queue_id.lower()}-{self.env_name}"
 
+            # ✅ Create a DLQ for every queue
+            dlq_name = f"{final_queue_name}-dlq"
+            dlq = sqs.Queue(
+                self,
+                f"{queue_id}DLQ",
+                queue_name=dlq_name,
+                retention_period=Duration.days(14),  # ✅ Store messages for 14 days
+                removal_policy=RemovalPolicy.RETAIN
+            )
+
+            # ✅ Main queue with DLQ
             queue = sqs.Queue(
                 self,
                 f"{queue_id}Queue",
                 queue_name=final_queue_name,
-                visibility_timeout=Duration.seconds(300)
+                visibility_timeout=Duration.seconds(300),
+                dead_letter_queue=sqs.DeadLetterQueue(
+                    max_receive_count=5,  # ✅ Move to DLQ after 5 failures
+                    queue=dlq
+                )
             )
+
             worker_queues[normalized_name] = queue
 
-            # Output the queue name
+            # Output queue and DLQ names
             CfnOutput(self, f"{queue_id}QueueName", value=queue.queue_name)
+            CfnOutput(self, f"{queue_id}DLQName", value=dlq.queue_name)
 
         return worker_queues
 
