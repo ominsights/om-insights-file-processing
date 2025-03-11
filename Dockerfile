@@ -17,6 +17,8 @@ COPY requirements.txt requirements.txt
 # 3) Install Python dependencies into /lambda_dependencies
 RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements.txt
 
+# 🚨 Explicitly Pre-download the SentenceTransformer model here
+RUN python -c "import sys; sys.path.insert(0, '/lambda_dependencies'); from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
 # ----------------------------------------------------------------
 # Stage 2: RUNTIME (final minimal image)
