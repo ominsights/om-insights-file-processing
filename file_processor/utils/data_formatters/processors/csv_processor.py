@@ -1,11 +1,10 @@
 import csv
 import io
 import json
-from typing import Optional, Sequence
-
-import numpy as np
 from datetime import datetime
+
 from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings  # AI column detection utility
+
 
 class CSVProcessor:
     """Processes, standardizes, and validates CSV files using AI-based column detection."""

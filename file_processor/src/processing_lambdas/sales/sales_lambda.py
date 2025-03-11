@@ -10,6 +10,16 @@ container = Container()
 # ✅ Use centralized logger
 logger = container.logger()
 
+# Lazy-loaded resources (Heavy model initialization)
+_model = None  # Global variable for lazy loading
+
+def load_embedding_model():
+    global _model
+    if _model is None:
+        logger.info("🚀 Lazily loading embedding model...")
+        from sentence_transformers import SentenceTransformer
+        _model = SentenceTransformer('all-MiniLM-L6-v2')
+    return _model
 
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject
@@ -34,7 +44,8 @@ def lambda_handler(
 
         logger.info(f"📩 Received SQS Message: {json.dumps(sqs_body, indent=2)}")
 
-        # ✅ Directly pass metadata to the processing service
+        # Trigger lazy loading explicitly before processing data
+        load_embedding_model()
         result = sales_service.process_sales_data(sqs_body)
 
         logger.info(f"✅ Processing result: {result}")
