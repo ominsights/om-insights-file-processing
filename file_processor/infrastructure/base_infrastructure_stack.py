@@ -182,7 +182,7 @@ class BaseInfrastructureStack(Stack):
                 self,
                 f"{queue_id}Queue",
                 queue_name=final_queue_name,
-                visibility_timeout=Duration.seconds(60)
+                visibility_timeout=Duration.seconds(300)
             )
             worker_queues[normalized_name] = queue
 

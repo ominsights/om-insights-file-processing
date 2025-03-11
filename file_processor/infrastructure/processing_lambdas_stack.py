@@ -41,7 +41,7 @@ class ProcessingLambdasStack(Stack):
                     tag_or_digest=image_tag,
                     cmd=handler_cmd
                 ),
-                timeout=Duration.seconds(lambda_config.get("timeout", 60)),
+                timeout=Duration.seconds(lambda_config.get("timeout", 240)),
                 memory_size=lambda_config.get("memory", 1024),
                 role=lambda_role,
                 log_retention=logs.RetentionDays.ONE_WEEK,
@@ -50,7 +50,7 @@ class ProcessingLambdasStack(Stack):
 
             # 2) Enable Provisioned Concurrency via an alias
             #    This creates an alias named "live" with a specified concurrency count.
-            prov_concurrency = lambda_config.get("provisioned_concurrency", 2)
+            prov_concurrency = lambda_config.get("provisioned_concurrency", 0)
             lambda_alias = lambda_function.add_alias(
                 "live",
                 provisioned_concurrent_executions=prov_concurrency

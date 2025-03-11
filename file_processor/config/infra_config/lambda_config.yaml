@@ -8,19 +8,20 @@ lambda_functions:
       PROCESS_TYPE: SALES
       LOG_LEVEL: DEBUG
     memory: 1024
-    timeout: 120
+    timeout: 240
     sqs_queue_name: sales  # ✅ matches key exactly
     handler: "file_processor.src.processing_lambdas.sales.sales_lambda.lambda_handler"
-
+    provisioned_concurrency: 0
   inventory:
     function_name_suffix: inventory-processing
     env_vars:
       PROCESS_TYPE: INVENTORY
       LOG_LEVEL: DEBUG
     memory: 1024
-    timeout: 120
+    timeout: 240
     sqs_queue_name: inventory  # ✅ match exactly
     handler: "file_processor.src.processing_lambdas.inventory.inventory_lambda.lambda_handler"
+    provisioned_concurrency: 0
 
   marketing:  # ✅ Changed from 'general' to 'marketing' to match queue
     function_name_suffix: marketing-processing
@@ -28,6 +29,7 @@ lambda_functions:
       PROCESS_TYPE: MARKETING
       LOG_LEVEL: DEBUG
     memory: 1024
-    timeout: 120
+    timeout: 240
     sqs_queue_name: marketing  # ✅ exactly matches routing_config.yaml keys
     handler: "file_processor.src.processing_lambdas.marketing.marketing_lambda.lambda_handler"
+    provisioned_concurrency: 0
