@@ -7,7 +7,7 @@ from aws_cdk import (
     aws_lambda as lambda_,
     aws_logs as logs,
     aws_iam as iam,
-    Duration
+    Duration, Size
 )
 from aws_cdk.aws_lambda_event_sources import SqsEventSource
 from constructs import Construct
@@ -46,6 +46,8 @@ class ProcessingLambdasStack(Stack):
                 ),
                 timeout=Duration.seconds(lambda_config.get("timeout", 240)),
                 memory_size=lambda_config.get("memory", 1024),
+                ephemeral_storage_size=Size.mebibytes(lambda_config.get("ephemeral_storage", 4096)),
+                # ✅ 4GB Ephemeral Storage
                 role=lambda_role,
                 log_retention=logs.RetentionDays.ONE_WEEK,
                 environment=lambda_config["env_vars"]

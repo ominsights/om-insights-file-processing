@@ -13,18 +13,25 @@ from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 MODEL_PATH = "/var/task/all-MiniLM-L6-v2"  # ✅ Load from pre-downloaded path
+TMP_MODEL_PATH = "/tmp/all-MiniLM-L6-v2"  # ✅ Cache for re-use in the same container
+
 _model = None  # Lazy-loaded model variable
 
 def get_embedding_model():
-    """Lazy loads the embedding model to avoid cold-start issues and runtime downloads."""
+    """Lazy loads the embedding model with hybrid approach to minimize cold starts."""
     global _model
     if _model is None:
-        if os.path.exists(MODEL_PATH):  # ✅ First, try loading from local storage
-            print(f"✅ Loading SentenceTransformer model from: {MODEL_PATH}")
+        if os.path.exists(MODEL_PATH):
+            print(f"✅ Loading model from {MODEL_PATH}")
             _model = SentenceTransformer(MODEL_PATH)
-        else:  # ⚠️ If not found, fallback to downloading (shouldn't happen in Lambda)
-            print(f"⚠️ WARNING: Model not found locally, falling back to HuggingFace...")
+        elif os.path.exists(TMP_MODEL_PATH):
+            print(f"✅ Loading model from {TMP_MODEL_PATH}")
+            _model = SentenceTransformer(TMP_MODEL_PATH)
+        else:
+            print("⚠️ Model not found, downloading...")
             _model = SentenceTransformer(MODEL_NAME)
+            _model.save(TMP_MODEL_PATH)  # ✅ Cache it for next invocation
+
     return _model
 
 
