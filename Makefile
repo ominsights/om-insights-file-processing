@@ -123,18 +123,18 @@ docker-push: create-ecr-repo docker-build
 		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
 	@echo "✅ Image successfully converted to Docker v2 Schema 2 format."
-	@echo "🗑️ Cleaning up old images in ECR, keeping only the latest..."
+	@echo "🗑️ Cleaning up old images in ECR, preserving any with '$(ENV)-latest-'..."
 	@$(AWS) ecr list-images --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION) --query 'imageIds[*]' --output json \
 		| jq -c '.[]' \
-		| grep -v '$(IMAGE_TAG)' \
+		| grep -v '$(ENV)-latest-' \
 		| jq -s '.' > delete_images.json
 
 	@if [ -s delete_images.json ]; then \
 		$(AWS) ecr batch-delete-image --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION) --image-ids file://delete_images.json; \
 		rm delete_images.json; \
-		echo "✅ Old images deleted, only the latest one is retained."; \
+		echo "✅ Old images deleted (those not matching $(ENV)-latest-)."; \
 	else \
-		echo "✅ No old images to delete."; \
+		echo "✅ No images found outside the pattern $(ENV)-latest-, so nothing to delete."; \
 	fi
 
 verify-ecr-image:
