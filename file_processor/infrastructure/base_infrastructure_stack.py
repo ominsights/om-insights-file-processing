@@ -6,6 +6,7 @@ from aws_cdk import (
     aws_s3 as s3,
     aws_iam as iam,
     aws_s3_notifications as s3n,
+    aws_efs as efs,
     aws_dynamodb as dynamodb,
     Duration,
     RemovalPolicy,
@@ -38,6 +39,10 @@ class BaseInfrastructureStack(Stack):
         # 2) CREATE VPC
         # --------------------------------------------------------------------------------
         self.vpc = self._create_vpc()
+        # --------------------------------------------
+        # 2.1) CREATE EFS (Elastic File System) ✅
+        # --------------------------------------------
+        self.efs_file_system, self.efs_access_point = self._create_efs()
 
         # --------------------------------------------------------------------------------
         # 3) CREATE S3 BUCKET
@@ -228,13 +233,22 @@ class BaseInfrastructureStack(Stack):
             ]
         )
 
-        # Add Lambda Invoke Permissions for *all* functions
+        # ✅ Add Lambda Invoke permissions (in case other AWS services need to trigger Lambda)
         lambda_role.add_to_policy(
             iam.PolicyStatement(
                 actions=["lambda:InvokeFunction"],
                 resources=[
                     f"arn:aws:lambda:{self.region}:{self.account}:function:*",
                 ],
+                effect=iam.Effect.ALLOW
+            )
+        )
+
+        # ✅ Add EFS permissions to Lambda Role
+        lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"],
+                resources=[self.efs_file_system.file_system_arn],
                 effect=iam.Effect.ALLOW
             )
         )
@@ -318,3 +332,27 @@ class BaseInfrastructureStack(Stack):
             new_table.grant_read_write_data(self.lambda_role)
 
             return new_table
+    # --------------------------------------------
+    # ✅ CREATE EFS FILE SYSTEM & ACCESS POINT
+    # --------------------------------------------
+    def _create_efs(self):
+        """Creates an EFS File System and an Access Point for Lambda."""
+
+        # ✅ Create EFS File System
+        file_system = efs.FileSystem(
+            self,
+            "OmInsightsEFS",
+            vpc=self.vpc,
+            lifecycle_policy=efs.LifecyclePolicy.AFTER_7_DAYS,
+            removal_policy=RemovalPolicy.RETAIN,
+        )
+
+        # ✅ Create an EFS Access Point for Lambda
+        access_point = file_system.add_access_point(
+            "OmInsightsEFSAccessPoint",
+            path="/models",
+            create_acl=efs.Acl(owner_uid="1001", owner_gid="1001", permissions="750"),
+            posix_user=efs.PosixUser(uid="1001", gid="1001"),
+        )
+
+        return file_system, access_point
