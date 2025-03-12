@@ -11,27 +11,18 @@ import pandas as pd
 # --------------------------------------------------
 from sentence_transformers import SentenceTransformer
 
-MODEL_NAME = "all-MiniLM-L6-v2"
-MODEL_PATH = "/var/task/all-MiniLM-L6-v2"  # ✅ Load from pre-downloaded path
-TMP_MODEL_PATH = "/tmp/all-MiniLM-L6-v2"  # ✅ Cache for re-use in the same container
-
+# ✅ Path Configuration
+EFS_MODEL_PATH = "/mnt/efs/models/all-MiniLM-L6-v2"  # ✅ Pre-downloaded in EFS
 _model = None  # Lazy-loaded model variable
-
 def get_embedding_model():
-    """Lazy loads the embedding model with hybrid approach to minimize cold starts."""
+    """Lazy loads the embedding model from EFS to minimize cold starts."""
     global _model
     if _model is None:
-        if os.path.exists(MODEL_PATH):
-            print(f"✅ Loading model from {MODEL_PATH}")
-            _model = SentenceTransformer(MODEL_PATH)
-        elif os.path.exists(TMP_MODEL_PATH):
-            print(f"✅ Loading model from {TMP_MODEL_PATH}")
-            _model = SentenceTransformer(TMP_MODEL_PATH)
+        if os.path.exists(EFS_MODEL_PATH):
+            print(f"✅ Loading model from EFS {EFS_MODEL_PATH}")
+            _model = SentenceTransformer(EFS_MODEL_PATH)  # ✅ Load from EFS
         else:
-            print("⚠️ Model not found, downloading...")
-            _model = SentenceTransformer(MODEL_NAME)
-            _model.save(TMP_MODEL_PATH)  # ✅ Cache it for next invocation
-
+            raise FileNotFoundError(f"❌ Model not found at {EFS_MODEL_PATH}! Ensure it's downloaded.")
     return _model
 
 
