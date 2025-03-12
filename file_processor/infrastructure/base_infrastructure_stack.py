@@ -42,8 +42,8 @@ class BaseInfrastructureStack(Stack):
         # --------------------------------------------
         # 2.1) CREATE EFS (Elastic File System) ✅
         # --------------------------------------------
-        self.efs_file_system, self.efs_access_point = self._create_efs()
-
+        # ✅ Modify constructor to store Lambda Security Group
+        self.efs_file_system, self.efs_access_point, self.lambda_security_group = self._create_efs()
         # --------------------------------------------------------------------------------
         # 3) CREATE S3 BUCKET
         # --------------------------------------------------------------------------------
@@ -351,8 +351,25 @@ class BaseInfrastructureStack(Stack):
         access_point = file_system.add_access_point(
             "OmInsightsEFSAccessPoint",
             path="/models",
-            create_acl=efs.Acl(owner_uid="1001", owner_gid="1001", permissions="750"),
+            create_acl=efs.Acl(owner_uid="1001", owner_gid="1001", permissions="755"),
             posix_user=efs.PosixUser(uid="1001", gid="1001"),
         )
 
-        return file_system, access_point
+        # ✅ Create a Security Group for Lambda to access EFS (Move it here)
+        lambda_security_group = ec2.SecurityGroup(
+            self,
+            "LambdaEfsSecurityGroup",
+            vpc=self.vpc,
+            description="Security group for Lambda functions accessing EFS",
+            allow_all_outbound=True
+        )
+
+        # ✅ Allow Lambda Security Group to access EFS
+        file_system.connections.allow_default_port_from(lambda_security_group)
+
+        # ✅ Output everything
+        CfnOutput(self, "EFSFileSystemId", value=file_system.file_system_id)
+        CfnOutput(self, "EFSAccessPointId", value=access_point.access_point_id)
+        CfnOutput(self, "LambdaSecurityGroupId", value=lambda_security_group.security_group_id)
+
+        return file_system, access_point, lambda_security_group

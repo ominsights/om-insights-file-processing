@@ -7,6 +7,8 @@ from aws_cdk import (
     aws_lambda as lambda_,
     aws_logs as logs,
     aws_iam as iam,
+    aws_efs as efs,  # ✅ Import EFS
+    aws_ec2 as ec2,  # ✅ Required for Security Groups
     Duration, Size
 )
 from aws_cdk.aws_lambda_event_sources import SqsEventSource
@@ -14,10 +16,14 @@ from constructs import Construct
 
 
 class ProcessingLambdasStack(Stack):
-    def __init__(self, scope: Construct, construct_id: str, lambda_role: iam.Role, repository, image_tag: str,
-                 sqs_queues: dict, **kwargs) -> None:
+    def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, repository,
+                 image_tag: str,
+                 sqs_queues: dict, efs_file_system: efs.FileSystem, efs_access_point: efs.AccessPoint,
+                 lambda_security_group: ec2.SecurityGroup,
+                 **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
-        # Load configuration
+
+        # ✅ Load configuration
         config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'infra_config',
                                    'lambda_config.yaml')
         with open(config_path, 'r') as config_file:
@@ -26,6 +32,10 @@ class ProcessingLambdasStack(Stack):
         project_name = self.node.try_get_context('project_name') or config['project_name']
         environment = self.node.try_get_context('environment') or config['default_environment']
 
+        # ✅ No need to create a new security group, just use the existing one
+        self.lambda_security_group = lambda_security_group
+        # ✅ Ensure EFS is created before using it in Lambda
+        self.node.add_dependency(efs_file_system)
         # Create Lambda functions dynamically
         for key, lambda_config in config["lambda_functions"].items():
             handler = lambda_config.get("handler")
@@ -34,7 +44,7 @@ class ProcessingLambdasStack(Stack):
 
             handler_cmd = [handler]
 
-            # Create the Docker-based Lambda function
+            # ✅ Create the Docker-based Lambda function with EFS
             lambda_function = lambda_.DockerImageFunction(
                 self,
                 f"{key.capitalize()}ProcessingLambda",
@@ -50,8 +60,18 @@ class ProcessingLambdasStack(Stack):
                 # ✅ 4GB Ephemeral Storage
                 role=lambda_role,
                 log_retention=logs.RetentionDays.ONE_WEEK,
-                environment=lambda_config["env_vars"]
+                environment=lambda_config["env_vars"],
+                vpc=vpc,  # ✅ Ensure Lambda is inside the VPC
+                security_groups=[lambda_security_group],  # ✅ Attach Lambda's EFS Security Group
+                filesystem=lambda_.FileSystem.from_efs_access_point(
+                    efs_access_point,
+                    "/mnt/efs"  # ✅ Mount EFS inside the Lambda
+                )
             )
+
+            # ✅ Ensure Lambda waits for EFS
+            lambda_function.node.add_dependency(efs_file_system)
+            lambda_function.node.add_dependency(efs_access_point)
 
             # If the user sets a provisioned concurrency > 0, add an alias with that concurrency
             prov_concurrency = lambda_config.get("provisioned_concurrency", 0)

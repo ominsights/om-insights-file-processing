@@ -24,10 +24,10 @@ env = Environment(
 # ✅ Get the image tag from context or use a default value
 image_tag = app.node.try_get_context('image_tag') or 'latest'
 
-# **Step 1: Deploy Base Infrastructure Stack**
+# **Step 1: Deploy Base Infrastructure Stack (VPC, SQS, EFS, IAM, DynamoDB)**
 base_stack = BaseInfrastructureStack(app, "OmInsightsBaseInfraStack", env=env)
 
-# **Step 2: Deploy File Processing Stack**
+# **Step 2: Deploy File Processing Stack (S3 Triggers, Event Routing)**
 file_processing_stack = FileProcessingStack(
     app,
     "OmInsightsFileProcessingStack",
@@ -40,15 +40,22 @@ file_processing_stack = FileProcessingStack(
     env=env
 )
 
-# **Step 3: Deploy Processing Lambdas Stack (Ensures SQS is Available)**
+# **Step 3: Deploy Processing Lambdas Stack (Ensures SQS & EFS are Available)**
 processing_lambdas_stack = ProcessingLambdasStack(
     app,
     "OmInsightsProcessingLambdasStack",
-    lambda_role=base_stack.lambda_role,  # ✅ Use the same IAM role for all Lambdas
-    repository=file_processing_stack.repository,  # ✅ Pass ECR repo for Docker images
-    image_tag=image_tag,  # ✅ Pass Image Tag for Processing Lambda
-    sqs_queues=base_stack.worker_queues,  # ✅ Correct (BaseInfraStack owns SQS)
+    vpc=base_stack.vpc,
+    lambda_role=base_stack.lambda_role,
+    repository=file_processing_stack.repository,
+    image_tag=image_tag,
+    sqs_queues=base_stack.worker_queues,
+    efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
+    efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
+    lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
     env=env
 )
 
+# ✅ Ensure ProcessingLambdasStack waits for BaseInfraStack (but avoid cyclic dependencies)
+processing_lambdas_stack.node.add_dependency(base_stack.efs_file_system)
+processing_lambdas_stack.node.add_dependency(base_stack.efs_access_point)
 app.synth()
