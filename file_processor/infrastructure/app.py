@@ -37,6 +37,9 @@ file_processing_stack = FileProcessingStack(
     file_bucket=base_stack.file_bucket,
     worker_sqs_queues=base_stack.worker_queues,
     file_metadata_table=base_stack.file_metadata_table,
+    efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
+    efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
+    lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
     env=env
 )
 
@@ -56,6 +59,8 @@ processing_lambdas_stack = ProcessingLambdasStack(
 )
 
 # ✅ Ensure ProcessingLambdasStack waits for BaseInfraStack (but avoid cyclic dependencies)
-processing_lambdas_stack.node.add_dependency(base_stack.efs_file_system)
-processing_lambdas_stack.node.add_dependency(base_stack.efs_access_point)
+processing_lambdas_stack.node.add_dependency(file_processing_stack)  # ✅ Ensure File Processing is deployed first
+file_processing_stack.node.add_dependency(base_stack)  # ✅ Ensure BaseInfra is deployed first
+
+# ✅ Generate CloudFormation Template
 app.synth()

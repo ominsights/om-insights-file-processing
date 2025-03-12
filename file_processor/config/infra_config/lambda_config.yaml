@@ -10,7 +10,7 @@ lambda_functions:
       LOG_LEVEL: DEBUG
     memory: 3000
     ephemeral_storage: 4096
-    timeout: 899
+    timeout: 300
     sqs_queue_name: sales  # ✅ matches key exactly
     handler: "file_processor.src.processing_lambdas.sales.sales_lambda.lambda_handler"
     provisioned_concurrency: 0
@@ -21,7 +21,7 @@ lambda_functions:
       LOG_LEVEL: DEBUG
     memory: 3000
     ephemeral_storage: 4096
-    timeout: 899
+    timeout: 300
     sqs_queue_name: inventory  # ✅ match exactly
     handler: "file_processor.src.processing_lambdas.inventory.inventory_lambda.lambda_handler"
     provisioned_concurrency: 0
@@ -33,7 +33,7 @@ lambda_functions:
       LOG_LEVEL: DEBUG
     memory: 3000
     ephemeral_storage: 4096
-    timeout: 899
+    timeout: 300
     sqs_queue_name: marketing  # ✅ exactly matches routing_config.yaml keys
     handler: "file_processor.src.processing_lambdas.marketing.marketing_lambda.lambda_handler"
     provisioned_concurrency: 0

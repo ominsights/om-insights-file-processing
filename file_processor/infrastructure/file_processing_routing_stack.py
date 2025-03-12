@@ -5,10 +5,10 @@ from aws_cdk import (
     Stack,
     aws_ecr as ecr,
     aws_lambda as lambda_,
-    aws_ec2 as ec2,
     aws_logs as logs,
     aws_iam as iam,
-    aws_sqs as sqs,
+    aws_efs as efs,  # ✅ Import EFS
+    aws_ec2 as ec2,  # ✅ Required for Security Groups
     aws_s3 as s3,
     aws_dynamodb as dynamodb,
     Duration,
@@ -25,7 +25,8 @@ with open(config_path, "r") as config_file:
 
 class FileProcessingStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, sqs_queues: dict,
-                 file_bucket: s3.Bucket, worker_sqs_queues:dict, file_metadata_table: dynamodb.Table, **kwargs) -> None:
+                 file_bucket: s3.Bucket, worker_sqs_queues:dict, file_metadata_table: dynamodb.Table,efs_file_system: efs.FileSystem, efs_access_point: efs.AccessPoint,
+                 lambda_security_group: ec2.SecurityGroup, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
         # ✅ Load Config Values
@@ -38,6 +39,8 @@ class FileProcessingStack(Stack):
 
         if not ecr_repo_name or not image_tag:
             raise ValueError("ECR repository name and image tag must be provided in config.yaml.")
+        # ✅ No need to create a new security group, just use the existing one
+        self.lambda_security_group = lambda_security_group
 
         # ✅ Reference ECR Repository
         self.repository = ecr.Repository.from_repository_name(
@@ -62,8 +65,16 @@ class FileProcessingStack(Stack):
                 **{f"{queue_name}_queue_url".upper(): queue.queue_url for queue_name, queue in
                    worker_sqs_queues.items()},  # Uppercase keys
                 "LOG_LEVEL": "DEBUG"
-            }
+            },
+            security_groups=[lambda_security_group],  # ✅ Attach Lambda's EFS Security Group
+            filesystem=lambda_.FileSystem.from_efs_access_point(
+                efs_access_point,
+                "/mnt/efs"  # ✅ Mount EFS inside the Lambda
+            )
         )
+        # ✅ Ensure Lambda waits for EFS
+        self.routing_lambda.node.add_dependency(efs_file_system)
+        self.routing_lambda.node.add_dependency(efs_access_point)
 
         # ✅ Grant Permissions
         file_metadata_table.grant_write_data(self.routing_lambda)
