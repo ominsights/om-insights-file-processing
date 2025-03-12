@@ -3,6 +3,11 @@ environment: dev
 
 bucket_name: om-insights-file-uploads-dev
 table_name: om-insights-file-metadata
+tables:
+  - sales
+  - inventory
+  - marketing
+  - customer
 
 regions:
   - guntur

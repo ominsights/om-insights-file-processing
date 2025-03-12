@@ -31,6 +31,7 @@ class BaseInfrastructureStack(Stack):
         )
         with open(config_path, "r") as config_file:
             self.config = yaml.safe_load(config_file)
+        self.tables = {}  # Store created tables for reference
 
         # Always allow context override via cdk.json or CLI
         self.project_name = self.node.try_get_context('project_name') or self.config["project_name"]
@@ -69,6 +70,16 @@ class BaseInfrastructureStack(Stack):
         # --------------------------------------------------------------------------------
         self.file_metadata_table = self._create_or_reuse_dynamodb_table()
 
+        # Fetch table names dynamically from config.yaml
+        self.table_names = self.config.get("tables", [])
+        if not self.table_names:
+            raise ValueError("No table names found in the configuration. Please define 'tables' in config.yaml.")
+        # Create tables dynamically
+        for table_name in self.table_names:
+            table = self._create_processing_lambdas_dynamodb_table(table_name)
+            self.tables[table_name] = table
+            # Output the table name for use in other stacks
+            CfnOutput(self, f"{table_name.capitalize()}TableName", value=table.table_name)
         # --------------------------------------------------------------------------------
         # 8) OUTPUTS
         # --------------------------------------------------------------------------------
@@ -373,3 +384,67 @@ class BaseInfrastructureStack(Stack):
         CfnOutput(self, "LambdaSecurityGroupId", value=lambda_security_group.security_group_id)
 
         return file_system, access_point, lambda_security_group
+
+    def _create_processing_lambdas_dynamodb_table(self, table_name: str) -> dynamodb.ITable:
+        """
+        Dynamically create or reuse a DynamoDB table based on the provided table name from config.yaml.
+        """
+        full_table_name = f"om-insights-{table_name}-table"
+
+        try:
+            # Check if the table exists
+            existing_table = dynamodb.Table.from_table_name(
+                self, f"Existing{table_name.capitalize()}Table", full_table_name
+            )
+            CfnOutput(self, f"{table_name.capitalize()}TableStatus", value=f"Reusing existing table: {full_table_name}")
+            return existing_table
+
+        except Exception:
+            # Define read/write capacities and scaling from config
+            read_capacity = self.config.get("dynamodb_read_capacity", 5)
+            write_capacity = self.config.get("dynamodb_write_capacity", 5)
+            min_cap = self.config.get("dynamodb_min_scaling", 5)
+            max_cap = self.config.get("dynamodb_max_scaling", 100)
+
+            # Create new table
+            new_table = dynamodb.Table(
+                self,
+                f"{table_name.capitalize()}Table",
+                table_name=full_table_name,
+                partition_key=dynamodb.Attribute(name="business_id", type=dynamodb.AttributeType.STRING),
+                sort_key=dynamodb.Attribute(name="timestamp", type=dynamodb.AttributeType.STRING),
+                billing_mode=dynamodb.BillingMode.PROVISIONED,
+                read_capacity=read_capacity,
+                write_capacity=write_capacity,
+                removal_policy=RemovalPolicy.RETAIN,
+                time_to_live_attribute="ttl",
+            )
+
+            # Enable Auto-Scaling
+            read_scaling = new_table.auto_scale_read_capacity(min_capacity=min_cap, max_capacity=max_cap)
+            read_scaling.scale_on_utilization(target_utilization_percent=70)
+
+            write_scaling = new_table.auto_scale_write_capacity(min_capacity=min_cap, max_capacity=max_cap)
+            write_scaling.scale_on_utilization(target_utilization_percent=70)
+
+            # Add GSI (Global Secondary Index) for region-based queries
+            new_table.add_global_secondary_index(
+                index_name="RegionTierIndex",
+                partition_key=dynamodb.Attribute(name="region_tier", type=dynamodb.AttributeType.STRING),
+                sort_key=dynamodb.Attribute(name="upload_timestamp", type=dynamodb.AttributeType.NUMBER),
+                projection_type=dynamodb.ProjectionType.ALL,
+            )
+
+            # Add LSI (Local Secondary Index) for file type queries
+            new_table.add_local_secondary_index(
+                index_name="FileTypeIndex",
+                sort_key=dynamodb.Attribute(name="file_type", type=dynamodb.AttributeType.STRING),
+                projection_type=dynamodb.ProjectionType.ALL,
+            )
+
+            CfnOutput(self, f"{table_name.capitalize()}TableStatus", value=f"Created new table: {full_table_name}")
+
+            # Grant read/write permissions to Lambda function
+            new_table.grant_read_write_data(self.lambda_role)
+
+            return new_table
