@@ -5,27 +5,6 @@ from file_processor.services.routing_service.routing_service import RoutingServi
 from file_processor.utils.logging.logger import Logger
 from sentence_transformers import SentenceTransformer
 
-# ✅ Define EFS Model Storage Path
-EFS_MODEL_DIR = "/mnt/efs/models"
-MODEL_NAME = "all-MiniLM-L6-v2"
-MODEL_PATH = os.path.join(EFS_MODEL_DIR, MODEL_NAME)
-
-
-# ✅ Ensure Model is Available in EFS
-def ensure_model_downloaded():
-    """Ensure the model exists in EFS. If not, download it."""
-    if os.path.exists(MODEL_PATH):
-        print(f"✅ Model is already in EFS: {MODEL_PATH}")
-    else:
-        print("⚠️ Model not found in EFS. Downloading...")
-        os.makedirs(EFS_MODEL_DIR, exist_ok=True)  # Ensure directory exists
-        model = SentenceTransformer(MODEL_NAME)
-        model.save(MODEL_PATH)
-        print(f"✅ Model downloaded & saved to: {MODEL_PATH}")
-
-
-# ✅ Run Model Check during Cold Start (Once per Lambda Container)
-ensure_model_downloaded()
 
 # ✅ Dependency Injection & Logging
 container = Container()

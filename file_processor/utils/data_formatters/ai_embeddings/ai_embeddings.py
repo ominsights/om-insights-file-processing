@@ -1,28 +1,70 @@
-import os
-import numpy as np
-from sklearn.metrics.pairwise import cosine_similarity
-from fuzzywuzzy import fuzz
 import logging
+import os
 import re
+import numpy as np
 import pandas as pd
-
-# --------------------------------------------------
-# ✅ FIX: Lazy-loading SentenceTransformer Model (Prevents runtime download issues)
-# --------------------------------------------------
+from fuzzywuzzy import fuzz
+from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
 
-# ✅ Path Configuration
-EFS_MODEL_PATH = "/mnt/efs/models/all-MiniLM-L6-v2"  # ✅ Pre-downloaded in EFS
+EFS_MODEL_DIR = "/mnt/efs/models"
+MODEL_NAME = "all-MiniLM-L6-v2"
+MODEL_PATH = os.path.join(EFS_MODEL_DIR, MODEL_NAME)
+LOCAL_MODEL = "all-MiniLM-L6-v2"
+
+def ensure_model_downloaded():
+    """Ensure the model exists in EFS with all necessary files."""
+
+    def model_files_exist(model_path):
+        """Check if essential model files exist in the directory."""
+        required_files = {"pytorch_model.bin", "model.safetensors", "tf_model.h5", "model.ckpt.index",
+                          "flax_model.msgpack"}
+        existing_files = set(os.listdir(model_path))
+        return bool(required_files & existing_files)
+    # Check if model exists and has required files
+    if os.path.exists(MODEL_PATH) and model_files_exist(MODEL_PATH):
+        try:
+            efs_files = os.listdir(EFS_MODEL_DIR)
+            model_files = os.listdir(MODEL_PATH)
+            print(f"✅ Model is already in EFS: {MODEL_PATH}")
+            print(f"📂 Files in EFS directory ({EFS_MODEL_DIR}): {efs_files}")
+            print(f"📂 Files in Model directory ({MODEL_PATH}): {model_files}")
+            return {"efs_files": efs_files, "model_files": model_files}
+        except Exception as e:
+            print(f"❌ Error listing files: {str(e)}")
+            return {"error": str(e)}
+    else:
+        print("⚠️ Model not found or incomplete in EFS. Re-downloading...")
+        # Ensure directory exists and clear any incomplete downloads
+        if os.path.exists(MODEL_PATH):
+            os.system(f"rm -rf {MODEL_PATH}")  # Remove incomplete model
+        os.makedirs(MODEL_PATH, exist_ok=True)
+        # Download and save the model
+        model = SentenceTransformer(MODEL_NAME)
+        model.save(MODEL_PATH)
+        print(f"✅ Model downloaded & saved to: {MODEL_PATH}")
+        # Verify and list files after download
+        efs_files = os.listdir(EFS_MODEL_DIR)
+        model_files = os.listdir(MODEL_PATH)
+        print(f"📂 Files in EFS directory after download: {efs_files}")
+        print(f"📂 Files in Model directory after download: {model_files}")
+
 _model = None  # Lazy-loaded model variable
 def get_embedding_model():
-    """Lazy loads the embedding model from EFS to minimize cold starts."""
+    """Lazy loads the embedding model from EFS in Lambda or locally from a normal path."""
     global _model
     if _model is None:
-        if os.path.exists(EFS_MODEL_PATH):
-            print(f"✅ Loading model from EFS {EFS_MODEL_PATH}")
-            _model = SentenceTransformer(EFS_MODEL_PATH)  # ✅ Load from EFS
+        if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+            # ✅ Running in AWS Lambda
+            if os.path.exists(MODEL_PATH):
+                print(f"✅ Loading model from EFS {MODEL_PATH}")
+                _model = SentenceTransformer(MODEL_PATH)  # ✅ Load from EFS
+            else:
+                raise FileNotFoundError(f"❌ Model not found at {MODEL_PATH}! Ensure it's downloaded.")
         else:
-            raise FileNotFoundError(f"❌ Model not found at {EFS_MODEL_PATH}! Ensure it's downloaded.")
+            # ✅ Running locally (fallback to local path)
+            print(f"✅ Running locally, loading model from {LOCAL_MODEL}")
+            _model = SentenceTransformer(LOCAL_MODEL)  # ✅ Load locally
     return _model
 
 
@@ -167,7 +209,7 @@ class AIEmbeddings:
         Returns:
             list: List of standardized column names.
         """
-        logger.info(f"🔄 Generating embeddings using {MODEL_NAME} for column standardization...")
+        logger.info(f"🔄 Generating embeddings using {MODEL_PATH} for column standardization...")
 
         # ------------------------------------------------
         # Flatten the synonyms from the STANDARD_SALES_SCHEMA

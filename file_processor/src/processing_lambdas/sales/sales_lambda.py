@@ -5,7 +5,8 @@ from file_processor.services.processing_service.sales.sales_processor_service im
 from file_processor.utils.logging.logger import Logger
 
 # ✅ Load LLM Model at Startup (Minimizes Cold Start Impact)
-from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import get_embedding_model
+from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import get_embedding_model, \
+    ensure_model_downloaded
 
 # ✅ Initialize the Dependency Injection Container
 container = Container()
@@ -14,6 +15,7 @@ container = Container()
 logger = container.logger()
 
 # ✅ Preload the model on cold start
+ensure_model_downloaded()
 get_embedding_model()
 
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)

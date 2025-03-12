@@ -200,7 +200,7 @@ class BaseInfrastructureStack(Stack):
                 queue_name=final_queue_name,
                 visibility_timeout=Duration.seconds(300),
                 dead_letter_queue=sqs.DeadLetterQueue(
-                    max_receive_count=5,  # ✅ Move to DLQ after 5 failures
+                    max_receive_count=2,  # ✅ Move to DLQ after 5 failures
                     queue=dlq
                 )
             )
