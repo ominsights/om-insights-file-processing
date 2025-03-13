@@ -33,7 +33,7 @@ class CSVProcessor:
             if not original_columns:
                 raise ValueError("❌ CSV file has no headers!")
 
-            standardized_columns = AIEmbeddings.standardize_columns(original_columns, logger)
+            standardized_columns = AIEmbeddings.standardize_columns(original_columns, logger, schema_type="sales")
             csv_reader.fieldnames = standardized_columns  # Rename columns dynamically
 
             records = []

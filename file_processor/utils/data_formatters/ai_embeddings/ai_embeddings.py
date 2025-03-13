@@ -51,11 +51,10 @@ def ensure_model_downloaded():
 
 _model = None  # Lazy-loaded model variable
 def get_embedding_model():
-    """Lazy loads the embedding model from EFS in Lambda or locally from a normal path."""
+    """Lazy-loads the model (supports AWS Lambda & Local)."""
     global _model
     if _model is None:
         if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-            # ✅ Running in AWS Lambda
             if os.path.exists(MODEL_PATH):
                 print(f"✅ Loading model from EFS {MODEL_PATH}")
                 _model = SentenceTransformer(MODEL_PATH)  # ✅ Load from EFS
@@ -67,46 +66,39 @@ def get_embedding_model():
             _model = SentenceTransformer(LOCAL_MODEL)  # ✅ Load locally
     return _model
 
-
-# --------------------------------------------------
-# Example expansions of synonyms for Indian SMBs:
-# --------------------------------------------------
-STANDARD_SALES_SCHEMA = {
-    "product_id": [
-        "product", "product name", "product identifier", "sku", "item id",
-        "product code", "item code"
-    ],
-    "customer_id": [
-        "customer", "customer id", "client id", "buyer id", "user id"
-    ],
-    "amount": [
-        "amount", "total sales", "invoice amount", "price", "cost", "amt",
-        "bill amount", "billed amt", "paisa"
-    ],
-    "date": [
-        "date", "transaction date", "purchase date", "order date", "sale date",
-        "bill date", "tarikh"
-    ],
-    "order_id": [
-        "order id", "invoice number", "reference number", "bill no", "bill number"
-    ],
-    "category": [
-        "category", "product category", "item category", "department", "type"
-    ],
-    "quantity": [
-        "quantity", "number of items", "quantity sold", "units", "qty", "quant."
-    ],
-    "payment_method": [
-        "payment method", "payment type", "transaction method", "cash/card", "mode of payment"
-    ]
+# ✅ Standard Schemas for Different Data Types (Sales, Inventory, etc.)
+STANDARD_SCHEMAS = {
+    "sales": {
+        "product_id": ["product", "sku", "item id", "product code"],
+        "customer_id": ["customer", "buyer", "client id"],
+        "amount": ["amount", "total sales", "invoice amount", "price"],
+        "date": ["date", "purchase date", "order date"],
+        "order_id": ["order id", "invoice no", "reference number"],
+        "category": ["category", "department", "product category"],
+        "quantity": ["quantity", "units sold", "qty"],
+        "payment_method": ["payment method", "transaction method"]
+    },
+    "inventory": {
+        "product_id": ["sku", "product id", "stock item"],
+        "stock_level": ["stock", "quantity", "available stock"],
+        "reorder_threshold": ["minimum stock", "restock level"],
+        "last_updated": ["date updated", "last modified"],
+        "supplier": ["supplier name", "vendor"]
+    },
+    "marketing": {
+        "campaign_id": ["campaign", "ad id"],
+        "ad_spend": ["budget", "total spend"],
+        "clicks": ["ad clicks", "impressions"],
+        "conversion_rate": ["conversion", "lead to sale rate"]
+    }
 }
 
+# ✅ Rule-Based Mappings (Fast Lookup for Common Cases)
 RULE_BASED_MAPPINGS = {
     "product": "product_id",
     "price": "amount",
     "total sales": "amount",
     "amt": "amount",
-    "bill amount": "amount",
     "date": "date",
     "category": "category",
     "payment": "payment_method",
@@ -117,29 +109,17 @@ RULE_BASED_MAPPINGS = {
 
 
 class AIEmbeddings:
-    """
-    Enhanced AI + rule-based + fuzzy-matching approach for
-    robust column standardization across diverse data sources.
-    """
+    """Enhanced AI-based column standardization utility."""
 
-    # ----------------------------------------------
-    # 1. Basic Embedding Retrieval
-    # ----------------------------------------------
     @staticmethod
     def get_embedding(text: str) -> np.ndarray:
-        model = get_embedding_model()  # ✅ Uses lazy-loaded model
+        """Generates embeddings for a given column name."""
+        model = get_embedding_model()
         return model.encode(text, convert_to_numpy=True)
 
-    # ----------------------------------------------
-    # 2. Optional Helper: Guess Column Data Type
-    #    from Sample Data (simple approach)
-    # ----------------------------------------------
     @staticmethod
     def guess_column_type(sample_values) -> str:
-        """
-        Given a list/Series of sample cell values, try to infer the column type.
-        Returns one of: ["numeric", "date", "text", "mixed"].
-        """
+        """Guesses column type (numeric, date, text) based on sample values."""
         numeric_count = 0
         date_count = 0
         total_count = len(sample_values)
@@ -147,15 +127,12 @@ class AIEmbeddings:
         for val in sample_values:
             if val is None or (isinstance(val, float) and np.isnan(val)):
                 continue
-
             try:
                 float(str(val).replace(",", ""))
                 numeric_count += 1
             except ValueError:
                 pass
-
-            date_pattern = r"\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}|\d{4}/\d{2}/\d{2}"
-            if isinstance(val, str) and re.search(date_pattern, val):
+            if isinstance(val, str) and re.search(r"\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}", val):
                 date_count += 1
 
         if numeric_count > 0.7 * total_count:
@@ -165,59 +142,39 @@ class AIEmbeddings:
         else:
             return "text"
 
-    # ----------------------------------------------
-    # 3. Fuzzy Matching Fallback
-    # ----------------------------------------------
     @staticmethod
-    def fuzzy_match(col_lower: str, candidates: list, threshold: int = 80) -> str:
+    def fuzzy_match(col_name: str, candidates: list, threshold: int = 80) -> str:
+        """Finds closest fuzzy match for a column."""
         best_match = None
         best_score = 0
         for candidate in candidates:
-            score = fuzz.partial_ratio(col_lower, candidate.lower())
+            score = fuzz.partial_ratio(col_name.lower(), candidate.lower())
             if score > best_score:
                 best_score = score
                 best_match = candidate
+        return best_match if best_score >= threshold else None
 
-        if best_score >= threshold:
-            return best_match
-        return None
-
-    # ----------------------------------------------
-    # 4. Main Standardization Method
-    # ----------------------------------------------
     @staticmethod
-    def standardize_columns(
-        column_names: list,
-        logger: logging.Logger,
-        sample_data: pd.DataFrame = None,
-        confidence_threshold: float = 0.70
-    ) -> list:
+    def standardize_columns(column_names: list, logger: logging.Logger, schema_type: str) -> list:
         """
-        Maps incoming CSV column names to standardized schema using:
-         1. Regex/Rule-based matching
-         2. AI embeddings (top-N approach)
-         3. Fuzzy matching fallback
-         4. Optional data-type profiling if sample_data is provided
+        Maps incoming CSV column names to a standardized schema.
 
         Args:
             column_names (list): List of raw column names.
             logger (Logger): Python logger for logs/warnings.
-            sample_data (pd.DataFrame): Optional data to guess column types.
-                Must have same headers as column_names.
-            confidence_threshold (float): Base threshold for AI match.
+            schema_type (str): Schema type (e.g., 'sales', 'inventory', 'marketing').
 
         Returns:
             list: List of standardized column names.
         """
-        logger.info(f"🔄 Generating embeddings using {MODEL_PATH} for column standardization...")
+        logger.info(f"🔄 Standardizing columns using schema: {schema_type}")
 
-        # ------------------------------------------------
-        # Flatten the synonyms from the STANDARD_SALES_SCHEMA
-        # ------------------------------------------------
+        # ✅ Get the relevant schema
+        schema_mapping = STANDARD_SCHEMAS.get(schema_type, {})
         schema_variants = []
         variant_to_key = {}
 
-        for key, variants in STANDARD_SALES_SCHEMA.items():
+        for key, variants in schema_mapping.items():
             for var in variants:
                 schema_variants.append(var)
                 variant_to_key[var] = key
@@ -225,41 +182,35 @@ class AIEmbeddings:
         schema_embeddings = np.array([AIEmbeddings.get_embedding(v) for v in schema_variants])
 
         standardized_columns = []
-
         for col in column_names:
             col_lower = col.strip().lower()
 
-            if col_lower in RULE_BASED_MAPPINGS:
-                mapped_name = RULE_BASED_MAPPINGS[col_lower]
-            else:
-                mapped_name = None
+            # ✅ Fast Rule-Based Matching
+            mapped_name = RULE_BASED_MAPPINGS.get(col_lower)
 
+            # ✅ AI Embeddings Matching (If No Rule-Based Match)
             if not mapped_name:
                 col_embedding = AIEmbeddings.get_embedding(col_lower)
                 similarities = cosine_similarity([col_embedding], schema_embeddings)[0]
+                best_index = similarities.argmax()
+                best_score = similarities[best_index]
 
-                top_n = 3
-                best_indices = similarities.argsort()[::-1][:top_n]
+                if best_score > 0.7:
+                    best_match = schema_variants[best_index]
+                    mapped_name = variant_to_key.get(best_match)
 
-                top_1_score = similarities[best_indices[0]]
-                top_2_score = similarities[best_indices[1]] if len(best_indices) > 1 else -1
-
-                if (top_1_score > confidence_threshold) and ((top_1_score - top_2_score) > 0.10):
-                    best_match_variant = schema_variants[best_indices[0]]
-                    mapped_name = variant_to_key[best_match_variant]
-                else:
-                    mapped_name = None
-
+            # ✅ Fuzzy Matching (If AI Confidence is Low)
             if not mapped_name:
                 fuzzy_best = AIEmbeddings.fuzzy_match(col_lower, schema_variants, threshold=80)
                 if fuzzy_best:
-                    mapped_name = variant_to_key[fuzzy_best]
+                    mapped_name = variant_to_key.get(fuzzy_best)
 
+            # ✅ Handle Unmapped Columns
             if not mapped_name:
                 mapped_name = f"unmapped_{col}"
-                logger.warning(f"⚠️ Column '{col}' could not be mapped confidently. Assigning '{mapped_name}'.")
+                logger.warning(f"⚠️ Column '{col}' could not be mapped. Assigning '{mapped_name}'.")
 
             standardized_columns.append(mapped_name)
 
-        logger.info(f"✅ Final standardized columns: {standardized_columns}")
+        logger.info(f"✅ Standardized columns: {standardized_columns}")
         return standardized_columns
