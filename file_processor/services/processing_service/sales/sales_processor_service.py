@@ -50,7 +50,7 @@ class SalesProcessorService:
 
             # ✅ Let DataFormatter handle file retrieval & processing
             structured_data = DataFormatter.process_file(
-                bucket_name, file_key, file_format_type, self.s3_adapter, self.logger
+                bucket_name, file_key, file_format_type,dep_data_type, self.s3_adapter, self.logger
             )
 
             # ✅ Store processed data in DynamoDB

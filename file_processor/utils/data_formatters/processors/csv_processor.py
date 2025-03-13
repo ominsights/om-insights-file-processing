@@ -10,7 +10,7 @@ class CSVProcessor:
     """Processes, standardizes, and validates CSV files using AI-based column detection."""
 
     @staticmethod
-    def process_csv(file_content: bytes, logger):
+    def process_csv(file_content: bytes,dep_data_type: str, logger):
         """
         Parses a CSV file, standardizes column names using AI embeddings,
         cleans the data, and returns structured JSON records.
@@ -33,7 +33,7 @@ class CSVProcessor:
             if not original_columns:
                 raise ValueError("❌ CSV file has no headers!")
 
-            standardized_columns = AIEmbeddings.standardize_columns(original_columns, logger, schema_type="sales")
+            standardized_columns = AIEmbeddings.standardize_columns(original_columns, logger, schema_type=dep_data_type.lower())
             csv_reader.fieldnames = standardized_columns  # Rename columns dynamically
 
             records = []

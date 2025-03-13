@@ -8,7 +8,7 @@ class DataFormatter:
     """Handles different file formats and routes them to appropriate processors."""
 
     @staticmethod
-    def process_file(bucket_name: str, file_key: str, file_format_type: str, s3_adapter, logger):
+    def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str,s3_adapter, logger):
         """
         Fetches the file from S3 and processes it.
 
@@ -36,7 +36,7 @@ class DataFormatter:
 
             # ✅ Route to the correct processor based on file format
             if file_format_type == "csv":
-                return CSVProcessor.process_csv(file_content, logger)
+                return CSVProcessor.process_csv(file_content, dep_data_type, logger)
             # elif file_format_type == "txt":
             #     return TXTProcessor.process_txt(file_content, logger)
             # elif file_format_type == "pdf":
