@@ -1,29 +1,44 @@
 # ----------------------------------------------------------------
-# Stage 1: BUILD (Compilation / Dependencies)
+# Stage 1: BUILD (compilation / heavy deps)
 # ----------------------------------------------------------------
-FROM public.ecr.aws/lambda/python:3.9 as build
+FROM python:3.9-slim as build
+
+# 1) Install build tools / system dependencies (if you need to compile libs)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libopenblas0 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
 
-# Copy dependencies first to enable Docker caching
-COPY requirements.txt /tmp/requirements.txt
+# 2) Copy ONLY requirements.txt so Docker can cache this step
+COPY requirements.txt requirements.txt
 
-# Install dependencies into /lambda_dependencies
-RUN pip install --no-cache-dir --target /lambda_dependencies -r /tmp/requirements.txt
+# 3) Install Python dependencies into /lambda_dependencies
+RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements.txt
 
 # ----------------------------------------------------------------
-# Stage 2: RUNTIME (Final Minimal Image)
+# Stage 2: RUNTIME (final minimal image)
 # ----------------------------------------------------------------
-FROM public.ecr.aws/lambda/python:3.9
+FROM python:3.9-slim
+
+# If runtime needs OpenBLAS, etc.:
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libopenblas0 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/task
 
-# Copy only installed dependencies
+# 4) Copy previously installed dependencies from build stage
 COPY --from=build /lambda_dependencies /var/task/
 
-# Copy application code last
+# 5) Install AWS Lambda Runtime Interface Client
+RUN pip install --no-cache-dir awslambdaric
+
+# 6) Copy your *application code* last (so only this step changes on code updates!)
 COPY file_processor/ /var/task/file_processor/
 
-# Set entry point for AWS Lambda
+# 7) Set permissions, environment, entrypoint, etc.
+ENV PYTHONPATH=/var/task
 ENTRYPOINT ["python", "-m", "awslambdaric"]
 CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]
