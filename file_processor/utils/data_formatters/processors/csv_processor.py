@@ -2,6 +2,7 @@ import csv
 import io
 import json
 from datetime import datetime
+from typing import Optional, Any
 
 from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings
 
@@ -16,6 +17,22 @@ class CSVProcessor:
     - Duplicate detection and removal
     - Date format standardization
     """
+
+    def process(self, bucket_name, file_key,dep_data_type, s3_adapter, logger):
+        """
+        Process method to conform to the processor interface expected by ProcessorFactory.
+
+        Args:
+            bucket_name (str): S3 bucket containing the file
+            file_key (str): S3 object key for the file
+            s3_adapter (S3Adapter): Adapter for S3 operations
+            logger (Logger, optional): Logger instance
+            dep_data_type (str, optional): Department data type
+
+        Returns:
+            list: Processed and validated JSON records from the CSV
+        """
+        return self.process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger)
 
     @staticmethod
     def process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger):
@@ -69,11 +86,14 @@ class CSVProcessor:
             total_rows = 0
             skipped_rows = 0
 
-
             for row in csv_reader:
                 total_rows += 1
                 cleaned_row = CSVProcessor.validate_and_clean(row, logger)
-                records.append(cleaned_row)
+                if cleaned_row:
+                    records.append(cleaned_row)
+                else:
+                    skipped_rows += 1
+
             logger.info(
                 f"✅ CSV processing completed: {total_rows} rows read, {len(records)} valid, {skipped_rows} skipped.")
             return records
@@ -83,7 +103,7 @@ class CSVProcessor:
             raise
 
     @staticmethod
-    def validate_and_clean(row, logger):
+    def validate_and_clean(row, logger) -> Optional[dict[Any, Any]]:
         """
         Validates and cleans a single row from the CSV.
 

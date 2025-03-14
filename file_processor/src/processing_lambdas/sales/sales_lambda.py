@@ -17,8 +17,8 @@ container = Container()
 logger = container.logger()
 
 # ✅ Preload the model on cold start
-ensure_model_downloaded()
-get_embedding_model()
+# ensure_model_downloaded()
+# get_embedding_model()
 
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject

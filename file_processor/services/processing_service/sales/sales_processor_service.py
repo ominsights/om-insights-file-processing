@@ -67,17 +67,18 @@ class SalesProcessorService:
                                   subscription_type: str) -> dict:
         """Converts structured data into DynamoDB format."""
         return {
-            "PK": {"S": business_id},  # Partition Key using the actual business ID
-            "SK": {"S": f"{datetime.now().isoformat()}"},  # Sort Key (Date only)
+            "business_id": {"S": business_id},  # Partition Key using the actual business ID
+            "upload_timestamp": {"S": f"{datetime.now().isoformat()}"},  # Sort Key (Date only)
+            "business_region": {"S": business_region},
+            "subscription_type": {"S": subscription_type},
             "product_id": {"S": record["product_id"]},
             "customer_id": {"S": record["customer_id"]},
             "category": {"S": record["category"]},
             "amount": {"N": str(record["amount"])},  # DynamoDB only supports stringified numbers
             "quantity": {"N": str(record["quantity"])},
             "date": {"S": record["date"]},
-            "payment_method": {"S": record["payment_method"]},
-            "business_region": {"S": business_region},
-            "subscription_type": {"S": subscription_type}
+            "payment_method": {"S": record["payment_method"]}
+
         }
 
 
@@ -90,7 +91,7 @@ class SalesProcessorService:
             dep_data_type (str): The department type (e.g., 'sales', 'inventory').
         """
         table_name = f"{dep_data_type}_table"
-
+        self.repository.ensure_table_exists(table_name)
         for record in structured_data:
             dynamo_item = self._convert_to_dynamodb_item(record, business_id, business_region, subscription_type)
             self.repository.put_item(table_name, dynamo_item)

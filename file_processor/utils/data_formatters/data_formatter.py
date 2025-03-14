@@ -4,38 +4,43 @@ from file_processor.utils.data_formatters.processors.csv_processor import CSVPro
 # from file_processor.utils.processors.txt_processor import TXTProcessor
 # from file_processor.utils.processors.pdf_processor import PDFProcessor
 
+from file_processor.utils.data_formatters.processor_factory import ProcessorFactory
+from typing import Dict, Any
+
 class DataFormatter:
     """Handles different file formats and routes them to appropriate processors."""
 
     @staticmethod
-    def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str,s3_adapter, logger):
+    def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str, s3_adapter, logger) -> Dict[str, Any]:
         """
-        Fetches the file from S3 and processes it.
+        Process a file from S3 based on its format type.
 
         Args:
-            bucket_name (str): S3 bucket name
-            file_key (str): S3 file path
-            file_format_type (str): File format type (csv, txt, pdf, etc.)
-            s3_adapter (S3Adapter): S3 adapter to fetch file
-            logger (Logger): Logger instance
-
+            bucket_name: Name of the S3 bucket
+            file_key: Key of the file in the S3 bucket
+            file_format_type: Format of the file (e.g., 'csv', 'json')
+            dep_data_type: Type of data being processed
+            s3_adapter: Adapter for S3 operations
+            logger: Logger instance for logging
+            
         Returns:
-            list: Processed data as JSON records.
+            Processed data as a dictionary
+            
+        Raises:
+            ValueError: If no processor is available for the given format
+            Exception: If processing fails
         """
         try:
-            logger.info(f"🔄 Fetching file from S3: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
-
-            # ✅ Route to the correct processor based on file format
-            if file_format_type == "csv":
-                return CSVProcessor.process_csv(bucket_name, file_key, dep_data_type, s3_adapter,logger)
-            # elif file_format_type == "txt":
-            #     return TXTProcessor.process_txt(file_content, logger)
-            # elif file_format_type == "pdf":
-            #     return PDFProcessor.process_pdf(file_content, logger)
-
-            logger.error(f"❌ Unsupported file format: {file_format_type}")
-            raise ValueError(f"Unsupported file format: {file_format_type}")
-
+            # Get the appropriate processor using the factory
+            processor = ProcessorFactory.get_processor(file_format_type)
+            # Process the file
+            logger.info(f"Processing {file_key} from {bucket_name} with {file_format_type} processor")
+            processed_data = processor.process(bucket_name, file_key,dep_data_type, s3_adapter,logger)
+            return processed_data
+            
+        except ValueError as e:
+            logger.error(f"Processor error: {str(e)}")
+            raise
         except Exception as e:
-            logger.exception(f"❌ Error processing file {file_key}: {str(e)}")
+            logger.error(f"Error processing file {file_key} from {bucket_name}: {str(e)}")
             raise
