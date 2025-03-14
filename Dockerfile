@@ -32,8 +32,6 @@ WORKDIR /var/task
 # 4) Copy previously installed dependencies from build stage
 COPY --from=build /lambda_dependencies /var/task/
 
-# ✅ Copy the pre-downloaded SentenceTransformer model to runtime
-COPY --from=build /lambda_dependencies/all-MiniLM-L6-v2 /var/task/all-MiniLM-L6-v2
 
 # 5) Install AWS Lambda Runtime Interface Client
 RUN pip install --no-cache-dir awslambdaric

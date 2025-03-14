@@ -68,24 +68,12 @@ class CSVProcessor:
             records = []
             total_rows = 0
             skipped_rows = 0
-            seen_records = set()  # For duplicate detection
+
 
             for row in csv_reader:
                 total_rows += 1
                 cleaned_row = CSVProcessor.validate_and_clean(row, logger)
-
-                if cleaned_row:
-                    # Remove duplicates based on product_id
-                    record_id = cleaned_row["product_id"]
-                    if record_id in seen_records:
-                        skipped_rows += 1
-                        continue
-
-                    seen_records.add(record_id)
-                    records.append(cleaned_row)
-                else:
-                    skipped_rows += 1
-
+                records.append(cleaned_row)
             logger.info(
                 f"✅ CSV processing completed: {total_rows} rows read, {len(records)} valid, {skipped_rows} skipped.")
             return records
