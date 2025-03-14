@@ -3,50 +3,79 @@ import io
 import json
 from datetime import datetime
 
-from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings  # AI column detection utility
+from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings
 
 
 class CSVProcessor:
-    """Processes, standardizes, and validates CSV files using AI-based column detection."""
+    """
+    Processes, standardizes, and validates CSV files using AI-based column detection.
+
+    This processor handles:
+    - Column standardization using AI embeddings
+    - Data validation and cleaning
+    - Duplicate detection and removal
+    - Date format standardization
+    """
 
     @staticmethod
-    def process_csv(file_content: bytes,dep_data_type: str, logger):
+    def process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger):
         """
         Parses a CSV file, standardizes column names using AI embeddings,
         cleans the data, and returns structured JSON records.
 
         Args:
-            file_content (bytes): The raw CSV file content.
-            logger (Logger): Logger instance.
+            bucket_name (str): S3 bucket containing the file
+            file_key (str): S3 object key for the file
+            dep_data_type (str): Department data type (inventory, sales, marketing)
+            s3_adapter (S3Adapter): Adapter for S3 operations
+            logger (Logger): Logger instance
 
         Returns:
-            list: JSON records from the CSV.
+            list: Processed and validated JSON records from the CSV
+
+        Raises:
+            ValueError: If file retrieval fails or CSV has no headers
+            Exception: For any other processing errors
         """
         try:
             logger.info("🔄 Starting CSV processing...")
 
-            # ✅ Decode file content
+            # Retrieve file from S3
+            file_content = s3_adapter.get_object(bucket_name, file_key)
+            if not file_content:
+                logger.error(f"❌ Failed to retrieve file: s3://{bucket_name}/{file_key}")
+                raise ValueError(f"File retrieval failed for {file_key}")
+            logger.info(f"✅ Successfully fetched file: {file_key}")
+
+            # Decode and parse CSV content
             decoded_content = file_content.decode("utf-8")
             csv_reader = csv.DictReader(io.StringIO(decoded_content))
-            # ✅ Standardize column names using AI embeddings
-            original_columns = list(csv_reader.fieldnames or [])  # Explicit conversion to list
+
+            # Standardize column names using AI embeddings
+            original_columns = list(csv_reader.fieldnames or [])
             if not original_columns:
                 raise ValueError("❌ CSV file has no headers!")
 
-            standardized_columns = AIEmbeddings.standardize_columns(original_columns, logger, schema_type=dep_data_type.lower())
-            csv_reader.fieldnames = standardized_columns  # Rename columns dynamically
+            # Use AI to map columns to standard schema
+            standardized_columns = AIEmbeddings.standardize_columns(
+                original_columns,
+                logger,
+                schema_type=dep_data_type.lower()
+            )
+            csv_reader.fieldnames = standardized_columns
 
+            # Process each row
             records = []
             total_rows = 0
             skipped_rows = 0
-            seen_records = set()  # ✅ To track duplicates
+            seen_records = set()  # For duplicate detection
 
             for row in csv_reader:
                 total_rows += 1
                 cleaned_row = CSVProcessor.validate_and_clean(row, logger)
 
                 if cleaned_row:
-                    # ✅ Remove duplicates based on ID
+                    # Remove duplicates based on product_id
                     record_id = cleaned_row["product_id"]
                     if record_id in seen_records:
                         skipped_rows += 1
@@ -57,7 +86,8 @@ class CSVProcessor:
                 else:
                     skipped_rows += 1
 
-            logger.info(f"✅ CSV processing completed: {total_rows} rows read, {len(records)} valid, {skipped_rows} skipped.")
+            logger.info(
+                f"✅ CSV processing completed: {total_rows} rows read, {len(records)} valid, {skipped_rows} skipped.")
             return records
 
         except Exception as e:
@@ -70,27 +100,33 @@ class CSVProcessor:
         Validates and cleans a single row from the CSV.
 
         Args:
-            row (dict): A dictionary representing a CSV row.
-            logger (Logger): Logger instance.
+            row (dict): A dictionary representing a CSV row
+            logger (Logger): Logger instance
 
         Returns:
-            dict or None: Cleaned record or None if invalid.
+            dict or None: Cleaned record or None if invalid
+
+        Note:
+            Required fields are: product_id, customer_id, amount, date
         """
         try:
+            # Check for required fields
             required_fields = ["product_id", "customer_id", "amount", "date"]
-            missing_fields = [field for field in required_fields if field not in row or not row[field].strip()]
+            missing_fields = [field for field in required_fields
+                              if field not in row or not row[field].strip()]
 
             if missing_fields:
                 logger.warning(f"⚠️ Skipping row due to missing fields ({missing_fields}): {json.dumps(row)}")
                 return None
 
-            # ✅ Standardize & clean values
-            row["product_id"] = row["product_id"].strip()  # Remove leading/trailing spaces
-            row["customer_id"] = row["customer_id"].strip()
-            row["amount"] = CSVProcessor.validate_numeric(row["amount"], logger)  # Convert amount to float
-            row["date"] = CSVProcessor.standardize_date(row["date"], logger)  # Convert date to YYYY-MM-DD format
+            # Standardize & clean values
+            cleaned_row = row.copy()  # Create a copy to avoid modifying the original
+            cleaned_row["product_id"] = row["product_id"].strip()
+            cleaned_row["customer_id"] = row["customer_id"].strip()
+            cleaned_row["amount"] = CSVProcessor.validate_numeric(row["amount"], logger)
+            cleaned_row["date"] = CSVProcessor.standardize_date(row["date"], logger)
 
-            return row
+            return cleaned_row
 
         except Exception as e:
             logger.exception(f"❌ Unexpected error validating row: {json.dumps(row)} - Error: {str(e)}")
@@ -102,11 +138,11 @@ class CSVProcessor:
         Validates and converts numeric fields.
 
         Args:
-            value (str): Raw numeric value.
-            logger (Logger): Logger instance.
+            value (str): Raw numeric value
+            logger (Logger): Logger instance
 
         Returns:
-            float: Validated number or 0.0 if invalid.
+            float: Validated number or 0.0 if invalid
         """
         try:
             return float(value.strip())
@@ -120,12 +156,16 @@ class CSVProcessor:
         Standardizes date format to YYYY-MM-DD.
 
         Args:
-            value (str): Raw date value.
-            logger (Logger): Logger instance.
+            value (str): Raw date value
+            logger (Logger): Logger instance
 
         Returns:
-            str: Standardized date in YYYY-MM-DD format or None if invalid.
+            str: Standardized date in YYYY-MM-DD format or None if invalid
+
+        Note:
+            Supports multiple input formats: YYYY-MM-DD, DD-MM-YYYY, MM/DD/YYYY, DD/MM/YYYY
         """
+        # Common date formats to try
         date_formats = ["%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%Y"]
 
         for fmt in date_formats:

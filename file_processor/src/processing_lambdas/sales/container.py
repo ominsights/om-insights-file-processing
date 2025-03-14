@@ -1,4 +1,6 @@
 import os
+
+import boto3
 from dependency_injector import containers, providers
 from file_processor.adapters.s3_adapter import S3Adapter
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
@@ -15,6 +17,8 @@ class Container(containers.DeclarativeContainer):
     # Logger
     logger = providers.Singleton(Logger)
 
+    # ✅ AWS Clients (DynamoDB)
+    dynamodb_client = providers.Singleton(boto3.client, "dynamodb")
     # S3 Adapter
     s3_adapter = providers.Singleton(
         S3Adapter,
@@ -25,6 +29,7 @@ class Container(containers.DeclarativeContainer):
     # DynamoDB Repository
     dynamo_repository = providers.Singleton(
         DynamoRepository,
+        dynamodb_client=dynamodb_client,  # Injecting real DynamoDB client
         config=config,
         logger=logger
     )

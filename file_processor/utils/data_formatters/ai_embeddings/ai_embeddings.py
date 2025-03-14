@@ -1,3 +1,4 @@
+import importlib
 import logging
 import os
 import re
@@ -66,48 +67,6 @@ def get_embedding_model():
             _model = SentenceTransformer(LOCAL_MODEL)  # ✅ Load locally
     return _model
 
-# ✅ Standard Schemas for Different Data Types (Sales, Inventory, etc.)
-STANDARD_SCHEMAS = {
-    "sales": {
-        "product_id": ["product", "sku", "item id", "product code"],
-        "customer_id": ["customer", "buyer", "client id"],
-        "amount": ["amount", "total sales", "invoice amount", "price"],
-        "date": ["date", "purchase date", "order date"],
-        "order_id": ["order id", "invoice no", "reference number"],
-        "category": ["category", "department", "product category"],
-        "quantity": ["quantity", "units sold", "qty"],
-        "payment_method": ["payment method", "transaction method"]
-    },
-    "inventory": {
-        "product_id": ["sku", "product id", "stock item"],
-        "stock_level": ["stock", "quantity", "available stock"],
-        "reorder_threshold": ["minimum stock", "restock level"],
-        "last_updated": ["date updated", "last modified"],
-        "supplier": ["supplier name", "vendor"]
-    },
-    "marketing": {
-        "campaign_id": ["campaign", "ad id"],
-        "ad_spend": ["budget", "total spend"],
-        "clicks": ["ad clicks", "impressions"],
-        "conversion_rate": ["conversion", "lead to sale rate"]
-    }
-}
-
-# ✅ Rule-Based Mappings (Fast Lookup for Common Cases)
-RULE_BASED_MAPPINGS = {
-    "product": "product_id",
-    "price": "amount",
-    "total sales": "amount",
-    "amt": "amount",
-    "date": "date",
-    "category": "category",
-    "payment": "payment_method",
-    "qty": "quantity",
-    "quantity": "quantity",
-    "bill no": "order_id"
-}
-
-
 class AIEmbeddings:
     """Enhanced AI-based column standardization utility."""
 
@@ -155,6 +114,26 @@ class AIEmbeddings:
         return best_match if best_score >= threshold else None
 
     @staticmethod
+    def load_schema(schema_type: str):
+        """
+        Dynamically loads the correct schema based on the data type.
+
+        Args:
+            schema_type (str): One of ["sales", "inventory", "marketing"]
+
+        Returns:
+            dict: Schema mapping
+            dict: Rule-based mappings
+        """
+        try:
+            # Import from the correct path: file_processor.config.schema_config
+            schema_module = importlib.import_module(f"file_processor.config.schema_config.{schema_type}_schema")
+            return schema_module.__dict__.get(f"{schema_type.upper()}_SCHEMA", {}), schema_module.__dict__.get(
+                "RULE_BASED_MAPPINGS", {})
+        except ModuleNotFoundError as e:
+            raise ValueError(f"Schema type '{schema_type}' is not supported. Error: {str(e)}")
+
+    @staticmethod
     def standardize_columns(column_names: list, logger: logging.Logger, schema_type: str) -> list:
         """
         Maps incoming CSV column names to a standardized schema.
@@ -170,7 +149,7 @@ class AIEmbeddings:
         logger.info(f"🔄 Standardizing columns using schema: {schema_type}")
 
         # ✅ Get the relevant schema
-        schema_mapping = STANDARD_SCHEMAS.get(schema_type, {})
+        schema_mapping, rule_mappings = AIEmbeddings.load_schema(schema_type)
         schema_variants = []
         variant_to_key = {}
 
@@ -186,7 +165,7 @@ class AIEmbeddings:
             col_lower = col.strip().lower()
 
             # ✅ Fast Rule-Based Matching
-            mapped_name = RULE_BASED_MAPPINGS.get(col_lower)
+            mapped_name = rule_mappings.get(col_lower)
 
             # ✅ AI Embeddings Matching (If No Rule-Based Match)
             if not mapped_name:

@@ -3,6 +3,7 @@ from file_processor.utils.logging.logger import Logger
 from file_processor.adapters.s3_adapter import S3Adapter
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from file_processor.utils.data_formatters.data_formatter import DataFormatter
+from datetime import datetime
 
 class SalesProcessorService:
     """Service to process business data from S3."""
@@ -52,27 +53,8 @@ class SalesProcessorService:
             structured_data = DataFormatter.process_file(
                 bucket_name, file_key, file_format_type,dep_data_type, self.s3_adapter, self.logger
             )
-
-            # ✅ Store processed data in DynamoDB
-            item = {
-                "business_id": business_id,
-                "business_region": business_region,
-                "subscription": subscription_type,
-                "data_type": dep_data_type,  # ✅ Business Data Type (sales, inventory, etc.)
-                "event_time": event_time,
-                "file_format": file_format_type,  # ✅ File format (csv, txt, pdf)
-                "s3_key": file_key,
-                "bucket": bucket_name,
-                "size": file_size,
-                "processed_data": structured_data  # ✅ Store structured JSON records
-            }
-            self.repository.put_item(item)
-
-            return {
-                "status": "Processed",
-                "message": f"{dep_data_type.capitalize()} data successfully processed.",
-                "details": item
-            }
+            self.process_and_store_data(structured_data, dep_data_type, business_id, business_region, subscription_type)
+            return {"status": "Success", "message": f"Processed {len(structured_data)} records"}
 
         except KeyError as e:
             self.logger.error(f"❌ Missing expected key in event: {e}")
@@ -80,3 +62,37 @@ class SalesProcessorService:
         except Exception as e:
             self.logger.error(f"❌ Error processing {dep_data_type.upper()} data: {str(e)}")
             return {"status": "Error", "message": str(e)}
+
+    def _convert_to_dynamodb_item(self, record: dict, business_id: str, business_region: str,
+                                  subscription_type: str) -> dict:
+        """Converts structured data into DynamoDB format."""
+        return {
+            "PK": {"S": business_id},  # Partition Key using the actual business ID
+            "SK": {"S": f"{datetime.now().isoformat()}"},  # Sort Key (Date only)
+            "product_id": {"S": record["product_id"]},
+            "customer_id": {"S": record["customer_id"]},
+            "category": {"S": record["category"]},
+            "amount": {"N": str(record["amount"])},  # DynamoDB only supports stringified numbers
+            "quantity": {"N": str(record["quantity"])},
+            "date": {"S": record["date"]},
+            "payment_method": {"S": record["payment_method"]},
+            "business_region": {"S": business_region},
+            "subscription_type": {"S": subscription_type}
+        }
+
+
+    def process_and_store_data(self, structured_data: list, dep_data_type: str, business_id: str, business_region:str, subscription_type:str):
+        """
+        Processes structured data & stores it in DynamoDB.
+
+        Args:
+            structured_data (list): The parsed sales data.
+            dep_data_type (str): The department type (e.g., 'sales', 'inventory').
+        """
+        table_name = f"{dep_data_type}_table"
+
+        for record in structured_data:
+            dynamo_item = self._convert_to_dynamodb_item(record, business_id, business_region, subscription_type)
+            self.repository.put_item(table_name, dynamo_item)
+
+        self.logger.info(f"✅ Successfully processed and stored {len(structured_data)} records in {table_name}.")

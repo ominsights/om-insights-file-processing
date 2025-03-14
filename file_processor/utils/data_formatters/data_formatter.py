@@ -25,18 +25,9 @@ class DataFormatter:
         try:
             logger.info(f"🔄 Fetching file from S3: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
 
-            # ✅ Retrieve file from S3
-            file_content = s3_adapter.get_object(bucket_name, file_key)
-
-            if not file_content:
-                logger.error(f"❌ Failed to retrieve file: s3://{bucket_name}/{file_key}")
-                raise ValueError(f"File retrieval failed for {file_key}")
-
-            logger.info(f"✅ Successfully fetched file: {file_key}")
-
             # ✅ Route to the correct processor based on file format
             if file_format_type == "csv":
-                return CSVProcessor.process_csv(file_content, dep_data_type, logger)
+                return CSVProcessor.process_csv(bucket_name, file_key, dep_data_type, s3_adapter,logger)
             # elif file_format_type == "txt":
             #     return TXTProcessor.process_txt(file_content, logger)
             # elif file_format_type == "pdf":
