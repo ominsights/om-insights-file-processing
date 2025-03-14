@@ -1,7 +1,9 @@
 import json
+
 from dependency_injector.wiring import Provide, inject
-from file_processor.src.processing_lambdas.sales.container import Container
+
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
+from file_processor.src.processing_lambdas.sales.container import Container
 from file_processor.utils.logging.logger import Logger
 
 # ✅ Load LLM Model at Startup (Minimizes Cold Start Impact)
