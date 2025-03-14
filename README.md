@@ -2,138 +2,132 @@
 
 ## Project Overview
 
-Om-insights-backend is a powerful, scalable backend service designed to provide data processing and insights capabilities. Built with a serverless architecture, it's optimized for flexibility and cost-effectiveness.
+Om-insights-backend is a powerful, scalable backend service designed to provide data processing and insights capabilities. Built with a serverless architecture using AWS CDK, Lambda, and container technologies, it's optimized for flexibility and cost-effectiveness. The system processes various types of files (sales, inventory, etc.) through a routing mechanism that directs them to specialized processing lambdas.
 
 ## Table of Contents
 
 1. [Project Structure](#project-structure)
-2. [Module Significance](#module-significance)
-3. [Getting Started](#getting-started)
-4. [Deployment](#deployment)
-5. [Scaling Strategies](#scaling-strategies)
-6. [Contributing](#contributing)
-7. [License](#license)
+2. [Architecture Overview](#architecture-overview)
+3. [Key Components](#key-components)
+4. [Getting Started](#getting-started)
+5. [Development Workflow](#development-workflow)
+6. [Deployment](#deployment)
+7. [Execution Flow](#execution-flow)
+8. [Scaling Strategies](#scaling-strategies)
+9. [Troubleshooting](#troubleshooting)
+10. [Contributing](#contributing)
+11. [License](#license)
 
 ## Project Structure
 
-- `src/`: Contains the main application code
-  - `main.py`: Entry point of the application
-  - `services/`: Contains service and repository classes
-  - `container.py`: Dependency injection container
-- `Dockerfile`: For containerizing the application
-- `requirements.txt`: Python dependencies
-- `template.yaml`: AWS SAM template for serverless deployment
-- `.env`: Environment variables (not tracked by git)
 
-## Module Significance
 
-### src/
+## Architecture Overview
 
-This directory contains the core logic of our application.
+Om-insights-backend uses a serverless event-driven architecture with the following key components:
 
-#### main.py
+1. **File Upload Trigger**: Files uploaded to S3 trigger the routing Lambda
+2. **Routing Lambda**: Analyzes files and routes them to appropriate processing queues
+3. **Processing Queues**: SQS queues for different file types (sales, inventory, etc.)
+4. **Processing Lambdas**: Specialized container-based Lambda functions that process specific file types
+5. **Shared File System**: EFS mount for handling large files and shared resources
+6. **Metadata Storage**: DynamoDB for tracking file processing status and metadata
 
-**Significance**: Serves as the entry point for the application.
-**Scaling**: Update as new routes or services are added.
+![Architecture Diagram](architecture-diagram.png)
 
-#### services/
+## Key Components
 
-**Significance**: Contains core business logic and functionalities.
-**Scaling**: Add new service classes for new features or business processes.
+### Infrastructure Stacks
 
-#### container.py
+- **BaseInfrastructureStack**: Provisions core AWS resources (VPC, SQS, EFS, IAM, DynamoDB)
+- **FileProcessingStack**: Sets up S3 triggers and event routing
+- **ProcessingLambdasStack**: Deploys specialized processing Lambda functions
 
-**Significance**: Manages dependency injection, promoting loose coupling.
-**Scaling**: Update this file when adding new services or dependencies.
+### Lambda Functions
 
-### Dockerfile
+- **Routing Lambda**: Determines file type and routes to appropriate processing queue
+- **Processing Lambdas**: Specialized functions for different file types:
+  - Sales data processor
+  - Inventory data processor
+  - General-purpose data processor
 
-**Significance**: Enables containerization for consistent deployment.
-**Scaling**: Modify to include new dependencies or environment configurations.
+### Services
 
-### requirements.txt
-
-**Significance**: Lists Python dependencies.
-**Scaling**: Keep updated with new package requirements.
-
-### template.yaml
-
-**Significance**: Defines AWS SAM template for serverless deployment.
-**Scaling**: Modify to add new Lambda functions or AWS resources.
+- **RoutingService**: Contains logic to analyze and route files
+- **FileProcessorService**: Orchestrates the file processing workflow
+- **Specialized Processing Services**: Business logic for specific file types
 
 ## Getting Started
 
-### **Clone the Repository**
+### Prerequisites
 
+- AWS Account with appropriate permissions
+- AWS CLI configured with your credentials
+- Python 3.9+
+- Docker
+- Node.js and npm (for AWS CDK)
 
-file_processor/
-│
-├── api/
-│   ├── __init__.py
-│   └── # Other API-related files
-│
-├── config/
-│   ├── __init__.py
-│   ├── settings.py                  # Centralized config management
-│
-├── dependency_injection/
-│   ├── __init__.py
-│   ├── container.py                   # Dependency Injection Container
-│
-├── infrastructure/
-│   ├── __init__.py
-│   ├── app.py
-│   ├── base_infrastructure_stack.py
-│   ├── file_processing_stack.py
-│
-├── repository/
-│   ├── __init__.py
-│   ├── file_repository.py             # Handles file metadata storage (DynamoDB)
-│
-├── services/
-│   ├── __init__.py
-│   ├── routing_service.py             # Logic to determine where to send files
-│   ├── file_processor_service.py      # Handles actual file processing
-│   ├── sales_processor_service.py     # Business logic for sales data
-│   ├── inventory_processor_service.py # Business logic for inventory data
-│   ├── general_processor_service.py   # Business logic for general-purpose data
-│
-├── src/
-│   ├── routing_lambda/                # NEW: Central Lambda to route processing
-│   │   ├── __init__.py
-│   │   ├── main.py                     # Routing Lambda Entry Point
-│   ├── processing_lambdas/             # Separate processing lambdas
-│   │   ├── __init__.py
-│   │   ├── sales_lambda.py             # Handles sales processing
-│   │   ├── inventory_lambda.py         # Handles inventory processing
-│   │   ├── general_lambda.py           # Handles general-purpose processing
-│   ├── __init__.py
-│
-├── tests/
-│   ├── __init__.py
-│   ├── test_routing_lambda.py         # Tests for routing logic
-│   ├── test_processing_lambdas.py     # Tests for processing functions
-│
-├── adaptor/
-│   ├── __init__.py
-│   ├── s3_adaptor.py                  # Handles S3 interactions
-│   ├── sqs_adaptor.py                 # Handles SQS interactions
-│   ├── pinecone_adaptor.py            # Handles Pinecone interactions
-│
-├── utils/
-│   ├── __init__.py
-│   ├── logger.py                      # Logging configuration
-│   ├── error_handler.py               # Centralized error handling
-│
-├── __init__.py
+### Environment Setup
+
+**Clone the repository**
+
+```bash
+git clone https://github.com/your-username/om-insights-backend.git
+cd om-insights-backend
+
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+pip install -r requirements.txt
+npm install -g aws-cdk
+
+aws configure
+
+AWS_REGION=us-east-1
+AWS_ACCOUNT_ID=your-account-id
+ENVIRONMENT=dev
+```
+## Execution Flow
+
+1. **File Upload**: A file is uploaded to the designated S3 bucket
+2. **S3 Event**: S3 generates an event that triggers the routing Lambda
+3. **File Analysis**: The routing Lambda analyzes the file to determine its type
+4. **Queue Selection**: Based on the file type, the routing Lambda sends a message to the appropriate SQS queue
+5. **Processing Trigger**: The SQS message triggers the specialized processing Lambda
+6. **File Processing**: The processing Lambda retrieves the file from S3 and processes it according to its business logic
+7. **Results Storage**: Processing results are stored in DynamoDB and/or S3
+8. **Notification**: Optional notifications are sent upon completion
 
 ## Scaling Strategies
 
-1. **Horizontal Scaling**: Leverage AWS Lambda's auto-scaling capabilities.
-2. **Database Scaling**: Use Amazon DynamoDB for automatic scaling of database resources.
-3. **Caching**: Implement Amazon ElastiCache to reduce database load.
-4. **API Gateway**: Use AWS API Gateway for request throttling and burst handling.
-5. **Asynchronous Processing**: Implement Amazon SQS for handling peak loads.
+1. **Horizontal Scaling**: AWS Lambda automatically scales based on workload
+2. **Database Scaling**: DynamoDB auto-scaling for handling variable throughput
+3. **Queue-Based Load Leveling**: SQS queues buffer incoming requests during traffic spikes
+4. **EFS for Large Files**: Elastic File System handles large files that exceed Lambda's /tmp storage
+5. **Container Optimization**: Multi-stage Docker builds create efficient Lambda containers
+6. **Concurrency Management**: Lambda concurrency settings prevent resource exhaustion
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Lambda Timeouts**
+   - Check Lambda timeout settings in CDK stack
+   - Consider breaking processing into smaller chunks
+
+2. **Permission Errors**
+   - Verify IAM roles have appropriate permissions
+   - Check security group settings for VPC resources
+
+3. **Container Image Issues**
+   - Ensure Docker image is properly built and pushed to ECR
+   - Verify Lambda function is updated with the correct image URI
+
+### Logging and Monitoring
+
+- **CloudWatch Logs** contain detailed Lambda execution logs
+- **X-Ray tracing** provides insights into Lambda performance
+- **CloudWatch Metrics** show Lambda invocation and error rates
 
 ## Contributing
 
