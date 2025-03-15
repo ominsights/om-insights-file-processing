@@ -1,48 +1,57 @@
 import json
 
-from dependency_injector.wiring import Provide, inject
+from dependency_injector.wiring import inject
 
-from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
-from file_processor.src.processing_lambdas.sales.container import Container
+from file_processor.om_core.utils.aws.lambda_util.lambda_decorator import om_lambda_response
 from file_processor.om_core.utils.logging.logger import Logger
+from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
 
-# ✅ Load LLM Model at Startup (Minimizes Cold Start Impact)
 
-# ✅ Initialize the Dependency Injection Container
-container = Container()
+# ✅ Factory function for initializing the container
+def create_container():
+    """Factory function to create and initialize the SalesWorkerContainer."""
+    container = SalesWorkerContainer()
+    container.init_resources()
+    return container
+
+# ✅ Initialize the container globally (for dependency injection wiring)
+container = create_container()
 
 # ✅ Use centralized logger
 logger = container.logger()
 
-# ✅ Preload the model on cold start
-# ensure_model_downloaded()
-# get_embedding_model()
+# ✅ Wire the container for dependency injection
+container.wire(modules=[__name__])
 
+@om_lambda_response(success_status_code=200)
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject
-def lambda_handler(
-        event,
-        context,
-        sales_service: SalesProcessorService = Provide[Container.sales_processor_service],
-):
-    """Lambda handler for processing sales data from SQS event."""
+def lambda_handler(event, context):
+    """Sales Processing Lambda Handler"""
+
+    # ✅ Initialize the container inside the handler
+    container = create_container()
+
+    # ✅ Resolve the Sales Processor Service explicitly
+    sales_processor_service = container.sales_processor_service()
+
     try:
         logger.info("✅ Sales Processing Lambda Invoked.")
 
-        # ✅ Check if SQS event contains `Records`
+        # ✅ Validate SQS Event
         if "Records" not in event or not event["Records"]:
             raise ValueError("Invalid SQS Event: No Records found.")
 
-        # ✅ Extract metadata directly from the SQS message body
+        # ✅ Parse SQS Message
         try:
-            sqs_body = json.loads(event["Records"][0]["body"])  # Load JSON from body
+            sqs_body = json.loads(event["Records"][0]["body"])
         except json.JSONDecodeError as e:
             raise ValueError(f"Invalid SQS message format: {e}")
 
         logger.info(f"📩 Received SQS Message: {json.dumps(sqs_body, indent=2)}")
 
-        # ✅ Directly pass metadata to the processing service
-        result = sales_service.process_sales_data(sqs_body)
+        # ✅ Process Sales Data
+        result = sales_processor_service.process_sales_data(sqs_body)
 
         logger.info(f"✅ Processing result: {result}")
 
@@ -56,6 +65,5 @@ def lambda_handler(
         logger.exception("❌ Sales Processing Lambda Failed.")
         return {"status": "Error", "message": str(e)}
 
-
-# ✅ Wire the container to allow dependency injection in the lambda_handler
-container.wire(modules=[__name__])
+    finally:
+        container.shutdown_resources()  # ✅ Ensures clean resource shutdown
