@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------
-# Stage 1: BUILD (compilation / heavy deps)
+# Stage 1: BUILD (Install dependencies separately)
 # ----------------------------------------------------------------
-FROM python:3.9-slim as build
+FROM python:3.9-slim AS build
 
-# 1) Install build tools / system dependencies (if you need to compile libs)
+# 1) Install build tools / system dependencies (only needed at build time)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libopenblas0 \
@@ -11,14 +11,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /build
 
-# 2) Copy ONLY requirements.txt so Docker can cache this step
-COPY requirements.txt requirements.txt
-
-# 3) Install Python dependencies into /lambda_dependencies
+# 2) Copy and install dependencies separately (so they get cached!)
+COPY requirements.txt .
 RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements.txt
 
 # ----------------------------------------------------------------
-# Stage 2: RUNTIME (final minimal image)
+# Stage 2: RUNTIME (Final optimized image)
 # ----------------------------------------------------------------
 FROM python:3.9-slim
 
@@ -29,16 +27,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /var/task
 
-# 4) Copy previously installed dependencies from build stage
+# 3) Copy pre-installed dependencies from build stage (✅ Cached)
 COPY --from=build /lambda_dependencies /var/task/
 
-# 5) Install AWS Lambda Runtime Interface Client
+# 4) Install AWS Lambda Runtime Interface Client (only needed once)
 RUN pip install --no-cache-dir awslambdaric
 
-# 6) Copy your *application code* last (so only this step changes on code updates!)
+# 5) **Copy your application code LAST (so this step invalidates only when necessary)**
 COPY file_processor/ /var/task/file_processor/
 
-# 7) Set permissions, environment, entrypoint, etc.
+# 6) Set environment & entrypoint
 ENV PYTHONPATH=/var/task
 ENTRYPOINT ["python", "-m", "awslambdaric"]
 CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]
