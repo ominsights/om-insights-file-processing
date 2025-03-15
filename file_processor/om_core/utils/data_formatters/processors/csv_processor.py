@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from typing import Optional, Any
 
-from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings
+from file_processor.om_core.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings
 
 
 class CSVProcessor:

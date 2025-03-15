@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
 from file_processor.src.processing_lambdas.sales.container import Container
-from file_processor.utils.logging.logger import logger
+from file_processor.om_core.utils.logging.logger import logger
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_container():

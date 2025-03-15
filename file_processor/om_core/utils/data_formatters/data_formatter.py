@@ -1,10 +1,8 @@
-import os
-from file_processor.utils.data_formatters.processors.csv_processor import CSVProcessor
 # Future processors
 # from file_processor.utils.processors.txt_processor import TXTProcessor
 # from file_processor.utils.processors.pdf_processor import PDFProcessor
 
-from file_processor.utils.data_formatters.processor_factory import ProcessorFactory
+from file_processor.om_core.utils.data_formatters.processor_factory import ProcessorFactory
 from typing import Dict, Any
 
 class DataFormatter:

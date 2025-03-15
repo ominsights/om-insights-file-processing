@@ -1,8 +1,8 @@
 import json
-from file_processor.utils.logging.logger import Logger
+from file_processor.om_core.utils.logging.logger import Logger
 from file_processor.adapters.s3_adapter import S3Adapter
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-from file_processor.utils.data_formatters.data_formatter import DataFormatter
+from file_processor.om_core.utils import DataFormatter
 from datetime import datetime
 
 class SalesProcessorService:

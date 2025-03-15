@@ -1,7 +1,7 @@
 import json
 import os
 from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.utils.logging.logger import Logger
+from file_processor.om_core.utils.logging.logger import Logger
 
 
 class RoutingService:

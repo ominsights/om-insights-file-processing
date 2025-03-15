@@ -4,11 +4,9 @@ from dependency_injector.wiring import Provide, inject
 
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
 from file_processor.src.processing_lambdas.sales.container import Container
-from file_processor.utils.logging.logger import Logger
+from file_processor.om_core.utils.logging.logger import Logger
 
 # ✅ Load LLM Model at Startup (Minimizes Cold Start Impact)
-from file_processor.utils.data_formatters.ai_embeddings.ai_embeddings import get_embedding_model, \
-    ensure_model_downloaded
 
 # ✅ Initialize the Dependency Injection Container
 container = Container()

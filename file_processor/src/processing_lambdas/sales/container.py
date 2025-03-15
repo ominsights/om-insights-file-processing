@@ -5,7 +5,7 @@ from dependency_injector import containers, providers
 from file_processor.adapters.s3_adapter import S3Adapter
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
-from file_processor.utils.logging.logger import Logger
+from file_processor.om_core.utils.logging.logger import Logger
 
 class Container(containers.DeclarativeContainer):
     """Dependency Injection Container for managing application dependencies."""

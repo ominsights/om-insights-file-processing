@@ -34,8 +34,8 @@ class FileProcessingStack(Stack):
         environment = self.node.try_get_context('environment')  or CONFIG["environment"]
         ecr_repo_name = self.node.try_get_context('ecr_repo_name') or CONFIG["ecr_repo"]["name"]
         image_tag = self.node.try_get_context('image_tag') or CONFIG["ecr_repo"]["image_tag"]
-        lambda_memory = CONFIG["lambda"]["memory_size"]
-        lambda_timeout = CONFIG["lambda"]["timeout_seconds"]
+        lambda_memory = CONFIG["lambda_util"]["memory_size"]
+        lambda_timeout = CONFIG["lambda_util"]["timeout_seconds"]
 
         if not ecr_repo_name or not image_tag:
             raise ValueError("ECR repository name and image tag must be provided in config.yaml.")

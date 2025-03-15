@@ -229,7 +229,7 @@ class BaseInfrastructureStack(Stack):
         lambda_role = iam.Role(
             self,
             "LambdaExecutionRole",
-            assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
+            assumed_by=iam.ServicePrincipal("lambda_util.amazonaws.com"),
             managed_policies=[
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
                 iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole"),
@@ -247,9 +247,9 @@ class BaseInfrastructureStack(Stack):
         # ✅ Add Lambda Invoke permissions (in case other AWS services need to trigger Lambda)
         lambda_role.add_to_policy(
             iam.PolicyStatement(
-                actions=["lambda:InvokeFunction"],
+                actions=["lambda_util:InvokeFunction"],
                 resources=[
-                    f"arn:aws:lambda:{self.region}:{self.account}:function:*",
+                    f"arn:aws:lambda_util:{self.region}:{self.account}:function:*",
                 ],
                 effect=iam.Effect.ALLOW
             )
@@ -339,7 +339,7 @@ class BaseInfrastructureStack(Stack):
 
             CfnOutput(self, "DynamoDBTableStatus", value=f"Created new table: {table_name}")
 
-            # Grant lambda read/write
+            # Grant lambda_util read/write
             new_table.grant_read_write_data(self.lambda_role)
 
             return new_table

@@ -1,8 +1,10 @@
 import json
 import os
 import sys
-
-from file_processor.utils.logging.logger import Logger
+from dependency_injector.wiring import Provide, inject
+from file_processor.src.routing_lambda.container import RoutingContainer as Container
+from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
+from file_processor.om_core.utils.logging.logger import Logger
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
@@ -12,19 +14,19 @@ if project_root not in sys.path:
 # ✅ Use centralized logger
 logger = Logger()
 
-# ✅ Import the Lambda handler after setting sys.path
-try:
-    from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
-except ImportError as e:
-    logger.error(f"Failed to import lambda_handler: {e}")
-    sys.exit(1)
-
 
 def main():
     """
     Run the routing_lambda handler locally with a simulated S3 event.
     """
     logger.info("🚀 Starting local execution of routing_lambda...")
+
+    # ✅ Set up container for dependency injection
+    container = Container()
+    container.wire(modules=["file_processor.src.routing_lambda.main_router_lambda"])
+
+    # ✅ Manually resolve dependencies
+    routing_service = container.routing_service()
 
     # ✅ Mock S3 event as it would come from SQS
     mock_event = {
@@ -76,9 +78,14 @@ def main():
 
     mock_context = MockContext()
 
-    # ✅ Call the routing_lambda handler
+    # ✅ Call lambda_handler with manually injected dependencies
     logger.info("📡 Calling lambda_handler with mock event...")
-    result = lambda_handler(mock_event, mock_context)
+
+    @inject
+    def wrapped_lambda_handler(event, context, routing_service: Provide[Container.routing_service]):
+        return lambda_handler(event, context)
+
+    result = wrapped_lambda_handler(mock_event, mock_context, routing_service=routing_service)
 
     # ✅ Print the result
     logger.info(f"📌 Lambda handler result:\n{json.dumps(result, indent=2)}")

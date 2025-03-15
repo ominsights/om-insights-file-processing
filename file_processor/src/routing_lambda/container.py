@@ -1,33 +1,40 @@
 import os
-from dependency_injector import containers, providers
-from file_processor.services.routing_service.routing_service import RoutingService
+
+from dependency_injector import providers, containers
+
 from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.utils.logging.logger import Logger
+from file_processor.om_core.core_container import CoreContainer
+from file_processor.services.routing_service.routing_service import RoutingService
 
-class Container(containers.DeclarativeContainer):
+class RoutingContainer(CoreContainer):
+    """Routing Lambda-specific container, extending core utilities."""
 
-    config = providers.Configuration()
+    # ✅ Routing Lambda-Specific Config
+    routing_config = providers.Configuration()
 
-    # Load configuration
-    config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config','routing_config.yaml'))
+    # Load Routing Lambda config
+    routing_config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config', 'routing_config.yaml'))
 
-    # Providers
-    logger = providers.Singleton(Logger)
-
+    # ✅ Override SQS Adapter (If Routing Lambda needs a different config)
     sqs_adapter = providers.Singleton(
         SQSAdapter,
-        config=config,
-        logger=logger
+        config=routing_config,  # Uses Routing Lambda's specific config
+        logger=CoreContainer.logger
     )
 
+    # ✅ Routing Service (Only available for this Lambda)
     routing_service = providers.Singleton(
         RoutingService,
         sqs_adapter=sqs_adapter,
-        config=config,
-        logger=logger
+        config=routing_config,
+        logger=CoreContainer.logger
     )
 
-    # Add wiring configuration
+    # ✅ Wiring (Only for Routing Lambda)
     wiring_config = containers.WiringConfiguration(modules=[
         "file_processor.src.routing_lambda.main_router_lambda"
     ])
+
+    def route_file(self, event):
+        """Exposed method to handle file routing."""
+        return self.routing_service().route_file(event)

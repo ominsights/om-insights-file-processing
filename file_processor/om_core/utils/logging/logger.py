@@ -4,7 +4,7 @@ import logging
 from typing import Optional, Mapping, Set, List
 from aws_lambda_powertools import Logger as AWSLogger
 from aws_lambda_powertools.logging.formatters.datadog import DatadogLogFormatter
-from file_processor.utils.logging.string_util import StringUtil, REDACTED_STR
+from file_processor.om_core.utils.logging.string_util import StringUtil, REDACTED_STR
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +14,7 @@ class Logger(AWSLogger):
     Custom logging utility class to decouple AWS-related logging code.
     """
 
-    OM_CORRELATION_ID_PATH = 'headers."OM-correlation-id" || requestContext.requestId'
+    OM_CORRELATION_ID_PATH = 'headers."om-correlation-id" || requestContext.requestId'
     OM_STEPFUNCTION_CORRELATION_ID_PATH = 'parent_execution_name || execution_name'
 
     def __init__(self, *args, **kwargs):
@@ -25,9 +25,9 @@ class Logger(AWSLogger):
 
         kwargs['log_uncaught_exceptions'] = True
 
-        if not kwargs.get('service') and os.environ.get('OM_SERVICE_NAME'):
-            kwargs['service'] = os.environ.get('OM_SERVICE_NAME')
-            os.environ['POWERTOOLS_SERVICE_NAME'] = os.environ.get('OM_SERVICE_NAME')
+        if not kwargs.get('service') and os.environ.get('om_service_name'):
+            kwargs['service'] = os.environ.get('om_service_name')
+            os.environ['powertools_service_name'] = os.environ.get('om_service_name')
 
         kwargs['location'] = location_format
         kwargs['logger_formatter'] = DatadogLogFormatter()
