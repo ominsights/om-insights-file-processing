@@ -1,7 +1,9 @@
 import json
 
 from dependency_injector.wiring import inject
+from pydantic import ValidationError
 
+from file_processor.model.workers_model import SQSMessage
 from file_processor.om_core.utils.aws.lambda_util.lambda_decorator import om_lambda_response
 from file_processor.om_core.utils.logging.logger import Logger
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
@@ -50,8 +52,16 @@ def lambda_handler(event, context):
 
         logger.info(f"📩 Received SQS Message: {json.dumps(sqs_body, indent=2)}")
 
+        # ✅ Validate message format using Pydantic
+        try:
+            validated_sqs_body = SQSMessage(**sqs_body)
+            logger.info(f"✅ SQS Message validated: {validated_sqs_body.dict()}")
+        except ValidationError as ve:
+            logger.error(f"❌ Invalid SQS message format: {ve.json()}")
+            return {"status": "Error", "message": "Invalid SQS message format", "details": ve.errors()}
+
         # ✅ Process Sales Data
-        result = sales_processor_service.process_sales_data(sqs_body)
+        result = sales_processor_service.process_sales_data(validated_sqs_body)
 
         logger.info(f"✅ Processing result: {result}")
 

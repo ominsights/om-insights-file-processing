@@ -1,4 +1,4 @@
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, BotoCoreError
 
 
 class DynamoRepository:
@@ -47,3 +47,32 @@ class DynamoRepository:
             self.dynamodb.put_item(TableName=table_name, Item=item)
         except ClientError as e:
             self.logger.error(f"❌ Error inserting item into {table_name}: {e}")
+
+    def batch_write_items(self, table_name: str, batch_items: list):
+        """
+        Writes multiple items to DynamoDB in batches of 25 (DynamoDB's limit).
+
+        Args:
+            table_name (str): The target DynamoDB table.
+            batch_items (list): List of items to be written in batch.
+
+        Returns:
+            int: Number of unprocessed records.
+        """
+        if not batch_items:
+            return 0  # Nothing to process
+
+        failed_records = 0
+        try:
+            response = self.dynamodb.batch_write_item(RequestItems={table_name: batch_items})
+            unprocessed_items = response.get("UnprocessedItems", {}).get(table_name, [])
+
+            if unprocessed_items:
+                self.logger.warning(f"⚠️ {len(unprocessed_items)} records not processed, retrying...")
+                failed_records += len(unprocessed_items)
+
+            return failed_records
+
+        except (ClientError, BotoCoreError) as e:
+            self.logger.error(f"❌ Batch write error: {str(e)}")
+            return len(batch_items)  # Assume all failed if there's an error

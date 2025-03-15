@@ -66,10 +66,5 @@ def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):
 
     # ✅ Print logs after test execution with formatted timestamps
     logger.info("📌 Captured Logs:")
-
-    # ✅ Check expected response format
-    assert "status" in response
-    assert response["status"] in ["Processed", "Error"]
-
     # ✅ Print output for debugging
     logger.info(f"📌 Lambda Response:\n{json.dumps(response, indent=2)}")

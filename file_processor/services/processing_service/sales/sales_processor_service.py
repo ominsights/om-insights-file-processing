@@ -1,4 +1,7 @@
 import json
+import time
+from botocore.exceptions import BotoCoreError, ClientError
+from file_processor.model.workers_model import SQSMessage
 from file_processor.om_core.utils.data_formatters.data_formatter import DataFormatter
 from file_processor.om_core.utils.logging.logger import Logger
 from file_processor.adapters.s3_adapter import S3Adapter
@@ -6,94 +9,137 @@ from file_processor.repository.dynamodb.dynamo_repository import DynamoRepositor
 from datetime import datetime
 
 class SalesProcessorService:
-    """Service to process business data from S3."""
+    """Service to process sales data from S3 with enhanced exception handling."""
 
     def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository, logger: Logger):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
         self.logger = logger
+        self.max_retries = 2  # ✅ Retries for transient errors
 
-    def process_sales_data(self, sqs_body):
+    def process_sales_data(self, sqs_body: SQSMessage):
         """
-        Processes business data received from SQS.
+        Processes sales data received from SQS.
 
         Args:
-            sqs_body (dict): Parsed JSON message from SQS.
+            sqs_body (SQSMessage): Validated SQS message using Pydantic.
 
         Returns:
             Dict: Processing result.
         """
-        self.logger.info("🔹 **Processing Business Data from SQS Message**")
-        self.logger.info(json.dumps(sqs_body, indent=2))  # Log event for debugging
+        self.logger.info("🔹 **Processing Sales Data from SQS Message**")
+        self.logger.info(sqs_body.dict())  # Log event for debugging
 
         try:
-            # ✅ Extract necessary fields from SQS message
-            bucket_name = sqs_body.get("bucket")
-            file_key = sqs_body.get("s3_key")
-            file_size = sqs_body.get("file_size")
-            business_id = sqs_body.get("company")
-            business_region = sqs_body.get("business_region")
-            subscription_type = sqs_body.get("subscription")
-            dep_data_type = sqs_body.get("data_type")  # ✅ Sales, Inventory, Marketing, etc.
-            event_time = sqs_body.get("event_time")  # ✅ Timestamp of event
-            file_format_type = sqs_body.get("file_format")  # ✅ File format (csv, txt, pdf, etc.)
-
-            # ✅ Validate required fields
-            required_fields = [
-                "bucket", "s3_key", "file_size", "company", "business_region", "subscription",
-                "data_type", "event_time", "file_format"
-            ]
-            missing_keys = [key for key in required_fields if key not in sqs_body]
-            if missing_keys:
-                raise ValueError(f"❌ Missing required keys in SQS message: {missing_keys}")
-
+            # ✅ Extract necessary fields (No validation needed, already ensured by Pydantic)
+            bucket_name = sqs_body.bucket
+            file_key = sqs_body.s3_key
+            file_format_type = sqs_body.file_format
+            dep_data_type = sqs_body.data_type
+            business_id = sqs_body.company
+            business_region = sqs_body.business_region
+            subscription_type = sqs_body.subscription
+            status = sqs_body.status
             self.logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
 
-            # ✅ Let DataFormatter handle file retrieval & processing
-            structured_data = DataFormatter.process_file(
-                bucket_name, file_key, file_format_type,dep_data_type, self.s3_adapter, self.logger
+            # ✅ Attempt file retrieval & processing with retries
+            structured_data = self._retry_operation(
+                lambda: DataFormatter.process_file(
+                    bucket_name, file_key, file_format_type, dep_data_type, self.s3_adapter, self.logger
+                ),
+                "DataFormatter.process_file",
+                max_attempts=self.max_retries
             )
-            self.process_and_store_data(structured_data, dep_data_type, business_id, business_region, subscription_type)
-            return {"status": "Success", "message": f"Processed {len(structured_data)} records"}
 
-        except KeyError as e:
-            self.logger.error(f"❌ Missing expected key in event: {e}")
-            return {"status": "Error", "message": f"Missing key: {e}"}
+            if not structured_data:
+                raise ValueError(f"❌ No valid records found in file {file_key}")
+
+            self.process_and_store_data(structured_data, dep_data_type, business_id, business_region, subscription_type,status)
+            return {"status": "Success", "message": f"Processed records"}
+
+        except ValueError as ve:
+            self.logger.error(f"⚠️ Validation Error: {str(ve)}")
+        except (BotoCoreError, ClientError) as aws_error:
+            self.logger.error(f"❌ AWS Error: {str(aws_error)}")
         except Exception as e:
-            self.logger.error(f"❌ Error processing {dep_data_type.upper()} data: {str(e)}")
-            return {"status": "Error", "message": str(e)}
+            self.logger.error(f"❌ Unexpected Error: {str(e)}")
 
-    def _convert_to_dynamodb_item(self, record: dict, business_id: str, business_region: str,
-                                  subscription_type: str) -> dict:
-        """Converts structured data into DynamoDB format."""
+        return {"status": "Error", "message": "Failed to process sales data"}
+
+    def _convert_to_dynamodb_item(self, record: dict, business_id: str, business_region: str, subscription_type: str,
+                                  status: str = "pending") -> dict:
+        """Converts structured data into DynamoDB format with status."""
+
         return {
-            "business_id": {"S": business_id},  # Partition Key using the actual business ID
-            "upload_timestamp": {"S": f"{datetime.now().isoformat()}"},  # Sort Key (Date only)
+            "business_id": {"S": business_id},
+            "upload_timestamp": {"S": datetime.now().isoformat()},
             "business_region": {"S": business_region},
             "subscription_type": {"S": subscription_type},
-            "product_id": {"S": record["product_id"]},
-            "customer_id": {"S": record["customer_id"]},
-            "category": {"S": record["category"]},
-            "amount": {"N": str(record["amount"])},  # DynamoDB only supports stringified numbers
-            "quantity": {"N": str(record["quantity"])},
-            "date": {"S": record["date"]},
-            "payment_method": {"S": record["payment_method"]}
-
+            "Product": {"S": str(record["Product"]) if "Product" in record else "N/A"},  # ✅ Ensuring string type
+            "Customer_ID": {"S": str(record["Customer ID"]) if "Customer ID" in record else "N/A"},
+            "Price": {"N": str(record["Price"]) if "Price" in record else "0.0"},  # ✅ Stored as a number
+            "Payment_Method": {"S": str(record["Payment Method"]) if "Payment Method" in record else "N/A"},
+            "Quantity": {"N": str(record["Quantity"]) if "Quantity" in record else "0"},  # ✅ Stored as a number
+            "Total_Sales": {"N": str(record["Total Sales"]) if "Total Sales" in record else "0.0"},
+            "Date": {"S": str(record["Date"]) if "Date" in record else "N/A"},
+            "status": {"S": status}  # ✅ Default to "pending"
         }
 
-
-    def process_and_store_data(self, structured_data: list, dep_data_type: str, business_id: str, business_region:str, subscription_type:str):
+    def process_and_store_data(self, structured_data, dep_data_type: str, business_id: str, business_region: str,
+                               subscription_type: str, status: str):
         """
-        Processes structured data & stores it in DynamoDB.
+        Processes structured data in batches & stores it in DynamoDB using batch writes.
 
         Args:
-            structured_data (list): The parsed sales data.
+            structured_data (Generator): Yields lists of parsed sales data.
             dep_data_type (str): The department type (e.g., 'sales', 'inventory').
         """
         table_name = f"{dep_data_type}_table"
         self.repository.ensure_table_exists(table_name)
-        for record in structured_data:
-            dynamo_item = self._convert_to_dynamodb_item(record, business_id, business_region, subscription_type)
-            self.repository.put_item(table_name, dynamo_item)
 
-        self.logger.info(f"✅ Successfully processed and stored {len(structured_data)} records in {table_name}.")
+        total_records = 0
+        failed_records = 0
+
+        for batch in structured_data:  # ✅ Iterate over batches (each batch contains multiple records)
+            batch_items = []  # ✅ Store batch items for DynamoDB
+
+            for record in batch:
+                dynamo_item = self._convert_to_dynamodb_item(record, business_id, business_region, subscription_type,
+                                                             status)
+                batch_items.append({"PutRequest": {"Item": dynamo_item}})
+
+                if len(batch_items) >= 25:  # ✅ DynamoDB batch write limit
+                    failed_records += self.repository.batch_write_items(table_name, batch_items)
+                    total_records += len(batch_items)
+                    batch_items = []  # ✅ Reset batch list after writing
+
+            # ✅ Write remaining records
+            if batch_items:
+                failed_records += self.repository.batch_write_items(table_name, batch_items)
+                total_records += len(batch_items)
+
+        self.logger.info(
+            f"✅ Successfully stored {total_records - failed_records} records in {table_name}, {failed_records} failed.")
+
+    def _retry_operation(self, operation, operation_name, max_attempts=2, delay=2):
+        """
+        Retries an operation in case of transient failures.
+
+        Args:
+            operation (function): The function to retry.
+            operation_name (str): Name of the operation for logging.
+            max_attempts (int): Max number of retry attempts.
+            delay (int): Initial delay in seconds.
+
+        Returns:
+            Any: The result of the operation if successful.
+        """
+        attempt = 0
+        while attempt < max_attempts:
+            try:
+                return operation()
+            except (BotoCoreError, ClientError) as e:
+                self.logger.warning(f"⚠️ Retry {attempt + 1}/{max_attempts} for {operation_name}: {str(e)}")
+                time.sleep(delay * (2 ** attempt))  # Exponential backoff
+                attempt += 1
+        raise Exception(f"❌ Max retries exceeded for {operation_name}")

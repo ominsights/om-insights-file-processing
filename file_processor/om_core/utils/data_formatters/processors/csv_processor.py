@@ -2,137 +2,133 @@ import csv
 import io
 import json
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional, Generator, List, Dict, Any
 
-from file_processor.om_core.utils.data_formatters.ai_embeddings.ai_embeddings import AIEmbeddings
+BATCH_SIZE = 10000  # ✅ Adjustable batch size for processing 1M+ records efficiently
 
 
 class CSVProcessor:
     """
-    Processes, standardizes, and validates CSV files using AI-based column detection.
+    Processes large CSV files in batches efficiently.
 
-    This processor handles:
-    - Column standardization using AI embeddings
-    - Data validation and cleaning
-    - Duplicate detection and removal
-    - Date format standardization
+    This processor:
+    - Reads large CSV files in batches (no AI embeddings used).
+    - Validates and cleans records.
+    - Uses a generator (`yield`) to avoid memory overload.
     """
 
-    def process(self, bucket_name, file_key,dep_data_type, s3_adapter, logger):
+    def process(self, bucket_name, file_key, dep_data_type, s3_adapter, logger):
         """
         Process method to conform to the processor interface expected by ProcessorFactory.
 
         Args:
-            bucket_name (str): S3 bucket containing the file
-            file_key (str): S3 object key for the file
-            s3_adapter (S3Adapter): Adapter for S3 operations
-            logger (Logger, optional): Logger instance
-            dep_data_type (str, optional): Department data type
+            bucket_name (str): S3 bucket containing the file.
+            file_key (str): S3 object key for the file.
+            dep_data_type (str): Department data type (sales, inventory, etc.).
+            s3_adapter (S3Adapter): Adapter for S3 operations.
+            logger (Logger): Logger instance.
 
         Returns:
-            list: Processed and validated JSON records from the CSV
+            Generator[List[dict]]: Yields batches of processed records.
         """
         return self.process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger)
 
     @staticmethod
-    def process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger):
+    def process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger) -> Generator[
+        List[Dict[str, Any]], None, None]:
         """
-        Parses a CSV file, standardizes column names using AI embeddings,
-        cleans the data, and returns structured JSON records.
+        Reads a CSV file in batches, validates and cleans the data.
 
         Args:
-            bucket_name (str): S3 bucket containing the file
-            file_key (str): S3 object key for the file
-            dep_data_type (str): Department data type (inventory, sales, marketing)
-            s3_adapter (S3Adapter): Adapter for S3 operations
-            logger (Logger): Logger instance
+            bucket_name (str): S3 bucket containing the file.
+            file_key (str): S3 object key for the file.
+            dep_data_type (str): Department data type (sales, inventory, etc.).
+            s3_adapter (S3Adapter): Adapter for S3 operations.
+            logger (Logger): Logger instance.
 
         Returns:
-            list: Processed and validated JSON records from the CSV
-
-        Raises:
-            ValueError: If file retrieval fails or CSV has no headers
-            Exception: For any other processing errors
+            Generator[List[Dict[str, Any]]]: Yields batches of processed JSON records.
         """
         try:
-            logger.info("🔄 Starting CSV processing...")
+            logger.info(f"🔄 Starting {dep_data_type} batch CSV processing for {file_key}...")
 
-            # Retrieve file from S3
+            # ✅ Retrieve file from S3 (streaming mode for efficiency)
             file_content = s3_adapter.get_object(bucket_name, file_key)
             if not file_content:
                 logger.error(f"❌ Failed to retrieve file: s3://{bucket_name}/{file_key}")
                 raise ValueError(f"File retrieval failed for {file_key}")
+
             logger.info(f"✅ Successfully fetched file: {file_key}")
 
-            # Decode and parse CSV content
-            decoded_content = file_content.decode("utf-8")
-            csv_reader = csv.DictReader(io.StringIO(decoded_content))
+            # ✅ Process CSV in chunks to handle large datasets
+            decoded_content = io.StringIO(file_content.decode("utf-8"))
+            csv_reader = csv.DictReader(decoded_content)
 
-            # Standardize column names using AI embeddings
-            original_columns = list(csv_reader.fieldnames or [])
-            if not original_columns:
+            # ✅ Ensure headers exist
+            if not csv_reader.fieldnames:
                 raise ValueError("❌ CSV file has no headers!")
 
-            # Use AI to map columns to standard schema
-            standardized_columns = AIEmbeddings.standardize_columns(
-                original_columns,
-                logger,
-                schema_type=dep_data_type.lower()
-            )
-            csv_reader.fieldnames = standardized_columns
+            logger.info(f"✅ Found {len(csv_reader.fieldnames)} columns: {csv_reader.fieldnames}")
 
-            # Process each row
-            records = []
-            total_rows = 0
-            skipped_rows = 0
+            # ✅ Read and process data in batches
+            records_batch = []
+            total_rows, skipped_rows = 0, 0
 
             for row in csv_reader:
                 total_rows += 1
                 cleaned_row = CSVProcessor.validate_and_clean(row, logger)
+
                 if cleaned_row:
-                    records.append(cleaned_row)
-                else:
-                    skipped_rows += 1
+                    records_batch.append(cleaned_row)
+
+                if len(records_batch) >= BATCH_SIZE:
+                    yield records_batch  # ✅ Yield batch instead of keeping in memory
+                    records_batch = []  # ✅ Reset batch
+
+            # ✅ Yield remaining records
+            if records_batch:
+                yield records_batch
 
             logger.info(
-                f"✅ CSV processing completed: {total_rows} rows read, {len(records)} valid, {skipped_rows} skipped.")
-            return records
+                f"✅ CSV processing completed: {total_rows} rows read, {total_rows - skipped_rows} valid, {skipped_rows} skipped.")
 
         except Exception as e:
             logger.exception(f"❌ Error processing CSV file: {str(e)}")
             raise
 
     @staticmethod
-    def validate_and_clean(row, logger) -> Optional[dict[Any, Any]]:
+    def validate_and_clean(row: Dict[str, str], logger) -> Optional[Dict[str, Any]]:
         """
         Validates and cleans a single row from the CSV.
 
         Args:
-            row (dict): A dictionary representing a CSV row
-            logger (Logger): Logger instance
+            row (dict): A dictionary representing a CSV row.
+            logger (Logger): Logger instance.
 
         Returns:
-            dict or None: Cleaned record or None if invalid
+            dict or None: Cleaned record or None if invalid.
 
         Note:
-            Required fields are: product_id, customer_id, amount, date
+            Required fields: product_id, customer_id, amount, date.
         """
         try:
-            # Check for required fields
-            required_fields = ["product_id", "customer_id", "amount", "date"]
-            missing_fields = [field for field in required_fields
-                              if field not in row or not row[field].strip()]
+            required_fields = ["Product", "Customer ID", "Total Sales", "Quantity", "Payment Method", "Price","Date"]
+            missing_fields = [field for field in required_fields if not row.get(field, "").strip()]
 
             if missing_fields:
-                logger.warning(f"⚠️ Skipping row due to missing fields ({missing_fields}): {json.dumps(row)}")
+                logger.warning(f"⚠️ Skipping row due to missing fields {missing_fields}: {json.dumps(row)}")
                 return None
 
-            # Standardize & clean values
-            cleaned_row = row.copy()  # Create a copy to avoid modifying the original
-            cleaned_row["product_id"] = row["product_id"].strip()
-            cleaned_row["customer_id"] = row["customer_id"].strip()
-            cleaned_row["amount"] = CSVProcessor.validate_numeric(row["amount"], logger)
-            cleaned_row["date"] = CSVProcessor.standardize_date(row["date"], logger)
+            # ✅ Standardize & clean values
+            cleaned_row = {
+                "Product": row["Product"].strip(),
+                "Customer ID": row["Customer ID"].strip(),
+                "Total Sales": CSVProcessor.validate_numeric(row["Total Sales"], logger),
+                "Price": CSVProcessor.validate_numeric(row["Price"], logger),
+                "Quantity": CSVProcessor.validate_numeric(row["Quantity"], logger),
+                "Date": CSVProcessor.standardize_date(row["Date"], logger),
+                "Payment Method": row["Payment Method"].strip(),
+            }
 
             return cleaned_row
 
@@ -141,16 +137,16 @@ class CSVProcessor:
             return None
 
     @staticmethod
-    def validate_numeric(value, logger):
+    def validate_numeric(value: str, logger) -> float:
         """
         Validates and converts numeric fields.
 
         Args:
-            value (str): Raw numeric value
-            logger (Logger): Logger instance
+            value (str): Raw numeric value.
+            logger (Logger): Logger instance.
 
         Returns:
-            float: Validated number or 0.0 if invalid
+            float: Validated number or 0.0 if invalid.
         """
         try:
             return float(value.strip())
@@ -159,21 +155,20 @@ class CSVProcessor:
             return 0.0  # Default fallback value
 
     @staticmethod
-    def standardize_date(value, logger):
+    def standardize_date(value: str, logger) -> Optional[str]:
         """
         Standardizes date format to YYYY-MM-DD.
 
         Args:
-            value (str): Raw date value
-            logger (Logger): Logger instance
+            value (str): Raw date value.
+            logger (Logger): Logger instance.
 
         Returns:
-            str: Standardized date in YYYY-MM-DD format or None if invalid
+            str: Standardized date in YYYY-MM-DD format or None if invalid.
 
         Note:
-            Supports multiple input formats: YYYY-MM-DD, DD-MM-YYYY, MM/DD/YYYY, DD/MM/YYYY
+            Supports multiple input formats: YYYY-MM-DD, DD-MM-YYYY, MM/DD/YYYY, DD/MM/YYYY.
         """
-        # Common date formats to try
         date_formats = ["%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%Y"]
 
         for fmt in date_formats:
