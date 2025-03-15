@@ -185,6 +185,67 @@ class GatewayTimeout(Base5XXError):
     def __init__(self, errors: List[Any], message="Gateway timeout.", is_custom_error=False):
         super().__init__(errors, message, is_custom_error)
 
+# file_processor/om_core/exceptions.py
+
+# file_processor/om_core/exceptions.py
+
+class OmniInsightsException(Exception):
+    """Base Exception for Omni Insights with additional debugging details."""
+
+    def __init__(self, message, file_name=None, business_region=None, company=None, s3_key=None, error_code=None):
+        """
+        Initialize an exception with additional debugging details.
+
+        :param message: Error message.
+        :param file_name: Name of the file that caused the error (optional).
+        :param business_region: Business region (optional).
+        :param company: Company name (optional).
+        :param s3_key: Full S3 path of the file (optional).
+        :param error_code: Optional error code for classification.
+        """
+        self.file_name = file_name
+        self.business_region = business_region
+        self.company = company
+        self.s3_key = s3_key
+        self.error_code = error_code
+        super().__init__(self.format_message(message))
+
+    def format_message(self, message):
+        """Formats the error message to include extra debugging context."""
+        details = [message]
+        if self.error_code:
+            details.append(f"Error Code: {self.error_code}")
+        if self.file_name:
+            details.append(f"File: {self.file_name}")
+        if self.business_region:
+            details.append(f"Region: {self.business_region}")
+        if self.company:
+            details.append(f"Company: {self.company}")
+        if self.s3_key:
+            details.append(f"S3 Path: {self.s3_key}")
+        return " | ".join(details)
+
+
+class InvalidS3EventException(OmniInsightsException):
+    """Raised when an S3 event format is invalid."""
+    pass
+
+class MetadataExtractionException(OmniInsightsException):
+    """Raised when metadata extraction from the S3 event fails."""
+    pass
+
+class QueueProcessingException(OmniInsightsException):
+    """Raised when there is an error processing the queue."""
+    pass
+
+class AWSBatchSubmissionException(OmniInsightsException):
+    """Raised when AWS Batch job submission fails."""
+    pass
+
+class LambdaExecutionException(OmniInsightsException):
+    """Raised when a Lambda function encounters an unexpected error."""
+    pass
+
 HTTP_ERRORS_CLASS_MAP = {
     BadRequestError.STATUS_CODE: BadRequestError,
     ForbiddenError.STATUS_CODE: ForbiddenError,
