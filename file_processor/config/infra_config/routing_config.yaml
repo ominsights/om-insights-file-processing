@@ -16,6 +16,13 @@ queues:
     name: om-insights-marketing-queue-dev
     url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-marketing-queue-dev
 
+dynamodb:
+  routing_metadata:
+    table_name: routing-metadata
+  processing_results:
+    table_name: processing-results
+
+
 lambda:
   memory_size: 512
   timeout_seconds: 30

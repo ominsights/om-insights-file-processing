@@ -2,6 +2,7 @@ import os
 
 from dependency_injector import providers, containers
 
+from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from file_processor.adapters.sqs_adapter import SQSAdapter
 from file_processor.om_core.core_container import CoreContainer
 from file_processor.services.routing_service.routing_service import RoutingService
@@ -21,10 +22,16 @@ class RoutingContainer(CoreContainer):
         config=routing_config,  # Uses Routing Lambda's specific config
         logger=CoreContainer.logger
     )
-
+    dynamo_repository = providers.Singleton(
+        DynamoRepository,
+        dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,  # 🔹 Now using AWSClientProvider
+        config=routing_config,
+        logger=CoreContainer.logger
+    )
     # ✅ Routing Service (Only available for this Lambda)
     routing_service = providers.Singleton(
         RoutingService,
+        dynamo_repository=dynamo_repository,
         sqs_adapter=sqs_adapter,
         config=routing_config,
         logger=CoreContainer.logger
