@@ -37,3 +37,9 @@ lambda_functions:
     sqs_queue_name: marketing  # ✅ exactly matches routing_config.yaml keys
     handler: "file_processor.src.processing_lambdas.marketing.marketing_lambda.lambda_handler"
     provisioned_concurrency: 0
+
+dynamodb:
+  routing_metadata:
+    table_name: routing-metadata
+  processing_results:
+    table_name: processing-results

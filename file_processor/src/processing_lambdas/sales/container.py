@@ -11,7 +11,7 @@ class SalesWorkerContainer(CoreContainer):
     """Sales Worker Lambda-specific container, extending core utilities."""
     sales_config = providers.Configuration()
     # Load configuration
-    sales_config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'lambda_config.yaml'))
+    sales_config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config', 'lambda_config.yaml'))
 
     # ✅ Sales-Specific Dependencies
     s3_adapter = providers.Singleton(
@@ -31,5 +31,6 @@ class SalesWorkerContainer(CoreContainer):
         SalesProcessorService,
         s3_adapter=s3_adapter,
         dynamo_repository=dynamo_repository,
+        config=sales_config,
         logger=CoreContainer.logger
     )

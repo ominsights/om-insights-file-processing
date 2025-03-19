@@ -11,9 +11,10 @@ from datetime import datetime
 class SalesProcessorService:
     """Service to process sales data from S3 with enhanced exception handling."""
 
-    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository, logger: Logger):
+    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,config: dict, logger: Logger):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
+        self.config = config
         self.logger = logger
         self.max_retries = 2  # ✅ Retries for transient errors
 
@@ -33,6 +34,7 @@ class SalesProcessorService:
         try:
             # ✅ Extract necessary fields (No validation needed, already ensured by Pydantic)
             bucket_name = sqs_body.bucket
+            event_time = sqs_body.event_time  # Log event time for debugging
             file_key = sqs_body.s3_key
             file_format_type = sqs_body.file_format
             dep_data_type = sqs_body.data_type
@@ -54,7 +56,7 @@ class SalesProcessorService:
             if not structured_data:
                 raise ValueError(f"❌ No valid records found in file {file_key}")
 
-            self.process_and_store_data(structured_data, dep_data_type, business_id, business_region, subscription_type,status)
+            self.process_and_store_data(structured_data, event_time, dep_data_type, business_id, business_region, subscription_type,status)
             return {"status": "Success", "message": f"Processed records"}
 
         except ValueError as ve:
@@ -85,7 +87,7 @@ class SalesProcessorService:
             "status": {"S": status}  # ✅ Default to "pending"
         }
 
-    def process_and_store_data(self, structured_data, dep_data_type: str, business_id: str, business_region: str,
+    def process_and_store_data(self, structured_data, event_time, dep_data_type: str, business_id: str, business_region: str,
                                subscription_type: str, status: str):
         """
         Processes structured data in batches & stores it in DynamoDB using batch writes.
@@ -118,6 +120,12 @@ class SalesProcessorService:
                 failed_records += self.repository.batch_write_items(table_name, batch_items)
                 total_records += len(batch_items)
 
+        # ✅ Determine the final status
+        final_status = "Processed" if failed_records == 0 else "Partially Processed"
+        # ✅ Ensure event_time is a string before passing it
+        if isinstance(event_time, datetime):
+            event_time = event_time.isoformat()
+        self.update_routing_metadata_status(business_id, event_time, status=final_status)
         self.logger.info(
             f"✅ Successfully stored {total_records - failed_records} records in {table_name}, {failed_records} failed.")
 
@@ -143,3 +151,33 @@ class SalesProcessorService:
                 time.sleep(delay * (2 ** attempt))  # Exponential backoff
                 attempt += 1
         raise Exception(f"❌ Max retries exceeded for {operation_name}")
+
+    def update_routing_metadata_status(self, business_id: str, event_time: str, status: str):
+        """
+        Updates the status of the processed file in routing-metadata.
+
+        Args:
+            business_id (str): Unique business identifier.
+            event_time (str | datetime): The exact event timestamp.
+            status (str): New status to update (e.g., "Processed", "Partially Processed").
+        """
+        try:
+            # ✅ Ensure `event_time` is a string (convert if needed)
+            if isinstance(event_time, datetime):
+                event_time = event_time.isoformat()  # Convert datetime to string
+
+            # Safely get the table name from config, with fallback to "routing-metadata"
+            try:
+                routing_table_name = self.config["dynamodb"]["routing_metadata"]["table_name"]
+            except (KeyError, TypeError):
+                routing_table_name = "routing-metadata"
+
+            self.repository.update_metadata_status(
+                business_id=business_id,
+                event_time=event_time,  # ✅ Always pass as string
+                new_status=status,
+                table_name=routing_table_name
+            )
+            self.logger.info(f"✅ Updated routing-metadata status to '{status}' for {business_id} at {event_time}")
+        except Exception as e:
+            self.logger.error(f"❌ Failed to update routing-metadata status for {business_id}: {str(e)}", exc_info=True)

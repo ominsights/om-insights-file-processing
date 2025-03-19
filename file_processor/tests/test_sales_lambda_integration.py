@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -6,7 +8,10 @@ import pytest
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
 from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
 from file_processor.om_core.utils.logging.logger import logger
-
+# ✅ Ensure sys.path includes the project root for module resolution
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+if project_root not in sys.path:
+    sys.path.append(project_root)
 @pytest.fixture(scope="session", autouse=True)
 def initialize_container():
     """Fixture to properly initialize and wire the DI container once per test session."""
