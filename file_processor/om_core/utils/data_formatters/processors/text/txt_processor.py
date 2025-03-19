@@ -1,60 +1,65 @@
-from typing import Dict, Any, Union, SupportsIndex, List
+from typing import Dict, Any
 
+from file_processor.adapters.s3_adapter import S3Adapter
+from file_processor.om_core.utils.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.om_core.utils.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
 
 
 class TXTProcessor:
-    """Processor for handling TXT files with preprocessing before chunking."""
+    """Processes text files efficiently and applies Spacy NLP processing after text cleaning."""
 
-    def process(self, bucket_name: str, file_key: str, dep_data_type: str, s3_adapter, logger) -> Dict[str, Any]:
+    def __init__(self, s3_adapter: S3Adapter, logger):
+        self.s3_adapter = s3_adapter
+        self.logger = logger
+
+    def process(self, bucket_name: str, file_key: str, dep_data_type: str) -> Dict[str, Any]:
         """
-        Process a TXT file from S3.
+        Processes a TXT file from S3, applies cleaning, and runs Spacy NLP processing.
 
         Args:
             bucket_name: S3 bucket name
             file_key: S3 file key
-            dep_data_type: Type of data being processed
-            s3_adapter: Adapter for S3 operations
-            logger: Logger instance
+            dep_data_type: Type of data being processed (e.g., reviews, FAQs)
 
         Returns:
-            Processed text data as a dictionary
+            Dictionary containing structured NLP processed data.
         """
         try:
-            logger.info(f"Downloading TXT file {file_key} from bucket {bucket_name}")
-            text_content = s3_adapter.get_file_content(bucket_name, file_key)  # Fetch file from S3
+            self.logger.info(f"Processing {file_key} from {bucket_name}")
 
-            if not text_content:
-                raise ValueError("File content is empty")
+            # Read text file efficiently (chooses streaming vs. full read based on size)
+            text_content = self.s3_adapter.get_file_content(bucket_name, file_key)
 
-            # Preprocess text before chunking
-            logger.info("Preprocessing text content")
+            # Preprocess raw text (cleaning, normalization, number conversions)
             cleaned_text = TextPreprocessor.preprocess(text_content)
-            # TODO: add spacy model here for better NLP
-            # Chunking Logic (512-1024 words per segment)
-            chunks = self.chunk_text(cleaned_text, chunk_size=768)  # Middle-ground size
+
+            # Chunk large text into 1MB manageable batches (with overlap for context)
+            text_batches = self.chunk_text(cleaned_text, chunk_size=1_000_000, overlap=50)
+
+            # Process text with Spacy (NER, POS, Sentence Segmentation)
+            processed_data = SpacyProcessor.process(text_batches)
 
             return {
                 "file_key": file_key,
                 "bucket_name": bucket_name,
-                "chunks": chunks
+                "structured_data": processed_data
             }
 
         except Exception as e:
-            logger.error(f"Error processing TXT file {file_key}: {str(e)}")
+            self.logger.error(f"Error processing TXT file {file_key}: {str(e)}")
             raise
 
-    def chunk_text(self, text: str, chunk_size: int = 768) -> List[str]:
+    def chunk_text(self, text: str, chunk_size: int = 1_000_000, overlap: int = 50) -> list:
         """
-        Splits the text into chunks of specified size.
+        Splits text into ~1MB chunks while maintaining 50-word overlap to preserve entity context.
 
         Args:
-            text: The text to split into chunks
-            chunk_size: The size of each chunk in words
+            text: Full cleaned text
+            chunk_size: Size of each chunk in characters (default ~1MB)
+            overlap: Number of words to overlap between chunks (default 50)
 
         Returns:
-            A list of text chunks
+            List of text chunks.
         """
         words = text.split()
-        # Type ignore comment to suppress the warning
-        return [" ".join(words[i: i + chunk_size]) for i in range(0, len(words), chunk_size)]  # type: ignore
+        return [" ".join(words[i: i + chunk_size]) for i in range(0, len(words), chunk_size - overlap)]  # type: ignore
