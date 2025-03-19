@@ -1,10 +1,14 @@
-# AWS & infra
+# ---------------------------
+# ✅ AWS & Infrastructure
+# ---------------------------
 aws-cdk-lib==2.87.0
 constructs>=10.0.0,<11.0.0
 boto3>=1.24.0
 aws-lambda-powertools~=3.7.0
 
-# Utilities
+# ---------------------------
+# ✅ Utilities & API Framework
+# ---------------------------
 requests==2.32.0
 pydantic~=1.10.21
 pytest~=8.3.4
@@ -14,21 +18,40 @@ flake8==3.9.2
 fastapi~=0.68.0
 mangum~=0.19.0
 
-# >>> Comment out or remove the heavy AI dependencies if they are now in the layer:
+# ---------------------------
+# ✅ Data Science & AI
+# ---------------------------
 numpy~=1.22.4
 pandas~=2.2.3
-sentence-transformers~=3.4.1
-scikit-learn~=1.6.1
-fuzzywuzzy~=0.18.0
-python-Levenshtein~=0.25.1
+scikit-learn~=1.6.1  # Required for custom ML models
+sentence-transformers~=3.4.1  # For embedding-based search (if needed)
+fuzzywuzzy~=0.18.0  # For fuzzy text matching
+python-Levenshtein~=0.25.1  # Required for fuzzy matching
 
-# NLP and Text Processing
-beautifulsoup4  # For HTML tag removal
-lxml  # Required parser for BeautifulSoup
-langdetect  # Detect language before processing
-textblob  # For spell checking
-symspellpy  # More advanced spell correction (optional)
-inflect  # Convert numbers to words
-# Regular expressions and parsing
-html5lib  # Alternative parser for BeautifulSoup
-regex  # Advanced regular expressions
+# ---------------------------
+# ✅ NLP and Text Processing
+# ---------------------------
+beautifulsoup4~=4.12.3  # For HTML tag removal
+lxml~=4.9.3  # Required parser for BeautifulSoup
+html5lib~=1.1  # Alternative parser for BeautifulSoup
+langdetect~=1.0.9  # Detect language before processing
+textblob~=0.17.1  # For spell checking & sentiment analysis (baseline)
+symspellpy~=6.7.7  # More advanced spell correction (optional)
+inflect~=6.0.2  # Convert numbers to words
+regex~=2024.2.12  # Advanced regular expressions
+
+# ---------------------------
+# ✅ Spacy for Named Entity Recognition (NER)
+# ---------------------------
+spacy~=3.7.2  # Core NLP library
+#spacy-lookups-data~=1.0.5  # Extra linguistic data for better performance
+# Pretrained Spacy Model (Auto-downloaded in the code)
+# python -m spacy download en_core_web_sm
+
+# ---------------------------
+# ✅ Additional Libraries for Future Custom Model Training (Comment Out for Lambda)
+# ---------------------------
+#torch~=2.1.0  # Required for training custom NER models (PyTorch-based)
+#transformers~=4.41.1  # HuggingFace Transformers (for fine-tuning models)
+#datasets~=2.19.2  # HuggingFace Datasets (for pretraining custom sentiment/NER)
+#evaluate~=0.4.1  # Model evaluation for custom ML pipelines

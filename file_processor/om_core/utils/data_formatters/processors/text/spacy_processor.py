@@ -1,62 +1,68 @@
 import os
-
 import spacy
 from typing import List, Dict, Any
 
-# EFS Paths
+# EFS Paths (Future-ready for custom models)
 EFS_MODEL_DIR = "/mnt/efs/models/spacy"
-MODEL_NAME = "en_core_web_sm"  # Change to a larger model if needed
-MODEL_PATH = f"{EFS_MODEL_DIR}/{MODEL_NAME}"
+DEFAULT_MODEL_NAME = "en_core_web_sm"
+CUSTOM_MODEL_NAME = "custom_ner_model"  # Placeholder for future trained NER model
+MODEL_PATH = f"{EFS_MODEL_DIR}/{DEFAULT_MODEL_NAME}"
+CUSTOM_MODEL_PATH = f"{EFS_MODEL_DIR}/{CUSTOM_MODEL_NAME}"
 
 class SpacyProcessor:
-    """Handles Spacy-based NLP processing including NER, POS, and Sentence Segmentation."""
+    """Handles Spacy-based NLP processing, supporting default & custom NER models."""
 
     @staticmethod
-    def ensure_model_downloaded():
+    def ensure_model_downloaded(model_path: str, model_name: str):
         """Ensure Spacy model exists in EFS. If not, download it."""
-        if os.path.exists(MODEL_PATH):
-            print(f"✅ Spacy model found in EFS: {MODEL_PATH}")
+        if os.path.exists(model_path):
+            print(f"✅ Spacy model found in EFS: {model_path}")
             return True
         else:
-            print(f"⚠️ Spacy model not found in EFS: {MODEL_PATH}. Downloading...")
-            os.makedirs(MODEL_PATH, exist_ok=True)  # Ensure directory exists
-            os.system(f"python -m spacy download {MODEL_NAME} --direct -o {MODEL_PATH}")  # Download model
-            print(f"✅ Spacy model downloaded & saved to: {MODEL_PATH}")
-            return os.path.exists(MODEL_PATH)  # Verify download success
+            print(f"⚠️ Spacy model not found in EFS: {model_path}. Downloading...")
+            os.makedirs(model_path, exist_ok=True)
+            os.system(f"python -m spacy download {model_name} --direct -o {model_path}")
+            print(f"✅ Spacy model downloaded & saved to: {model_path}")
+            return os.path.exists(model_path)
 
     @staticmethod
-    def get_spacy_model():
-        """Lazy-loads Spacy model from EFS (or local)."""
+    def get_spacy_model(custom: bool = False):
+        """Lazy-loads either the default or a custom Spacy model."""
+        model_path = CUSTOM_MODEL_PATH if custom else MODEL_PATH
+        model_name = CUSTOM_MODEL_NAME if custom else DEFAULT_MODEL_NAME
+
         if not hasattr(SpacyProcessor, "model"):
-            if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):  # Running in AWS Lambda
-                if SpacyProcessor.ensure_model_downloaded():
-                    print(f"✅ Loading Spacy model from EFS: {MODEL_PATH}")
-                    SpacyProcessor.model = spacy.load(MODEL_PATH, disable=["textcat"])  # Load from EFS
+            if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+                if SpacyProcessor.ensure_model_downloaded(model_path, model_name):
+                    print(f"✅ Loading {'Custom' if custom else 'Default'} Spacy model from EFS: {model_path}")
+                    SpacyProcessor.model = spacy.load(model_path, disable=["textcat"])
                 else:
-                    raise FileNotFoundError(f"❌ Spacy model not found in EFS: {MODEL_PATH}")
+                    raise FileNotFoundError(f"❌ Spacy model not found in EFS: {model_path}")
             else:
-                # ✅ Running locally (fallback to local model path)
-                print(f"✅ Running locally, loading Spacy model from default path")
-                SpacyProcessor.model = spacy.load(MODEL_NAME, disable=["textcat"])  # Load locally
+                # Running locally (fallback to local Spacy model)
+                print(f"✅ Running locally, loading {'Custom' if custom else 'Default'} Spacy model")
+                SpacyProcessor.model = spacy.load(model_name, disable=["textcat"])
+
         return SpacyProcessor.model
 
     @staticmethod
-    def process(text_batches: List[str]) -> List[Dict[str, Any]]:
+    def process(text_batches: List[str], use_custom_ner: bool = False) -> Dict[str, Any]:
         """
         Processes text batches with Spacy NLP pipeline (NER, POS, Sentence Segmentation).
 
         Args:
             text_batches: List of text chunks (~1MB each)
+            use_custom_ner: Whether to use a custom trained Spacy NER model
 
         Returns:
             List of structured processed data for each batch.
         """
-        nlp = SpacyProcessor.get_spacy_model()
+        nlp = SpacyProcessor.get_spacy_model(custom=use_custom_ner)
 
         structured_data = []
-        batch_id = 0  # Track batch order
+        batch_id = 0
 
-        for doc in nlp.pipe(text_batches, batch_size=10):  # Parallel processing
+        for doc in nlp.pipe(text_batches, batch_size=10):
             batch_id += 1
             structured_data.append({
                 "batch_id": batch_id,
