@@ -16,7 +16,6 @@ class SalesProcessorService:
         self.repository = dynamo_repository
         self.config = config
         self.logger = logger
-        self.max_retries = 2  # ✅ Retries for transient errors
 
     def process_sales_data(self, sqs_body: SQSMessage):
         """
@@ -50,7 +49,7 @@ class SalesProcessorService:
                     bucket_name, file_key, file_format_type, dep_data_type, self.s3_adapter, self.logger
                 ),
                 "DataFormatter.process_file",
-                max_attempts=self.max_retries
+                max_attempts=2
             )
 
             if not structured_data:

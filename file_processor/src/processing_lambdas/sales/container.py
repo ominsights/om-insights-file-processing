@@ -12,7 +12,7 @@ class SalesWorkerContainer(CoreContainer):
     sales_config = providers.Configuration()
     # Load configuration
     sales_config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config', 'lambda_config.yaml'))
-
+    print("Loaded Config:", sales_config())
     # ✅ Sales-Specific Dependencies
     s3_adapter = providers.Singleton(
         S3Adapter,
