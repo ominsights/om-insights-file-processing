@@ -21,3 +21,14 @@ sentence-transformers~=3.4.1
 scikit-learn~=1.6.1
 fuzzywuzzy~=0.18.0
 python-Levenshtein~=0.25.1
+
+# NLP and Text Processing
+beautifulsoup4  # For HTML tag removal
+lxml  # Required parser for BeautifulSoup
+langdetect  # Detect language before processing
+textblob  # For spell checking
+symspellpy  # More advanced spell correction (optional)
+inflect  # Convert numbers to words
+# Regular expressions and parsing
+html5lib  # Alternative parser for BeautifulSoup
+regex  # Advanced regular expressions
