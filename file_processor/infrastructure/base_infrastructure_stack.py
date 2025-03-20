@@ -90,13 +90,14 @@ class BaseInfrastructureStack(Stack):
     # ------------------------------------------------------------------------------------
     # HELPER METHODS FOR RESOURCE CREATION
     # ------------------------------------------------------------------------------------
-    def _create_vpc(self) -> ec2.IVpc:
-        """Create a VPC with public & private subnets."""
-        return ec2.Vpc(
+    def _create_vpc(self) -> ec2.Vpc:
+        """Create a cost-effective VPC with private subnets and VPC Endpoints (no NAT Gateway)."""
+
+        vpc = ec2.Vpc(
             self,
             "OmInsightsVpc",
             max_azs=2,
-            nat_gateways=0,  # No NAT Gateway to avoid charges
+            nat_gateways=0,  # ❌ No NAT Gateway (Cost-saving)
             subnet_configuration=[
                 ec2.SubnetConfiguration(
                     name="PublicSubnet",
@@ -105,11 +106,38 @@ class BaseInfrastructureStack(Stack):
                 ),
                 ec2.SubnetConfiguration(
                     name="PrivateSubnet",
-                    subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
+                    subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,  # ✅ Private subnet for Lambdas & EFS
                     cidr_mask=24
                 ),
             ]
         )
+
+        # ✅ Gateway Endpoints (Free, optimized for high-speed access)
+        vpc.add_gateway_endpoint(
+            "S3Endpoint",
+            service=ec2.GatewayVpcEndpointAwsService.S3
+        )
+        vpc.add_gateway_endpoint(
+            "DynamoDBEndpoint",
+            service=ec2.GatewayVpcEndpointAwsService.DYNAMODB
+        )
+
+        # ✅ Interface Endpoints (Use service names as strings)
+        interface_endpoints = {
+            "LambdaEndpoint": "lambda",
+            "EcrApiEndpoint": "ecr.api",
+            "EcrDkrEndpoint": "ecr.dkr",
+            "SqsEndpoint": "sqs",
+            "SsmEndpoint": "ssm",
+            "CloudWatchLogsEndpoint": "logs",
+            "SecretsManagerEndpoint": "secretsmanager",
+            "KMSEndpoint": "kms"
+        }
+
+        for endpoint_name, service_name in interface_endpoints.items():
+            vpc.add_interface_endpoint(endpoint_name, service=ec2.InterfaceVpcEndpointAwsService(service_name))
+
+        return vpc
 
     def _create_s3_bucket(self) -> s3.IBucket:
         """Create or import an S3 bucket for file uploads."""

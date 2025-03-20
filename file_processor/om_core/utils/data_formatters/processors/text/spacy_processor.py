@@ -1,49 +1,93 @@
 import os
 import spacy
+import boto3
+import tarfile
 from typing import List, Dict, Any
 
-# EFS Paths (Future-ready for custom models)
-EFS_MODEL_DIR = "/mnt/efs/models/spacy"
-DEFAULT_MODEL_NAME = "en_core_web_sm"
-CUSTOM_MODEL_NAME = "custom_ner_model"  # Placeholder for future trained NER model
-MODEL_PATH = f"{EFS_MODEL_DIR}/{DEFAULT_MODEL_NAME}"
-CUSTOM_MODEL_PATH = f"{EFS_MODEL_DIR}/{CUSTOM_MODEL_NAME}"
 
 class SpacyProcessor:
-    """Handles Spacy-based NLP processing, supporting default & custom NER models."""
+    """Handles Spacy model loading, ensuring best performance with EFS."""
+
+    # ✅ EFS Paths (Future-ready for multiple models)
+    EFS_MODEL_DIR = "/mnt/efs/models/spacy"
+    DEFAULT_MODEL_NAME = "en_core_web_sm"
+    CUSTOM_MODEL_NAME = "custom_ner_model"  # Placeholder for future trained NER model
+
+    # ✅ Model Storage Paths in EFS
+    MODEL_PATH = f"{EFS_MODEL_DIR}/{DEFAULT_MODEL_NAME}"
+    CUSTOM_MODEL_PATH = f"{EFS_MODEL_DIR}/{CUSTOM_MODEL_NAME}"
+
+    # ✅ S3 Paths for Initial Model Fetch
+    S3_BUCKET_NAME = "om-insights-model-uploads"
+    S3_MODEL_KEY = f"spacy-models/{DEFAULT_MODEL_NAME}.tar.gz"
+    S3_CUSTOM_MODEL_KEY = f"spacy-models/{CUSTOM_MODEL_NAME}.tar.gz"
+
+    # ✅ Cache for Loaded Models (Thread-Safe)
+    model_cache = {}
 
     @staticmethod
-    def ensure_model_downloaded(model_path: str, model_name: str):
-        """Ensure Spacy model exists in EFS. If not, download it."""
+    def ensure_model_downloaded(model_path: str, model_name: str, s3_key: str):
+        """Ensures that a Spacy model exists in EFS. If missing, downloads from S3."""
         if os.path.exists(model_path):
-            print(f"✅ Spacy model found in EFS: {model_path}")
+            print(f"✅ Spacy model already exists in EFS: {model_path}")
+            return True
+
+        print(f"⚠️ Spacy model missing in EFS: {model_path}. Fetching from S3...")
+        os.makedirs(model_path, exist_ok=True)
+
+        # ✅ Fetch from S3 & Extract to EFS
+        if SpacyProcessor.download_from_s3(s3_key, model_path):
+            print(f"✅ Model successfully copied from S3 to EFS: {model_path}")
             return True
         else:
-            print(f"⚠️ Spacy model not found in EFS: {model_path}. Downloading...")
-            os.makedirs(model_path, exist_ok=True)
-            os.system(f"python -m spacy download {model_name} --direct -o {model_path}")
-            print(f"✅ Spacy model downloaded & saved to: {model_path}")
-            return os.path.exists(model_path)
+            raise FileNotFoundError(f"❌ Spacy model download failed: {model_name}")
+
+    @staticmethod
+    def download_from_s3(s3_key: str, destination: str):
+        """Downloads and extracts a Spacy model from S3 to EFS."""
+        s3 = boto3.client("s3")
+        tar_path = f"{destination}.tar.gz"
+
+        try:
+            print(f"⏳ Downloading {s3_key} from S3...")
+            s3.download_file(SpacyProcessor.S3_BUCKET_NAME, s3_key, tar_path)
+
+            # ✅ Extract model into EFS
+            print(f"⏳ Extracting model to {destination}...")
+            with tarfile.open(tar_path, "r:gz") as tar:
+                tar.extractall(destination)
+
+            os.remove(tar_path)  # ✅ Clean up extracted archive
+            print(f"✅ Model extracted successfully!")
+            return True
+        except Exception as e:
+            print(f"❌ Error downloading model from S3: {str(e)}")
+            return False
 
     @staticmethod
     def get_spacy_model(custom: bool = False):
         """Lazy-loads either the default or a custom Spacy model."""
-        model_path = CUSTOM_MODEL_PATH if custom else MODEL_PATH
-        model_name = CUSTOM_MODEL_NAME if custom else DEFAULT_MODEL_NAME
+        model_path = SpacyProcessor.CUSTOM_MODEL_PATH if custom else SpacyProcessor.MODEL_PATH
+        model_name = SpacyProcessor.CUSTOM_MODEL_NAME if custom else SpacyProcessor.DEFAULT_MODEL_NAME
+        s3_key = SpacyProcessor.S3_CUSTOM_MODEL_KEY if custom else SpacyProcessor.S3_MODEL_KEY
 
-        if not hasattr(SpacyProcessor, "model"):
-            if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-                if SpacyProcessor.ensure_model_downloaded(model_path, model_name):
-                    print(f"✅ Loading {'Custom' if custom else 'Default'} Spacy model from EFS: {model_path}")
-                    SpacyProcessor.model = spacy.load(model_path, disable=["textcat"])
-                else:
-                    raise FileNotFoundError(f"❌ Spacy model not found in EFS: {model_path}")
+        if model_name in SpacyProcessor.model_cache:
+            return SpacyProcessor.model_cache[model_name]  # ✅ Return cached model if available
+
+        # ✅ Load from EFS (If Running Inside Lambda)
+        if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+            if SpacyProcessor.ensure_model_downloaded(model_path, model_name, s3_key):
+                print(f"✅ Loading {'Custom' if custom else 'Default'} Spacy model from EFS: {model_path}")
+                SpacyProcessor.model_cache[model_name] = spacy.load(model_path, disable=["textcat"])
             else:
-                # Running locally (fallback to local Spacy model)
-                print(f"✅ Running locally, loading {'Custom' if custom else 'Default'} Spacy model")
-                SpacyProcessor.model = spacy.load(model_name, disable=["textcat"])
+                raise FileNotFoundError(f"❌ Spacy model not found in EFS: {model_path}")
 
-        return SpacyProcessor.model
+        else:
+            # ✅ Running Locally - Load Default Model
+            print(f"✅ Running locally, loading {'Custom' if custom else 'Default'} Spacy model")
+            SpacyProcessor.model_cache[model_name] = spacy.load(model_name, disable=["textcat"])
+
+        return SpacyProcessor.model_cache[model_name]
 
     @staticmethod
     def process(text_batches: List[str], use_custom_ner: bool = False) -> Dict[str, Any]:
