@@ -2,6 +2,7 @@ from typing import Dict, Any
 from file_processor.adapters.s3_adapter import S3Adapter
 from file_processor.om_core.utils.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.om_core.utils.data_formatters.processors.text.sentiment_processor import SentimentProcessor
+from file_processor.om_core.utils.data_formatters.processors.text.tfidf_processor import TFIDFProcessor
 from file_processor.om_core.utils.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
 
 class TXTProcessor:
@@ -11,10 +12,10 @@ class TXTProcessor:
         self.s3_adapter = s3_adapter
         self.logger = logger
 
-    def process(self, bucket_name: str, file_key: str, dep_data_type: str, use_custom_ner: bool = False) -> Dict[str, Any]:
+    def process(self, bucket_name: str, file_key: str, dep_data_type: str,subscription: str, use_custom_ner: bool = False) -> Dict[str, Any]:
         """Processes a TXT file from S3, applies cleaning, runs Spacy NLP & Sentiment Analysis."""
         try:
-            self.logger.info(f"Processing {file_key} from {bucket_name}")
+            self.logger.info(f"Processing {file_key} from {bucket_name} with subscription: {subscription}")
 
             text_content = self.s3_adapter.get_file_content(bucket_name, file_key)
             cleaned_text = TextPreprocessor.preprocess(text_content)
@@ -23,11 +24,26 @@ class TXTProcessor:
             structured_data = SpacyProcessor.process(text_batches, use_custom_ner)
             sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)
 
+            # Apply NLP logic based on subscription type
+            if subscription == "basic":
+                # ✅ TF-IDF for keyword extraction (fast & simple)
+                keywords = TFIDFProcessor.extract_keywords(text_batches)
+            elif subscription == "pro":
+                # ✅ TF-IDF + Spacy NER prioritization (More accurate)
+                tfidf_keywords = TFIDFProcessor.extract_keywords(text_batches)
+                ner_keywords = {ent["text"] for batch in structured_data["structured_batches"] for ent in batch["named_entities"]}
+                keywords = {**tfidf_keywords, **ner_keywords}  # Combine both
+            elif subscription == "premium":
+                # 🚀 Future Placeholder: BERT-based semantic keyword extraction
+                keywords = ["TODO: Future BERT-based keyword extraction"]
+            else:
+                raise ValueError(f"Invalid subscription type: {subscription}")
             return {
                 "file_key": file_key,
                 "bucket_name": bucket_name,
                 "structured_data": structured_data,
-                "sentiment_analysis": sentiment_analysis
+                "sentiment_analysis": sentiment_analysis,
+                "keywords": list(keywords)  # Convert set to list for JSON serialization
             }
 
         except Exception as e:

@@ -46,7 +46,7 @@ class SalesProcessorService:
             # ✅ Attempt file retrieval & processing with retries
             structured_data = self._retry_operation(
                 lambda: DataFormatter.process_file(
-                    bucket_name, file_key, file_format_type, dep_data_type, self.s3_adapter, self.logger
+                    bucket_name, file_key, file_format_type, dep_data_type,subscription_type, self.s3_adapter, self.logger
                 ),
                 "DataFormatter.process_file",
                 max_attempts=2

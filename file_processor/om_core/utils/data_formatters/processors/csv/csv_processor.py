@@ -17,7 +17,7 @@ class CSVProcessor:
     - Uses a generator (`yield`) to avoid memory overload.
     """
 
-    def process(self, bucket_name, file_key, dep_data_type, s3_adapter, logger):
+    def process(self, bucket_name, file_key, dep_data_type, subscription_type, s3_adapter, logger):
         """
         Process method to conform to the processor interface expected by ProcessorFactory.
 
@@ -31,10 +31,10 @@ class CSVProcessor:
         Returns:
             Generator[List[dict]]: Yields batches of processed records.
         """
-        return self.process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger)
+        return self.process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter, logger)
 
     @staticmethod
-    def process_csv(bucket_name, file_key, dep_data_type, s3_adapter, logger) -> Generator[
+    def process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter, logger) -> Generator[
         List[Dict[str, Any]], None, None]:
         """
         Reads a CSV file in batches, validates and cleans the data.
@@ -50,7 +50,7 @@ class CSVProcessor:
             Generator[List[Dict[str, Any]]]: Yields batches of processed JSON records.
         """
         try:
-            logger.info(f"🔄 Starting {dep_data_type} batch CSV processing for {file_key}...")
+            logger.info(f"🔄 Starting {dep_data_type} {subscription_type} batch CSV processing for {file_key}...")
 
             # ✅ Retrieve file from S3 (streaming mode for efficiency)
             file_content = s3_adapter.get_object(bucket_name, file_key)

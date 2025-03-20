@@ -9,7 +9,7 @@ class DataFormatter:
     """Handles different file formats and routes them to appropriate processors."""
 
     @staticmethod
-    def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str, s3_adapter, logger) -> Dict[str, Any]:
+    def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str, subscription_type:str, s3_adapter, logger) -> Dict[str, Any]:
         """
         Process a file from S3 based on its format type.
 
@@ -33,7 +33,7 @@ class DataFormatter:
             processor = ProcessorFactory.get_processor(file_format_type)
             # Process the file
             logger.info(f"Processing {file_key} from {bucket_name} with {file_format_type} processor")
-            processed_data = processor.process(bucket_name, file_key,dep_data_type, s3_adapter,logger)
+            processed_data = processor.process(bucket_name, file_key,dep_data_type,subscription_type, s3_adapter,logger)
             return processed_data
             
         except ValueError as e:
