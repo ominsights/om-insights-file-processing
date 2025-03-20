@@ -1,12 +1,10 @@
 import json
 
 from dependency_injector.wiring import inject
-from pydantic import ValidationError
-
 from file_processor.model.workers_model import SQSMessage
-from file_processor.om_core.utils.aws.lambda_util.lambda_decorator import om_lambda_response
 from file_processor.om_core.utils.logging.logger import Logger
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
+from pydantic import ValidationError
 
 
 # ✅ Factory function for initializing the container
@@ -25,7 +23,6 @@ logger = container.logger()
 # ✅ Wire the container for dependency injection
 container.wire(modules=[__name__])
 
-@om_lambda_response(success_status_code=200)
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject
 def lambda_handler(event, context):

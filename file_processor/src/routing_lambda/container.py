@@ -41,7 +41,3 @@ class RoutingContainer(CoreContainer):
     wiring_config = containers.WiringConfiguration(modules=[
         "file_processor.src.routing_lambda.main_router_lambda"
     ])
-
-    def route_file(self, event):
-        """Exposed method to handle file routing."""
-        return self.routing_service().route_file(event)

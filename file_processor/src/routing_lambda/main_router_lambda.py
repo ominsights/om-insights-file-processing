@@ -1,7 +1,5 @@
-from dependency_injector.wiring import inject, Provide
-from file_processor.om_core.utils.aws.lambda_util.lambda_decorator import om_lambda_response
+from dependency_injector.wiring import inject
 from file_processor.om_core.utils.logging.logger import Logger
-from file_processor.services.routing_service.routing_service import RoutingService
 from file_processor.src.routing_lambda.container import RoutingContainer
 
 
@@ -11,7 +9,6 @@ container = RoutingContainer()
 # ✅ Use centralized logger
 logger = Logger()
 
-@om_lambda_response(success_status_code=200)
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject
 def lambda_handler(event, context):

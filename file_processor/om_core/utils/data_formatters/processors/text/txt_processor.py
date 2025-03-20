@@ -8,20 +8,19 @@ from file_processor.om_core.utils.data_formatters.processors.text.txt_preprocess
 class TXTProcessor:
     """Processes text files efficiently and applies Spacy NLP & Sentiment Analysis."""
 
-    def __init__(self, s3_adapter: S3Adapter, logger):
-        self.s3_adapter = s3_adapter
-        self.logger = logger
+    def __init__(self, use_custom_ner: bool = False):
+        self.use_custom_ner = use_custom_ner
 
-    def process(self, bucket_name: str, file_key: str, dep_data_type: str,subscription: str, use_custom_ner: bool = False) -> Dict[str, Any]:
+    def process(self, bucket_name: str, file_key: str, dep_data_type: str,subscription: str, s3_adapter, logger) -> Dict[str, Any]:
         """Processes a TXT file from S3, applies cleaning, runs Spacy NLP & Sentiment Analysis."""
         try:
-            self.logger.info(f"Processing {file_key} from {bucket_name} with subscription: {subscription}")
+            logger.info(f"Processing {file_key} from {bucket_name} with subscription: {subscription}")
 
-            text_content = self.s3_adapter.get_file_content(bucket_name, file_key)
+            text_content = s3_adapter.get_file_content(bucket_name, file_key)
             cleaned_text = TextPreprocessor.preprocess(text_content)
             text_batches = self.chunk_text(cleaned_text)
 
-            structured_data = SpacyProcessor.process(text_batches, use_custom_ner)
+            structured_data = SpacyProcessor.process(text_batches, self.use_custom_ner)
             sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)
 
             # Apply NLP logic based on subscription type
@@ -47,7 +46,7 @@ class TXTProcessor:
             }
 
         except Exception as e:
-            self.logger.error(f"Error processing TXT file {file_key}: {str(e)}")
+            logger.error(f"Error processing TXT file {file_key}: {str(e)}")
             raise
 
     def chunk_text(self, text: str, chunk_size: int = 1_000_000, overlap: int = 50) -> list:
