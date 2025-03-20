@@ -35,11 +35,11 @@ class SalesProcessorService:
             bucket_name = sqs_body.bucket
             event_time = sqs_body.event_time  # Log event time for debugging
             file_key = sqs_body.s3_key
-            file_format_type = sqs_body.file_format
-            dep_data_type = sqs_body.data_type
-            business_id = sqs_body.company
-            business_region = sqs_body.business_region
-            subscription_type = sqs_body.subscription
+            file_format_type = sqs_body.file_format #csv, txt etc
+            dep_data_type = sqs_body.data_type #sales, inventory, etc
+            business_id = sqs_body.company #Company name(grand venkatesa etc)
+            business_region = sqs_body.business_region #Business region (guntur, hyd etc)
+            subscription_type = sqs_body.subscription   #pro, free etc
             status = sqs_body.status
             self.logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
 
