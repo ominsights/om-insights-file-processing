@@ -88,8 +88,7 @@ class TextPreprocessor:
         # 8. Optionally remove unwanted symbols but keep essential punctuation
         # Keep: . , ! ? : ; ' " - / $ ₹
         # Also keep @ if we have <EMAIL> placeholders
-        text = re.sub(r"[^a-zA-Z0-9\s.,!?$₹:;'\-\/\"@<>]", "", text)
-
+        text = re.sub(r"[^a-zA-Z0-9\s.,!?$₹:;'\-\/\"@<>%()+-]", "", text)
         # 9. Remove extra whitespace
         text = re.sub(r"\s+", " ", text).strip()
 

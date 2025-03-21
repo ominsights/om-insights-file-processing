@@ -3,7 +3,7 @@ import threading
 import tarfile
 import boto3
 import spacy
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from botocore.exceptions import ClientError
 from file_processor.om_core.utils.logging.logger import Logger
 logger = Logger()
@@ -22,7 +22,9 @@ s3 = boto3.client("s3")
 class SpacyProcessor:
     @staticmethod
     def ensure_model_downloaded():
-        """Ensures the SpaCy model is in EFS. If missing, downloads from S3 and extracts it."""
+        """
+        Ensures the spaCy model is in EFS. If missing, downloads from S3 and extracts it.
+        """
         if os.path.exists(EFS_MODEL_DIR) and os.path.exists(os.path.join(EFS_MODEL_DIR, "config.cfg")):
             logger.info(f"✅ Model already exists in EFS: {EFS_MODEL_DIR}")
             return True
@@ -44,7 +46,9 @@ class SpacyProcessor:
 
     @staticmethod
     def download_from_s3():
-        """Downloads and extracts the SpaCy model from S3 to EFS."""
+        """
+        Downloads and extracts the SpaCy model from S3 to EFS.
+        """
         try:
             logger.info(f"⬇️ Downloading model from s3://{S3_BUCKET_NAME}/{S3_KEY}")
             s3.download_file(S3_BUCKET_NAME, S3_KEY, TMP_TAR_PATH)
@@ -73,11 +77,30 @@ class SpacyProcessor:
         return True
 
     @staticmethod
-    def get_spacy_model():
-        """Loads the SpaCy model. Uses EFS in AWS Lambda and local model otherwise."""
+    def get_spacy_model(
+            disable_components: Optional[List[str]] = None,
+            use_sentencizer: bool = False
+    ):
+        """
+        Loads the SpaCy model (from EFS in AWS Lambda or locally).
+
+        Args:
+            disable_components: List of pipeline components to disable for performance (e.g. ["parser"]).
+                               If None, uses the default pipeline in the model.
+            use_sentencizer: If True, adds a lightweight 'sentencizer' instead of the full parser
+                             to handle sentence splitting.
+                             This can speed up large-scale processing if you only need basic
+                             sentence boundaries.
+
+        Returns:
+            A loaded spaCy Language object.
+        """
+        # Use a cache key that depends on disabled components + sentencizer usage
+        cache_key = f"spacy_model_{str(disable_components)}_{use_sentencizer}"
+
         with cache_lock:
-            if "spacy_model" in model_cache:
-                return model_cache["spacy_model"]
+            if cache_key in model_cache:
+                return model_cache[cache_key]
 
             # ✅ Check if running in AWS Lambda
             if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
@@ -86,30 +109,67 @@ class SpacyProcessor:
                 model_path = EFS_MODEL_DIR
             else:
                 logger.info("🖥️ Running locally - Using installed SpaCy model.")
-                model_path = "en_core_web_sm"  # Use locally installed model
-            # ✅ Load model from appropriate source
-            logger.info(f"📦 Loading model from: {model_path}")
-            model_cache["spacy_model"] = spacy.load(model_path)
+                model_path = "en_core_web_sm"  # Use local installation
 
-            return model_cache["spacy_model"]
+            logger.info(f"📦 Loading spaCy model from: {model_path}")
+            # Load model without some pipeline components if desired
+            nlp = spacy.load(model_path, disable=disable_components or [])
+
+            # If user wants the 'sentencizer' instead of the parser for sentence splitting
+            if use_sentencizer:
+                # Remove parser if it exists, to avoid conflict
+                if "parser" in nlp.pipe_names:
+                    nlp.remove_pipe("parser")
+                # Add sentencizer if not present
+                if "sentencizer" not in nlp.pipe_names:
+                    sentencizer = nlp.create_pipe("sentencizer")
+                    nlp.add_pipe(sentencizer, first=True)  # Add at the front
+
+            # Cache the pipeline
+            model_cache[cache_key] = nlp
+
+            return nlp
+
     @staticmethod
-    def process(text_batches: List[str]) -> Dict[str, Any]:
+    def process(
+            text_batches: List[str],
+            batch_size: int = 10,
+            n_process: int = 1,
+            disable_components: Optional[List[str]] = None,
+            use_sentencizer: bool = False
+    ) -> Dict[str, Any]:
         """
-        Processes text batches with Spacy NLP pipeline (NER, POS, Sentence Segmentation).
+        Processes text batches with SpaCy (NER, POS, Sentence Segmentation).
+        Leverages spaCy's nlp.pipe for efficient, possibly parallel processing.
 
         Args:
-            text_batches: List of text chunks (~1MB each)
-            use_custom_ner: Whether to use a custom trained Spacy NER model
+            text_batches: List of text chunks (~1MB each or any size).
+            batch_size: The size of the mini-batches spaCy processes at once.
+            n_process: Number of processors (cores) to use. For parallel processing:
+                       - set n_process = -1 for "all available cores".
+                       - set n_process = 1 (default) for single-threaded.
+            disable_components: List of pipeline components to disable (speeds up processing).
+            use_sentencizer: If True, uses a simple sentencizer for sentence splitting(custome one) Parser is default one
+                             (disables the parser).
 
         Returns:
-            Dict containing structured processed data for each batch and merged named entities.
+            A dictionary containing:
+              - structured_batches: List of processed data (sentences, entities, pos) per batch
+              - merged_named_entities: Deduplicated merged NER from all batches
         """
-        nlp = SpacyProcessor.get_spacy_model()
+        # Load the model with optional components disabled or replaced
+        nlp = SpacyProcessor.get_spacy_model(
+            disable_components=disable_components,
+            use_sentencizer=use_sentencizer
+        )
 
         structured_data = []
         batch_id = 0
 
-        for doc in nlp.pipe(text_batches, batch_size=10):
+        # spaCy's nlp.pipe is more efficient for large dataƒ,
+        # especially if you set n_process > 1 (and have enough CPU cores).
+        # For AWS Lambda, you might keep n_process=1 due to limited concurrency.
+        for doc in nlp.pipe(text_batches, batch_size=batch_size, n_process=n_process):
             batch_id += 1
             structured_data.append({
                 "batch_id": batch_id,
@@ -118,7 +178,7 @@ class SpacyProcessor:
                 "pos_tags": SpacyProcessor.extract_pos_tags(doc),
             })
 
-        # Merge Named Entities across batches to fix split entity issues
+        # Optionally merge named entities across batches to fix split entity issues
         merged_named_entities = SpacyProcessor.merge_named_entities(structured_data)
 
         return {
@@ -128,7 +188,10 @@ class SpacyProcessor:
 
     @staticmethod
     def extract_sentences(doc) -> List[str]:
-        """Extracts sentences from the document with proper segmentation."""
+        """
+        Extracts sentences from the document with proper segmentation
+        (parser-based or sentencizer-based, depending on pipeline).
+        """
         return [sent.text.strip() for sent in doc.sents if len(sent.text.strip()) > 1]
 
     @staticmethod
@@ -149,6 +212,7 @@ class SpacyProcessor:
         Returns:
             List of {"word": token.text, "pos": token.pos_}
         """
+        # We skip punctuation for clarity
         return [{"word": token.text, "pos": token.pos_} for token in doc if not token.is_punct]
 
     @staticmethod
@@ -172,10 +236,11 @@ class SpacyProcessor:
         return list(merged_entities.values())
 
 
-# ✅ Preload models in AWS Lambda environment to reduce cold start time
+# ✅ Preload models in AWS Lambda environment to reduce cold start time (optional)
 if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
     try:
-        SpacyProcessor.get_spacy_model()  # Preload default model
-        logger.info("✅ Preloaded Spacy models in Lambda environment.")
+        # Example: preload with the default pipeline (parser-based)
+        SpacyProcessor.get_spacy_model()
+        logger.info("✅ Preloaded spaCy model in Lambda environment.")
     except Exception as e:
-        logger.error(f"❌ Failed to preload models: {e}")
+        logger.error(f"❌ Failed to preload spaCy model: {e}")
