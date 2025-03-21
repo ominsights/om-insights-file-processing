@@ -27,7 +27,7 @@ class TXTProcessor:
             text_content = s3_adapter.get_file_content(bucket_name, file_key)
             cleaned_text = TextPreprocessor.preprocess(text_content)
             text_batches = self.chunk_text(cleaned_text)
-
+            logger.info(f"Processing Text in batches for processing")
             # ✅ Apply Spacy NLP Processing
             structured_data = SpacyProcessor.process(text_batches, self.use_custom_ner)
 

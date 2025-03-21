@@ -25,7 +25,6 @@ lambda_functions:
     sqs_queue_name: inventory  # ✅ match exactly
     handler: "file_processor.src.processing_lambdas.inventory.inventory_lambda.lambda_handler"
     provisioned_concurrency: 0
-
   marketing:  # ✅ Changed from 'general' to 'marketing' to match queue
     function_name_suffix: marketing-processing
     env_vars:

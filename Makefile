@@ -37,7 +37,7 @@ LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:low
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
 IMAGE_TAG := $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
-
+NAT_GATEWAY_ENABLED ?= true
 # AWS CDK Context Parameters
 CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
                --context environment=$(ENV) \
@@ -148,7 +148,8 @@ verify-ecr-image:
 deploy-infra:
 	@echo "Deploying Infrastructure..."
 	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --require-approval never \
+	    $(CDK_CONTEXT) --context nat_gateway_enabled=$(NAT_GATEWAY_ENABLED) \
+	    --require-approval never \
 	    OmInsightsBaseInfraStack
 	@echo "✅ Infrastructure Deployment Complete!"
 
@@ -187,6 +188,14 @@ deploy-file-processing-inventory-lambda-update: docker-push verify-ecr-image che
 	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
 	$(AWS) lambda update-function-code \
 	  --function-name $(PROJECT_NAME)-inventory-processing-$(ENV) \
+	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+
+	@echo "✅ AWS Lambda Function Updated Successfully!"
+
+deploy-file-processing-marketing-lambda-update: docker-push verify-ecr-image check-aws
+	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
+	$(AWS) lambda update-function-code \
+	  --function-name $(PROJECT_NAME)-marketing-processing-$(ENV) \
 	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 
 	@echo "✅ AWS Lambda Function Updated Successfully!"

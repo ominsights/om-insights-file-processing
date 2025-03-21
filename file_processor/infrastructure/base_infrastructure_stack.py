@@ -92,12 +92,12 @@ class BaseInfrastructureStack(Stack):
     # ------------------------------------------------------------------------------------
     def _create_vpc(self) -> ec2.Vpc:
         """Create a cost-effective VPC with private subnets and VPC Endpoints (no NAT Gateway)."""
-
+        nat_gateway_enabled = self.node.try_get_context("nat_gateway_enabled") == "true"
         vpc = ec2.Vpc(
             self,
             "OmInsightsVpc",
             max_azs=2,
-            nat_gateways=0,  # ❌ No NAT Gateway (Cost-saving)
+            nat_gateways=1 if nat_gateway_enabled else 0,
             subnet_configuration=[
                 ec2.SubnetConfiguration(
                     name="PublicSubnet",
@@ -286,7 +286,7 @@ class BaseInfrastructureStack(Stack):
         # ✅ Add EFS permissions to Lambda Role
         lambda_role.add_to_policy(
             iam.PolicyStatement(
-                actions=["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"],
+                actions=["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite", "elasticfilesystem:ClientRootAccess"],
                 resources=[self.efs_file_system.file_system_arn],
                 effect=iam.Effect.ALLOW
             )
