@@ -54,7 +54,7 @@ class SalesProcessorService:
 
             if not structured_data:
                 raise ValueError(f"❌ No valid records found in file {file_key}")
-
+            #TODO: Add logic to handle processing files based on file_formate_type
             self.process_and_store_data(structured_data, event_time, dep_data_type, business_id, business_region, subscription_type,status)
             return {"status": "Success", "message": f"Processed records"}
 
