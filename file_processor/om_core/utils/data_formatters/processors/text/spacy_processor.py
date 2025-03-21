@@ -74,16 +74,22 @@ class SpacyProcessor:
 
     @staticmethod
     def get_spacy_model():
-        """Loads the SpaCy model from EFS, downloading from S3 if necessary."""
+        """Loads the SpaCy model. Uses EFS in AWS Lambda and local model otherwise."""
         with cache_lock:
             if "spacy_model" in model_cache:
                 return model_cache["spacy_model"]
 
-            # Ensure model exists in EFS before loading
-            SpacyProcessor.ensure_model_downloaded()
-
-            logger.info(f"📦 Loading model from EFS: {EFS_MODEL_DIR}")
-            model_cache["spacy_model"] = spacy.load(EFS_MODEL_DIR)
+            # ✅ Check if running in AWS Lambda
+            if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+                logger.info("🟢 Running in AWS Lambda - Using EFS for model storage.")
+                SpacyProcessor.ensure_model_downloaded()
+                model_path = EFS_MODEL_DIR
+            else:
+                logger.info("🖥️ Running locally - Using installed SpaCy model.")
+                model_path = "en_core_web_sm"  # Use locally installed model
+            # ✅ Load model from appropriate source
+            logger.info(f"📦 Loading model from: {model_path}")
+            model_cache["spacy_model"] = spacy.load(model_path)
 
             return model_cache["spacy_model"]
     @staticmethod
