@@ -29,7 +29,7 @@ class TXTProcessor:
             text_batches = self.chunk_text(cleaned_text)
             logger.info(f"Processing Text in batches for processing")
             # ✅ Apply Spacy NLP Processing
-            structured_data = SpacyProcessor.process(text_batches, self.use_custom_ner)
+            structured_data = SpacyProcessor.process(text_batches)
 
             # ✅ Perform Sentiment Analysis
             sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)

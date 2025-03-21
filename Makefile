@@ -37,7 +37,7 @@ LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:low
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
 IMAGE_TAG := $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
-NAT_GATEWAY_ENABLED ?= true
+NAT_GATEWAY_ENABLED ?= false
 # AWS CDK Context Parameters
 CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
                --context environment=$(ENV) \
