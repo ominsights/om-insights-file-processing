@@ -6,7 +6,7 @@ from typing import List
 from bs4 import BeautifulSoup
 from word2number import w2n
 
-# Additional synonyms/keywords for currency (Indian + international)
+# Currency and multiplier references
 CURRENCY_KEYWORDS = {
     "dollar", "dollars", "usd", "rupee", "rupees", "rs", "rs.", "inr", "inr.", "₹", "$", "bucks"
 }
@@ -16,7 +16,7 @@ MULTIPLIERS = {
     "hundred", "thousand", "million", "billion",
     "lakh", "lakhs", "lac", "lacs", "crore", "crores"
 }
-# Multiplier map for explicit handling
+
 MULTIPLIER_MAP = {
     "ten": 1e1,
     "hundred": 1e2,
@@ -30,17 +30,51 @@ MULTIPLIER_MAP = {
     "crores": 1e7,
     "billion": 1e9,
 }
-# Regex patterns to detect phone, email, and URLs
-PHONE_REGEX = re.compile(
-    r"(\+?\d{1,3}[-.\s]??\d{2,5}[-.\s]??\d{2,5}[-.\s]??\d{2,9})"
-    r"|(\+91\s?\d{10})",
-    flags=re.IGNORECASE
-)
+
+ABBREVIATIONS_MAP = {
+    r"\bqty\b": "quantity",
+    r"\bmrp\b": "maximum retail price",
+    r"\bmfg\b": "manufacturing",
+    r"\bexp\b": "expiry",
+    r"\bgst\b": "goods and services tax",
+    r"\bamt\b": "amount",
+    r"\bdob\b": "date of birth",
+    r"\bupi\b": "unified payments interface",
+    r"\bsms\b": "message",
+    r"\bod\b": "outstanding",
+    r"\bemis?\b": "equated monthly installment",
+    r"\bcust(?:omer)?\b": "customer",
+}
+
+# ▶ NEW BFSI & ADDRESS EXPANSIONS:
+#   Merge them inside _expand_abbreviations after the original map
+BFSI_ADDRESS_ABBREV = {
+    r"\bacc?\b": "account",
+    r"\bifsc\b": "indian financial system code",
+    r"\bkyc\b": "know your customer",
+    r"\bpan\b": "permanent account number",
+    r"\bhno\b": "house number",
+    r"\bs/o\b": "son of",
+}
+
+UNIT_SYNONYMS = {
+    r"\bpcs\b": "pieces",
+    r"\bnos\b": "units",
+    r"\bltr\b": "liters",
+    r"\bkg\b": "kilograms",
+    r"\bgms?\b": "grams",
+    r"\bml\b": "milliliters",
+    r"\bdozen\b": "12 units",
+}
+
+DATE_REGEX = re.compile(r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
+PHONE_REGEX = re.compile(r"(\+?\d{1,3}[-.\s]??\d{2,5}[-.\s]??\d{2,5}[-.\s]??\d{2,9})|(\+91\s?\d{10})", re.IGNORECASE)
 EMAIL_REGEX = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
-URL_REGEX = re.compile(
-    r"(https?://\S+)|(www\.\S+)",
-    flags=re.IGNORECASE
-)
+URL_REGEX = re.compile(r"(https?://\S+)|(www\.\S+)", re.IGNORECASE)
+
+# ▶ NEW: PAN & Aadhaar placeholders
+PAN_REGEX = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE)      # e.g. ABCDE1234F
+AADHAR_REGEX = re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b", re.IGNORECASE)  # e.g. 1234 5678 9101
 
 class TextPreprocessor:
     """
@@ -93,8 +127,15 @@ class TextPreprocessor:
             text = EMAIL_REGEX.sub("<EMAIL>", text)
             text = URL_REGEX.sub("<URL>", text)
 
+            # ▶ NEW: Also replace PAN & Aadhaar with placeholders
+            text = PAN_REGEX.sub("<PAN>", text)
+            text = AADHAR_REGEX.sub("<AADHAR>", text)
+
         # 6. Normalize or unify currency abbreviations
         text = TextPreprocessor._normalize_currencies(text)
+        text = TextPreprocessor._expand_abbreviations(text)
+        text = TextPreprocessor._normalize_units(text)
+        text = DATE_REGEX.sub("<DATE>", text)
 
         # 7. Remove or unify repeated punctuation (e.g., "!!!" → "!")
         text = re.sub(r"([!?.,])\1+", r"\1", text)
@@ -103,6 +144,7 @@ class TextPreprocessor:
         # Keep: . , ! ? : ; ' " - / $ ₹
         # Also keep @ if we have <EMAIL> placeholders
         text = re.sub(r"[^a-zA-Z0-9\s.,!?$₹:;'\-\/\"@<>%()+-]", "", text)
+
         # 9. Remove extra whitespace
         text = re.sub(r"\s+", " ", text).strip()
 
@@ -146,6 +188,23 @@ class TextPreprocessor:
         return text
 
     @staticmethod
+    def _expand_abbreviations(text: str) -> str:
+        for pattern, repl in ABBREVIATIONS_MAP.items():
+            text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
+
+        # ▶ NEW BFSI & ADDRESS expansions
+        for pattern, repl in BFSI_ADDRESS_ABBREV.items():
+            text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
+
+        return text
+
+    @staticmethod
+    def _normalize_units(text: str) -> str:
+        for pattern, repl in UNIT_SYNONYMS.items():
+            text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
+        return text
+
+    @staticmethod
     def _remove_repeated_words(text: str) -> str:
         """
         Reduces consecutive duplicate words to a single instance.
@@ -161,9 +220,6 @@ class TextPreprocessor:
                 filtered.append(words[i])
 
         return " ".join(filtered)
-
-    import decimal
-    import re
 
     @staticmethod
     def _advanced_word_to_num(text: str) -> str:
@@ -181,8 +237,6 @@ class TextPreprocessor:
             if i <= skip_until:
                 i += 1
                 continue
-
-            w = words[i].lower().strip(",.!?;:'\"")
 
             # Case 1: Digit + Multiplier (e.g., ₹15 crore, $10 billion)
             if i + 1 < len(words):
