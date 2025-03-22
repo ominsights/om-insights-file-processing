@@ -1,3 +1,4 @@
+import decimal
 import html
 import re
 import unicodedata
@@ -15,7 +16,20 @@ MULTIPLIERS = {
     "hundred", "thousand", "million", "billion",
     "lakh", "lakhs", "lac", "lacs", "crore", "crores"
 }
-
+# Multiplier map for explicit handling
+MULTIPLIER_MAP = {
+    "ten": 1e1,
+    "hundred": 1e2,
+    "thousand": 1e3,
+    "lakh": 1e5,
+    "lakhs": 1e5,
+    "lac": 1e5,
+    "lacs": 1e5,
+    "million": 1e6,
+    "crore": 1e7,
+    "crores": 1e7,
+    "billion": 1e9,
+}
 # Regex patterns to detect phone, email, and URLs
 PHONE_REGEX = re.compile(
     r"(\+?\d{1,3}[-.\s]??\d{2,5}[-.\s]??\d{2,5}[-.\s]??\d{2,9})"
@@ -37,7 +51,7 @@ class TextPreprocessor:
     @staticmethod
     def preprocess(
         text: str,
-        convert_words: bool = False,
+        convert_words: bool = True,
         remove_emojis: bool = True,
         replace_with_placeholders: bool = True
     ) -> str:
@@ -148,15 +162,15 @@ class TextPreprocessor:
 
         return " ".join(filtered)
 
+    import decimal
+    import re
+
     @staticmethod
     def _advanced_word_to_num(text: str) -> str:
         """
-        Converts multi-word numeric phrases (e.g., "ten thousand rupees")
-        into digits (e.g., "10000 rupees"). Attempts to handle Indian numbering
-        terms like "lakh", "crore" as well.
-
-        Relies on word2number for basic single-word conversions, but adds
-        logic to handle multi-word sequences for Indian contexts.
+        Converts numeric phrases (e.g., "ten thousand rupees", "15 crore")
+        into digits (e.g., "10000 rupees", "150000000").
+        Handles Indian and international multipliers, and digit+multiplier combos.
         """
         words = text.split()
         result_words = []
@@ -165,14 +179,35 @@ class TextPreprocessor:
         i = 0
         while i < len(words):
             if i <= skip_until:
-                # If we've already processed a multi-word numeric phrase, just move on
                 i += 1
                 continue
 
             w = words[i].lower().strip(",.!?;:'\"")
-            # Attempt to parse big multi-word numeric phrases
-            # Example: "twenty five thousand" or "two lakh fifty thousand"
-            # We'll gather words in a "phrase" until we can't parse them further.
+
+            # Case 1: Digit + Multiplier (e.g., ₹15 crore, $10 billion)
+            if i + 1 < len(words):
+                raw_number = words[i].strip(",.!?;:'\"")
+
+                # Check for leading currency symbol
+                currency_symbol = ""
+                number_str = raw_number
+                if raw_number.startswith(("₹", "$")):
+                    currency_symbol = raw_number[0]
+                    number_str = raw_number[1:]
+
+                if re.match(r"^\d+(\.\d+)?$", number_str):
+                    multiplier_word = words[i + 1].lower().strip(",.!?;:'\"")
+                    if multiplier_word in MULTIPLIER_MAP:
+                        try:
+                            number = decimal.Decimal(number_str) * decimal.Decimal(MULTIPLIER_MAP[multiplier_word])
+                            result_words.append(f"{currency_symbol}{int(number)}")
+                            skip_until = i + 1
+                            i += 2
+                            continue
+                        except Exception:
+                            pass  # fallback to word-based logic
+
+            # Case 2: Word-based numeric phrases (e.g., "ten crore")
             phrase, length = TextPreprocessor._parse_numeric_phrase(words, i)
 
             if length > 1:
@@ -181,12 +216,11 @@ class TextPreprocessor:
                 skip_until = i + length - 1
                 i += length
             else:
-                # Single-word logic: try w2n
+                # Case 3: Single-word numeric conversion (e.g., "five")
                 try:
                     converted = w2n.word_to_num(words[i])
                     result_words.append(str(converted))
                 except ValueError:
-                    # Not a numeric word
                     result_words.append(words[i])
                 i += 1
 
@@ -201,33 +235,34 @@ class TextPreprocessor:
 
         This is a simplistic approach; you'll want to refine for more complex grammar.
         """
-        # We'll accumulate tokens in a buffer until we can't parse them via w2n
-        # or we encounter a non-numeric word that's not a recognized multiplier.
         buffer = []
         idx = start_idx
+        numeric_value = 0
+        current_number = 0
+        multiplier_applied = False
 
         while idx < len(words):
             w = words[idx].lower().strip(",.!?;:'\"")
-            # If w is a recognized numeric or multiplier, add it to buffer
-            if TextPreprocessor._is_numeric_word_or_multiplier(w):
-                buffer.append(w)
+
+            if w in MULTIPLIER_MAP:
+                if current_number == 0:
+                    current_number = 1  # handle "crore" alone meaning "1 crore"
+                numeric_value += current_number * MULTIPLIER_MAP[w]
+                current_number = 0
+                multiplier_applied = True
                 idx += 1
             else:
-                break
+                try:
+                    current_number += w2n.word_to_num(w)
+                    idx += 1
+                except ValueError:
+                    break
 
-        # If the buffer has more than 1 token (e.g., "twenty five thousand"),
-        # try to parse them together.
-        if len(buffer) > 1:
-            phrase_str = " ".join(buffer)
-            try:
-                numeric_value = w2n.word_to_num(phrase_str)
-                # Success. Return numeric_value + length of buffer
-                return numeric_value, len(buffer)
-            except ValueError:
-                # Could not parse multi-word expression
-                return None, 1
-        else:
-            return None, 1
+        if multiplier_applied or numeric_value > 0:
+            numeric_value += current_number
+            return int(numeric_value), idx - start_idx
+
+        return None, 1
 
     @staticmethod
     def _is_numeric_word_or_multiplier(word: str) -> bool:

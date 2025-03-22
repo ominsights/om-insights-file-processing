@@ -123,46 +123,22 @@ class TXTProcessor:
                 for ent in batch["named_entities"]
             }
 
-            # 7. Extract Keywords using TF-IDF
-            tfidf_processor = TFIDFProcessor()
-            tfidf_keywords_dict = tfidf_processor.extract_keywords(text_batches)
-            tfidf_keywords = set(tfidf_keywords_dict.keys())
-
-            # 8. Basic subscription logic for final keywords
-            if subscription == "basic":
-                # Only TF-IDF keywords
-                keywords = list(tfidf_keywords)
-
-            elif subscription == "pro":
-                # Combine TF-IDF + Named Entity keywords
-                combined_keywords = tfidf_keywords | ner_keywords
-                keywords = list(combined_keywords)
-
-            elif subscription == "premium":
-                # Future placeholder for advanced embedding-based keyword extraction
-                keywords = ["TODO: Future BERT-based keyword extraction"]
-            else:
-                raise ValueError(f"Invalid subscription type: {subscription}")
-
-            # 9. (NEW) For demonstration, call Titan for embeddings on each chunk
-            titan_embeddings = EmbeddingProcessor.embed_chunks(text_batches)
-            # Now you have a parallel list of embeddings for each chunk
 
             # 10. Package all results
             return {
                 "file_key": file_key,
                 "bucket_name": bucket_name,
+                "dep_data_type": dep_data_type,
+                "subscription": subscription,
                 "structured_data": structured_data,
-                "sentiment_analysis": sentiment_analysis,
-                "keywords": keywords,
-                "titan_embeddings": titan_embeddings
+                "sentiment_analysis": sentiment_analysis
             }
 
         except Exception as e:
             logger.error(f"Error processing TXT file {file_key}: {str(e)}")
             raise
 
-    def chunk_text(self, text: str, chunk_size: int = 800, overlap: int = 50) -> List[str]:
+    def chunk_text(self, text: str, chunk_size: int = 600, overlap: int = 50) -> List[str]:
         """
         Splits text into chunks based on tokens, preserving a specified token overlap.
 
