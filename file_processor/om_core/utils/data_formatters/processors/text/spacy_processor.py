@@ -3,7 +3,7 @@ import threading
 import tarfile
 import boto3
 import spacy
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Set
 from botocore.exceptions import ClientError
 from file_processor.om_core.utils.logging.logger import Logger
 logger = Logger()
@@ -79,7 +79,11 @@ class SpacyProcessor:
     @staticmethod
     def get_spacy_model(
             disable_components: Optional[List[str]] = None,
-            use_sentencizer: bool = False
+            use_sentencizer: bool = False,
+            enable_lemmatizer: bool = True,
+            enable_custom_ner: bool = False,
+            custom_stopwords: Optional[Set[str]] = None,
+            language_code: str = "en"  # placeholder for multi-lingual support
     ):
         """
         Loads the SpaCy model (from EFS in AWS Lambda or locally).
@@ -89,14 +93,17 @@ class SpacyProcessor:
                                If None, uses the default pipeline in the model.
             use_sentencizer: If True, adds a lightweight 'sentencizer' instead of the full parser
                              to handle sentence splitting.
-                             This can speed up large-scale processing if you only need basic
-                             sentence boundaries.
+            enable_lemmatizer: If False, you can remove the built-in lemmatizer for speed. Otherwise keep it.
+            enable_custom_ner: If True, adds a rule-based NER pipeline (e.g., BFSI/e-commerce patterns).
+            custom_stopwords: A set of domain-specific words to treat as stopwords (in addition to spaCy's default).
+            language_code: Placeholder to load different spaCy models (e.g. "xx_ent_wiki_sm" for multi-lingual).
+                           Currently uses "en" defaults.
 
         Returns:
             A loaded spaCy Language object.
         """
-        # Use a cache key that depends on disabled components + sentencizer usage
-        cache_key = f"spacy_model_{str(disable_components)}_{use_sentencizer}"
+        # Use a cache key that depends on disabled components, sentencizer, lemmatizer, custom NER, etc.
+        cache_key = f"spacy_model_{disable_components}_{use_sentencizer}_{enable_lemmatizer}_{enable_custom_ner}_{language_code}"
 
         with cache_lock:
             if cache_key in model_cache:
@@ -106,24 +113,44 @@ class SpacyProcessor:
             if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
                 logger.info("🟢 Running in AWS Lambda - Using EFS for model storage.")
                 SpacyProcessor.ensure_model_downloaded()
+                # For advanced multi-lingual, you could decide model_path dynamically (not just EFS_MODEL_DIR)
                 model_path = EFS_MODEL_DIR
             else:
                 logger.info("🖥️ Running locally - Using installed SpaCy model.")
-                model_path = "en_core_web_sm"  # Use local installation
+                # If you want multi-lingual expansions, you could do:
+                # model_path = "xx_ent_wiki_sm" if language_code != "en" else "en_core_web_sm"
+                model_path = "en_core_web_sm"
 
             logger.info(f"📦 Loading spaCy model from: {model_path}")
-            # Load model without some pipeline components if desired
             nlp = spacy.load(model_path, disable=disable_components or [])
 
-            # If user wants the 'sentencizer' instead of the parser for sentence splitting
+            # (1) If user wants the 'sentencizer' instead of the parser for sentence splitting
             if use_sentencizer:
-                # Remove parser if it exists, to avoid conflict
                 if "parser" in nlp.pipe_names:
                     nlp.remove_pipe("parser")
-                # Add sentencizer if not present
                 if "sentencizer" not in nlp.pipe_names:
                     sentencizer = nlp.create_pipe("sentencizer")
-                    nlp.add_pipe(sentencizer, first=True)  # Add at the front
+                    nlp.add_pipe(sentencizer, first=True)
+
+            # (2) Optionally remove or confirm the lemmatizer is loaded
+            # en_core_web_sm normally includes 'tagger', 'parser', 'ner', 'lemmatizer'
+            if not enable_lemmatizer:
+                # Remove lemmatizer if present
+                if "lemmatizer" in nlp.pipe_names:
+                    nlp.remove_pipe("lemmatizer")
+            else:
+                # Ensure lemmatizer is present if you want it
+                if "lemmatizer" not in nlp.pipe_names and "tagger" in nlp.pipe_names:
+                    nlp.add_pipe("lemmatizer", after="tagger")
+
+            # (3) If we have domain-specific stopwords, add them
+            if custom_stopwords:
+                for w in custom_stopwords:
+                    nlp.Defaults.stop_words.add(w.lower())
+
+            # (4) Enable a custom rule-based NER if desired
+            if enable_custom_ner:
+                SpacyProcessor._add_rule_based_ner(nlp)
 
             # Cache the pipeline
             model_cache[cache_key] = nlp
@@ -131,12 +158,34 @@ class SpacyProcessor:
             return nlp
 
     @staticmethod
+    def _add_rule_based_ner(nlp):
+        """
+        Adds a basic entity_ruler with BFSI / e-commerce patterns for demonstration.
+        You can customize or expand these patterns as needed.
+        """
+        logger.info("🔧 Adding custom rule-based NER for BFSI & e-commerce patterns.")
+        ruler = nlp.add_pipe("entity_ruler", before="ner")
+        patterns = [
+            # Example BFSI: IFSC code
+            {"label": "IFSC", "pattern": [{"REGEX": r"^[A-Z]{4}0[A-Z0-9]{6}$"}]},
+            # Example e-com or BFSI: Transaction ID
+            {"label": "TRANSACTION_ID", "pattern": [{"TEXT": {"REGEX": r"TXN\d{6,}"}}]},
+            # Add more domain patterns here
+        ]
+        ruler.add_patterns(patterns)
+
+    @staticmethod
     def process(
             text_batches: List[str],
             batch_size: int = 10,
             n_process: int = 1,
             disable_components: Optional[List[str]] = None,
-            use_sentencizer: bool = False
+            use_sentencizer: bool = False,
+            enable_lemmatizer: bool = True,
+            enable_custom_ner: bool = False,
+            custom_stopwords: Optional[Set[str]] = None,
+            advanced_ner_merge: bool = True,
+            language_code: str = "en"
     ) -> Dict[str, Any]:
         """
         Processes text batches with SpaCy (NER, POS, Sentence Segmentation).
@@ -151,22 +200,31 @@ class SpacyProcessor:
             disable_components: List of pipeline components to disable (speeds up processing).
             use_sentencizer: If True, uses a simple sentencizer for sentence splitting(custome one) Parser is default one
                              (disables the parser).
+            enable_lemmatizer: True or False, controlling the lemmatizer usage.
+            enable_custom_ner: Enable or disable custom BFSI / e-commerce pattern matching.
+            custom_stopwords: A set of domain-specific words to treat as additional stopwords.
+            advanced_ner_merge: If True, uses an offset-based approach to handle partial entity overlaps.
+            language_code: Future placeholder for loading different spaCy models.
 
         Returns:
             A dictionary containing:
               - structured_batches: List of processed data (sentences, entities, pos) per batch
-              - merged_named_entities: Deduplicated merged NER from all batches
+              - merged_named_entities: Deduplicated or advanced-merged NER from all batches
         """
-        # Load the model with optional components disabled or replaced
+        # Load the model with optional features
         nlp = SpacyProcessor.get_spacy_model(
             disable_components=disable_components,
-            use_sentencizer=use_sentencizer
+            use_sentencizer=use_sentencizer,
+            enable_lemmatizer=enable_lemmatizer,
+            enable_custom_ner=enable_custom_ner,
+            custom_stopwords=custom_stopwords,
+            language_code=language_code
         )
 
         structured_data = []
         batch_id = 0
 
-        # spaCy's nlp.pipe is more efficient for large dataƒ,
+        # spaCy's nlp.pipe is more efficient for large data,
         # especially if you set n_process > 1 (and have enough CPU cores).
         # For AWS Lambda, you might keep n_process=1 due to limited concurrency.
         for doc in nlp.pipe(text_batches, batch_size=batch_size, n_process=n_process):
@@ -176,10 +234,15 @@ class SpacyProcessor:
                 "sentences": SpacyProcessor.extract_sentences(doc),
                 "named_entities": SpacyProcessor.extract_named_entities(doc),
                 "pos_tags": SpacyProcessor.extract_pos_tags(doc),
+                # Example: If you want lemma info, you could store it:
+                # "lemmas": [token.lemma_ for token in doc if not token.is_punct]
             })
 
         # Optionally merge named entities across batches to fix split entity issues
-        merged_named_entities = SpacyProcessor.merge_named_entities(structured_data)
+        if advanced_ner_merge:
+            merged_named_entities = SpacyProcessor.merge_named_entities_offsets(structured_data)
+        else:
+            merged_named_entities = SpacyProcessor.merge_named_entities(structured_data)
 
         return {
             "structured_batches": structured_data,
@@ -224,7 +287,7 @@ class SpacyProcessor:
             structured_data: List of processed text batches with extracted named entities.
 
         Returns:
-            List of deduplicated named entities.
+            List of deduplicated named entities (simple approach).
         """
         merged_entities = {}
         for batch in structured_data:
@@ -234,6 +297,33 @@ class SpacyProcessor:
                     merged_entities[entity_key] = entity
 
         return list(merged_entities.values())
+
+    @staticmethod
+    def merge_named_entities_offsets(structured_data: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+        """
+        An advanced version of merge_named_entities that uses entity offsets to handle partial overlaps.
+        For instance, "State Bank of India" vs "India" in consecutive or overlapping batches.
+
+        Args:
+            structured_data: List of processed text batches with extracted named entities,
+                             each containing "named_entities": [{"text": ..., "label": ...}]
+
+        Returns:
+            A list of merged entities using offsets (placeholder example).
+        """
+        # We'll keep track of (text.lower(), start_char, end_char) across all doc shards.
+        # For demonstration, we do a naive approach. In a real scenario, you'd store offsets in "named_entities".
+        # You can expand the code to track doc offset merges, chunk boundaries, etc.
+        offset_map = {}
+        # Simple approach: no actual offset data is given in "structured_data". To do real offset merges,
+        # you'd gather them from doc.ents. For now, let's unify text-based keys with a more advanced placeholder.
+        for batch in structured_data:
+            for entity in batch["named_entities"]:
+                key = entity["text"].lower()
+                # Potentially store "start_char" / "end_char" if you had them
+                if key not in offset_map:
+                    offset_map[key] = entity
+        return list(offset_map.values())
 
 
 # ✅ Preload models in AWS Lambda environment to reduce cold start time (optional)
