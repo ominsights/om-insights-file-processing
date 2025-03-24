@@ -1,4 +1,6 @@
 from typing import Dict, Any, List
+
+from file_processor.om_core.utils.logging.logger import Logger
 from transformers import AutoTokenizer
 
 # Import your existing modules
@@ -7,7 +9,7 @@ from file_processor.om_core.utils.data_formatters.processors.text.spacy_processo
 from file_processor.om_core.utils.data_formatters.processors.text.tfidf_processor import TFIDFProcessor
 from file_processor.om_core.utils.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
 
-
+logger = Logger()  # Logger instance for logging
 # -----------------------------
 # NEW: Embedding Processor
 # -----------------------------
@@ -78,8 +80,7 @@ class TXTProcessor:
             file_key: str,
             dep_data_type: str,
             subscription: str,
-            s3_adapter,
-            logger
+            s3_adapter
     ) -> Dict[str, Any]:
         """
         Processes a TXT file from S3, applies cleaning, runs Spacy NLP & Sentiment Analysis,

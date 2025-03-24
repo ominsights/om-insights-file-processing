@@ -4,8 +4,10 @@ import json
 from datetime import datetime
 from typing import Optional, Generator, List, Dict, Any
 
-BATCH_SIZE = 10000  # ✅ Adjustable batch size for processing 1M+ records efficiently
+from file_processor.om_core.utils.logging.logger import Logger
 
+BATCH_SIZE = 10000  # ✅ Adjustable batch size for processing 1M+ records efficiently
+logger = Logger()  # Logger instance for logging
 
 class CSVProcessor:
     """
@@ -17,7 +19,7 @@ class CSVProcessor:
     - Uses a generator (`yield`) to avoid memory overload.
     """
 
-    def process(self, bucket_name, file_key, dep_data_type, subscription_type, s3_adapter, logger):
+    def process(self, bucket_name, file_key, dep_data_type, subscription_type, s3_adapter):
         """
         Process method to conform to the processor interface expected by ProcessorFactory.
 
@@ -31,10 +33,10 @@ class CSVProcessor:
         Returns:
             Generator[List[dict]]: Yields batches of processed records.
         """
-        return self.process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter, logger)
+        return self.process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter)
 
     @staticmethod
-    def process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter, logger) -> Generator[
+    def process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter) -> Generator[
         List[Dict[str, Any]], None, None]:
         """
         Reads a CSV file in batches, validates and cleans the data.

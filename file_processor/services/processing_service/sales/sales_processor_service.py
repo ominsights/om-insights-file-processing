@@ -1,6 +1,7 @@
 import json
 import time
 from botocore.exceptions import BotoCoreError, ClientError
+from file_processor.adapters.aoss_adapter import AOSSAdapter
 from file_processor.model.workers_model import SQSMessage
 from file_processor.om_core.utils.data_formatters.data_formatter import DataFormatter
 from file_processor.om_core.utils.logging.logger import Logger
@@ -11,9 +12,10 @@ from datetime import datetime
 class SalesProcessorService:
     """Service to process sales data from S3 with enhanced exception handling."""
 
-    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,config: dict, logger: Logger):
+    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,aoss_adapter:AOSSAdapter,config: dict, logger: Logger):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
+        self.aoss_adapter = aoss_adapter,
         self.config = config
         self.logger = logger
 
@@ -43,14 +45,22 @@ class SalesProcessorService:
             status = sqs_body.status
             self.logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
 
-            # ✅ Attempt file retrieval & processing with retries
-            structured_data = self._retry_operation(
-                lambda: DataFormatter.process_file(
-                    bucket_name, file_key, file_format_type, dep_data_type,subscription_type, self.s3_adapter, self.logger
-                ),
-                "DataFormatter.process_file",
-                max_attempts=2
-            )
+            if file_format_type.lower() =="csv":
+                structured_data = self._retry_operation(
+                    lambda: DataFormatter.process_file(
+                        bucket_name, file_key, file_format_type, dep_data_type,subscription_type,self.s3_adapter
+                    ),
+                    "DataFormatter.process_file",
+                    max_attempts=2
+                )
+            elif file_format_type.lower()=="txt":
+                unstructured_data = self._retry_operation(
+                    lambda: DataFormatter.process_file(
+                        bucket_name, file_key, file_format_type, dep_data_type, subscription_type,self.s3_adapter
+                    ),
+                    "DataFormatter.process_file",
+                    max_attempts=2
+                )
 
             if not structured_data:
                 raise ValueError(f"❌ No valid records found in file {file_key}")
