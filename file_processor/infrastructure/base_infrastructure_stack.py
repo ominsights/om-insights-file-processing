@@ -122,20 +122,20 @@ class BaseInfrastructureStack(Stack):
             service=ec2.GatewayVpcEndpointAwsService.DYNAMODB
         )
 
-        # ✅ Interface Endpoints (Use service names as strings)
-        interface_endpoints = {
-            "LambdaEndpoint": "lambda",
-            "EcrApiEndpoint": "ecr.api",
-            "EcrDkrEndpoint": "ecr.dkr",
-            "SqsEndpoint": "sqs",
-            "SsmEndpoint": "ssm",
-            "CloudWatchLogsEndpoint": "logs",
-            "SecretsManagerEndpoint": "secretsmanager",
-            "KMSEndpoint": "kms"
-        }
-
-        for endpoint_name, service_name in interface_endpoints.items():
-            vpc.add_interface_endpoint(endpoint_name, service=ec2.InterfaceVpcEndpointAwsService(service_name))
+        # # ✅ Interface Endpoints (Use service names as strings)
+        # interface_endpoints = {
+        #     "LambdaEndpoint": "lambda",
+        #     "EcrApiEndpoint": "ecr.api",
+        #     "EcrDkrEndpoint": "ecr.dkr",
+        #     "SqsEndpoint": "sqs",
+        #     "SsmEndpoint": "ssm",
+        #     "CloudWatchLogsEndpoint": "logs",
+        #     "SecretsManagerEndpoint": "secretsmanager",
+        #     "KMSEndpoint": "kms"
+        # }
+        #
+        # for endpoint_name, service_name in interface_endpoints.items():
+        #     vpc.add_interface_endpoint(endpoint_name, service=ec2.InterfaceVpcEndpointAwsService(service_name))
 
         return vpc
 
