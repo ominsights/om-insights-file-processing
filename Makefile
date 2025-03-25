@@ -10,8 +10,8 @@
         logs monitor print-vars print-ecr-image-uri
 
 # Python & Package Management
-PYTHON := /usr/bin/python3
-PIP := /usr/bin/pip3
+PYTHON := python
+PIP := pip
 
 # Project Metadata
 PROJECT_NAME := om-insights
@@ -20,7 +20,7 @@ ENV ?= dev
 ENVIRONMENTS := dev staging prod
 
 # AWS & Docker Settings
-AWS_PROFILE ?= my-profile  # ✅ Set the default AWS profile (change if needed)
+AWS_PROFILE ?= Haswanth  # ✅ Set the default AWS profile (change if needed)
 AWS := aws --profile $(AWS_PROFILE)  # ✅ Ensure all AWS CLI commands use this profile
 # AWS Account & Region
 AWS_ACCOUNT_ID := $(shell $(AWS) sts get-caller-identity --query Account --output text)
