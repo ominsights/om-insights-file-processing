@@ -221,7 +221,7 @@ class SpacyProcessor:
             language_code=language_code
         )
 
-        structured_data = []
+        spacy_text_data = []
         batch_id = 0
 
         # spaCy's nlp.pipe is more efficient for large data,
@@ -229,7 +229,7 @@ class SpacyProcessor:
         # For AWS Lambda, you might keep n_process=1 due to limited concurrency.
         for doc in nlp.pipe(text_batches, batch_size=batch_size, n_process=n_process):
             batch_id += 1
-            structured_data.append({
+            spacy_text_data.append({
                 "batch_id": batch_id,
                 "sentences": SpacyProcessor.extract_sentences(doc),
                 "named_entities": SpacyProcessor.extract_named_entities(doc),
@@ -240,12 +240,12 @@ class SpacyProcessor:
 
         # Optionally merge named entities across batches to fix split entity issues
         if advanced_ner_merge:
-            merged_named_entities = SpacyProcessor.merge_named_entities_offsets(structured_data)
+            merged_named_entities = SpacyProcessor.merge_named_entities_offsets(spacy_text_data)
         else:
-            merged_named_entities = SpacyProcessor.merge_named_entities(structured_data)
+            merged_named_entities = SpacyProcessor.merge_named_entities(spacy_text_data)
 
         return {
-            "structured_batches": structured_data,
+            "spacy_batches": spacy_text_data,
             "merged_named_entities": merged_named_entities
         }
 

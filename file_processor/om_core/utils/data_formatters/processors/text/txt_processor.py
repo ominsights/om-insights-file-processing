@@ -112,7 +112,7 @@ class TXTProcessor:
             logger.info(f"Splitting text into {len(text_batches)} chunk(s) for processing...")
 
             # 4. Apply Spacy NLP Processing
-            structured_data = SpacyProcessor.process(text_batches)
+            spacy_batches = SpacyProcessor.process(text_batches)
 
             # 5. Perform Sentiment Analysis (per chunk)
             sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)
@@ -120,7 +120,7 @@ class TXTProcessor:
             # 6. Extract Named Entities from Spacy NER
             ner_keywords = {
                 ent["text"]
-                for batch in structured_data["structured_batches"]
+                for batch in spacy_batches["spacy_batches"]
                 for ent in batch["named_entities"]
             }
 
@@ -131,7 +131,7 @@ class TXTProcessor:
                 "bucket_name": bucket_name,
                 "dep_data_type": dep_data_type,
                 "subscription": subscription,
-                "structured_data": structured_data,
+                "spacy_batches": spacy_batches,
                 "sentiment_analysis": sentiment_analysis
             }
 

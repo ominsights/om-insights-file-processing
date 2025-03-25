@@ -1,21 +1,21 @@
 import json
 import time
 from botocore.exceptions import BotoCoreError, ClientError
-from file_processor.adapters.aoss_adapter import AOSSAdapter
 from file_processor.model.workers_model import SQSMessage
 from file_processor.om_core.utils.data_formatters.data_formatter import DataFormatter
 from file_processor.om_core.utils.logging.logger import Logger
 from file_processor.adapters.s3_adapter import S3Adapter
+from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from datetime import datetime
 
 class SalesProcessorService:
     """Service to process sales data from S3 with enhanced exception handling."""
 
-    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,aoss_adapter:AOSSAdapter,config: dict, logger: Logger):
+    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,aoss_repository: AOSSRepository,config: dict, logger: Logger):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
-        self.aoss_adapter = aoss_adapter,
+        self.aoss_repository = aoss_repository
         self.config = config
         self.logger = logger
 
@@ -45,35 +45,45 @@ class SalesProcessorService:
             status = sqs_body.status
             self.logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
 
-            if file_format_type.lower() =="csv":
-                structured_data = self._retry_operation(
-                    lambda: DataFormatter.process_file(
-                        bucket_name, file_key, file_format_type, dep_data_type,subscription_type,self.s3_adapter
-                    ),
-                    "DataFormatter.process_file",
-                    max_attempts=2
-                )
-            elif file_format_type.lower()=="txt":
-                unstructured_data = self._retry_operation(
-                    lambda: DataFormatter.process_file(
-                        bucket_name, file_key, file_format_type, dep_data_type, subscription_type,self.s3_adapter
-                    ),
-                    "DataFormatter.process_file",
-                    max_attempts=2
+            # ✅ Run DataFormatter for both types
+            parsed_data = self._retry_operation(
+                lambda: DataFormatter.process_file(
+                    bucket_name, file_key, file_format_type, dep_data_type, subscription_type, self.s3_adapter
+                ),
+                "DataFormatter.process_file",
+                max_attempts=2
+            )
+
+            if not parsed_data:
+                self.logger.warning("⚠️ No data returned after parsing.")
+                return {"status": "Skipped", "message": "No data found in file."}
+
+            if file_format_type == "csv":
+                # ✅ Structured → DynamoDB
+                self.process_and_store_data(
+                    structured_data=parsed_data,
+                    event_time=event_time,
+                    dep_data_type=dep_data_type,
+                    business_id=business_id,
+                    business_region=business_region,
+                    subscription_type=subscription_type,
+                    status=status
                 )
 
-            if not structured_data:
-                raise ValueError(f"❌ No valid records found in file {file_key}")
-            #TODO: Add logic to handle processing files based on file_formate_type
-            self.process_and_store_data(structured_data, event_time, dep_data_type, business_id, business_region, subscription_type,status)
-            return {"status": "Success", "message": f"Processed records"}
+            elif file_format_type == "txt":
+                # ✅ Unstructured → OpenSearch (AOSS)
+                self.logger.info("🔍 Indexing unstructured text data to AOSS...")
+                indexed_count = self.aoss_repository.index_unstructured_data()
+                self.logger.info(f"✅ Indexed {indexed_count} records to AOSS for {business_id}")
+
+            return {"status": "Success", "message": "Processed and stored records."}
 
         except ValueError as ve:
             self.logger.error(f"⚠️ Validation Error: {str(ve)}")
         except (BotoCoreError, ClientError) as aws_error:
             self.logger.error(f"❌ AWS Error: {str(aws_error)}")
         except Exception as e:
-            self.logger.error(f"❌ Unexpected Error: {str(e)}")
+            self.logger.error(f"❌ Unexpected Error: {str(e)}", exc_info=True)
 
         return {"status": "Error", "message": "Failed to process sales data"}
 

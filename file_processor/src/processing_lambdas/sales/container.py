@@ -1,7 +1,6 @@
 import os
 
 from dependency_injector import providers
-from file_processor.adapters.aoss_adapter import AOSSAdapter
 
 from file_processor.om_core.core_container import CoreContainer
 from file_processor.repository.aoss.aoss_repository import AOSSRepository
@@ -29,7 +28,7 @@ class SalesWorkerContainer(CoreContainer):
         logger=CoreContainer.logger
     )
 
-    aoss_adapter = providers.Singleton(
+    aoss_repository = providers.Singleton(
         AOSSRepository,
         aoss_client=CoreContainer.aws_clients.provided.aoss_client,
         config=sales_config,
@@ -40,7 +39,7 @@ class SalesWorkerContainer(CoreContainer):
         SalesProcessorService,
         s3_adapter=s3_adapter,
         dynamo_repository=dynamo_repository,
-        aoss_adapter = aoss_adapter,
+        aoss_repository = aoss_repository,
         config=sales_config,
         logger=CoreContainer.logger
     )
