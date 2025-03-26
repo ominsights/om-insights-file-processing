@@ -33,8 +33,7 @@ class RoutingContainer(CoreContainer):
         RoutingService,
         dynamo_repository=dynamo_repository,
         sqs_adapter=sqs_adapter,
-        config=routing_config,
-        logger=CoreContainer.logger
+        config=routing_config
     )
 
     # ✅ Wiring (Only for Routing Lambda)

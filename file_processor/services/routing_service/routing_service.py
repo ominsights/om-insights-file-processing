@@ -14,14 +14,16 @@ from utils.exceptions.error_handler import (
     AWSBatchSubmissionException
 )
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-
+from utils.logging.logger import Logger
+# ✅ Use centralized logger
+logger = Logger()
 
 class RoutingService:
-    def __init__(self,dynamo_repository: DynamoRepository, sqs_adapter: SQSAdapter, config: dict, logger: Logger):
+    def __init__(self,dynamo_repository: DynamoRepository, sqs_adapter: SQSAdapter, config: dict):
         self.dynamo_repository = dynamo_repository
         self.aws_adapter = sqs_adapter
         self.config = config
-        self.logger = logger
+
 
     def route_file(self, event):
         """Routes incoming file processing requests to the appropriate service."""
@@ -38,7 +40,7 @@ class RoutingService:
                 return self._route_to_worker_queue(file_metadata)
 
         except (InvalidS3EventException, MetadataExtractionException) as e:
-            self.logger.error({
+            logger.error({
                 "error_type": type(e).__name__,
                 "details": str(e),
                 "event": event
@@ -49,7 +51,7 @@ class RoutingService:
             return {"status": "Error", "error_type": type(e).__name__, "details": str(e)}
 
         except (QueueProcessingException, AWSBatchSubmissionException) as e:
-            self.logger.error({
+            logger.error({
                 "error_type": type(e).__name__,
                 "details": str(e),
                 "event": event
@@ -58,7 +60,7 @@ class RoutingService:
             return {"status": "Error", "error_type": type(e).__name__, "details": str(e)}
 
         except Exception as e:
-            self.logger.exception({
+            logger.exception({
                 "error_type": "UnexpectedError",
                 "message": str(e),
                 "event": event
@@ -92,7 +94,7 @@ class RoutingService:
                 error_code="S3_JSON_DECODE_ERROR"
             )
 
-    def _extract_metadata(self, s3_event: S3Event) -> dict[str | Any, str | int | Any]:
+    def _extract_metadata(self, s3_event: S3Event):
         """Extracts file metadata using Pydantic model."""
         record = s3_event.Records[0]  # ✅ Access first S3 event record
 
@@ -154,15 +156,15 @@ class RoutingService:
             }
 
             self.dynamo_repository.put_item(table_name, item)
-            self.logger.info(f"✅ Metadata stored successfully for {metadata['file_name']}")
+            logger.info(f"✅ Metadata stored successfully for {metadata['file_name']}")
 
         except Exception as e:
-            self.logger.error(f"❌ Failed to store metadata in DynamoDB: {str(e)}", exc_info=True)
+            logger.error(f"❌ Failed to store metadata in DynamoDB: {str(e)}", exc_info=True)
 
     def _process_large_file(self, file_metadata):
         """Handles large file processing by submitting to AWS Batch."""
         try:
-            self.logger.info(f"File size {file_metadata['file_size']} exceeds threshold. Sending to AWS Batch.")
+            logger.info(f"File size {file_metadata['file_size']} exceeds threshold. Sending to AWS Batch.")
             result = self.submit_aws_batch_queue_job(file_metadata)
             # Update status to "BatchProcessing" after successful submission
             self.update_metadata_status(file_metadata, "BatchProcessing")
@@ -177,7 +179,7 @@ class RoutingService:
         try:
             data_type = file_metadata["data_type"].lower()
             if data_type in self.config["queues"]:
-                self.logger.info(f"Routing file of type '{data_type}' to worker queue.")
+                logger.info(f"Routing file of type '{data_type}' to worker queue.")
                 result = self.aws_adapter.send_to_worker_queue(data_type, file_metadata)
                 # Update status to "Queued" after successful routing
                 self.update_metadata_status(file_metadata, "Routed")
@@ -205,7 +207,7 @@ class RoutingService:
     def submit_aws_batch_queue_job(self, file_metadata):
         """Submits a job to AWS Batch."""
         try:
-            self.logger.info(f"Submitting to AWS Batch: {file_metadata}")
+            logger.info(f"Submitting to AWS Batch: {file_metadata}")
             # Your AWS Batch submission logic here
             return {"status": "Sent to AWS Batch", "metadata": file_metadata}
         except Exception as e:
@@ -237,8 +239,8 @@ class RoutingService:
                 new_status=new_status,
                 table_name=table_name
             )
-            self.logger.info(f"✅ Updated status to '{new_status}' for file: {file_metadata['file_name']}")
+            logger.info(f"✅ Updated status to '{new_status}' for file: {file_metadata['file_name']}")
         except Exception as e:
-            self.logger.error(
+            logger.error(
                 f"❌ Failed to update status to '{new_status}' for file: {file_metadata['file_name']}: {str(e)}",
                 exc_info=True)

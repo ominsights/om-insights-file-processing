@@ -5,8 +5,8 @@ import boto3
 import spacy
 from typing import List, Dict, Any, Optional, Set
 from botocore.exceptions import ClientError
-from utils.logging import Logger
-logger = Logger()
+from utils.logging.logger import Logger
+logger = Logger()  # Logger instance for logging
 # ✅ Constants
 S3_BUCKET_NAME = "om-insights-model-uploads"
 S3_KEY = "spacy_model/en_core_web_sm.tar.gz"

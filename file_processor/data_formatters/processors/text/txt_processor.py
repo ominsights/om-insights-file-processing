@@ -1,6 +1,6 @@
 from typing import Dict, Any, List
 
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging.logger import Logger
 from transformers import AutoTokenizer
 
 # Import your existing modules

@@ -41,5 +41,4 @@ class SalesWorkerContainer(CoreContainer):
         dynamo_repository=dynamo_repository,
         aoss_repository = aoss_repository,
         config=sales_config,
-        logger=CoreContainer.logger
     )

@@ -3,8 +3,7 @@ import io
 import json
 from datetime import datetime
 from typing import Optional, Generator, List, Dict, Any
-
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging.logger import Logger
 
 BATCH_SIZE = 10000  # ✅ Adjustable batch size for processing 1M+ records efficiently
 logger = Logger()  # Logger instance for logging

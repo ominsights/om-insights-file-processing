@@ -7,7 +7,9 @@ import pytest
 
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
 from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
-from utils.logging import logger
+from utils.logging.logger import Logger
+
+logger = Logger()  # Logger instance for logging
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))

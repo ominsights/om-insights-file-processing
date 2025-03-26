@@ -4,7 +4,7 @@ import sys
 from dependency_injector.wiring import Provide, inject
 from file_processor.src.routing_lambda.container import RoutingContainer as Container
 from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
-from utils.logging import Logger
+from utils.logging.logger import Logger
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))

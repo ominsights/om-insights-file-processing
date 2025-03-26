@@ -2,21 +2,20 @@ import time
 from botocore.exceptions import BotoCoreError, ClientError
 from file_processor.model.workers_model import SQSMessage
 from file_processor.data_formatters.data_formatter import DataFormatter
-from utils.logging.logger import Logger
 from utils.adapters.s3_adapter import S3Adapter
 from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from datetime import datetime
-
+from utils.logging.logger import Logger
+logger = Logger()  # Logger instance for logging
 class SalesProcessorService:
     """Service to process sales data from S3 with enhanced exception handling."""
 
-    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,aoss_repository: AOSSRepository,config: dict, logger: Logger):
+    def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository,aoss_repository: AOSSRepository,config: dict):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
         self.aoss_repository = aoss_repository
         self.config = config
-        self.logger = logger
 
     def process_sales_data(self, sqs_body: SQSMessage):
         """
@@ -28,8 +27,8 @@ class SalesProcessorService:
         Returns:
             Dict: Processing result.
         """
-        self.logger.info("🔹 **Processing Sales Data from SQS Message**")
-        self.logger.info(sqs_body.dict())  # Log event for debugging
+        logger.info("🔹 **Processing Sales Data from SQS Message**")
+        logger.info(sqs_body.dict())  # Log event for debugging
 
         try:
             # ✅ Extract necessary fields (No validation needed, already ensured by Pydantic)
@@ -42,7 +41,7 @@ class SalesProcessorService:
             business_region = sqs_body.business_region #Business region (guntur, hyd etc)
             subscription_type = sqs_body.subscription   #pro, free etc
             status = sqs_body.status
-            self.logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
+            logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
 
             # ✅ Run DataFormatter for both types
             parsed_data = self._retry_operation(
@@ -54,7 +53,7 @@ class SalesProcessorService:
             )
 
             if not parsed_data:
-                self.logger.warning("⚠️ No data returned after parsing.")
+                logger.warning("⚠️ No data returned after parsing.")
                 return {"status": "Skipped", "message": "No data found in file."}
 
             if file_format_type == "csv":
@@ -71,18 +70,18 @@ class SalesProcessorService:
 
             elif file_format_type == "txt":
                 # ✅ Unstructured → OpenSearch (AOSS)
-                self.logger.info("🔍 Indexing unstructured text data to AOSS...")
+                logger.info("🔍 Indexing unstructured text data to AOSS...")
                 indexed_count = self.aoss_repository.index_unstructured_data()
-                self.logger.info(f"✅ Indexed {indexed_count} records to AOSS for {business_id}")
+                logger.info(f"✅ Indexed {indexed_count} records to AOSS for {business_id}")
 
             return {"status": "Success", "message": "Processed and stored records."}
 
         except ValueError as ve:
-            self.logger.error(f"⚠️ Validation Error: {str(ve)}")
+            logger.error(f"⚠️ Validation Error: {str(ve)}")
         except (BotoCoreError, ClientError) as aws_error:
-            self.logger.error(f"❌ AWS Error: {str(aws_error)}")
+            logger.error(f"❌ AWS Error: {str(aws_error)}")
         except Exception as e:
-            self.logger.error(f"❌ Unexpected Error: {str(e)}", exc_info=True)
+            logger.error(f"❌ Unexpected Error: {str(e)}", exc_info=True)
 
         return {"status": "Error", "message": "Failed to process sales data"}
 
@@ -144,7 +143,7 @@ class SalesProcessorService:
         if isinstance(event_time, datetime):
             event_time = event_time.isoformat()
         self.update_routing_metadata_status(business_id, event_time, status=final_status)
-        self.logger.info(
+        logger.info(
             f"✅ Successfully stored {total_records - failed_records} records in {table_name}, {failed_records} failed.")
 
     def _retry_operation(self, operation, operation_name, max_attempts=2, delay=2):
@@ -165,7 +164,7 @@ class SalesProcessorService:
             try:
                 return operation()
             except (BotoCoreError, ClientError) as e:
-                self.logger.warning(f"⚠️ Retry {attempt + 1}/{max_attempts} for {operation_name}: {str(e)}")
+                logger.warning(f"⚠️ Retry {attempt + 1}/{max_attempts} for {operation_name}: {str(e)}")
                 time.sleep(delay * (2 ** attempt))  # Exponential backoff
                 attempt += 1
         raise Exception(f"❌ Max retries exceeded for {operation_name}")
@@ -196,6 +195,6 @@ class SalesProcessorService:
                 new_status=status,
                 table_name=routing_table_name
             )
-            self.logger.info(f"✅ Updated routing-metadata status to '{status}' for {business_id} at {event_time}")
+            logger.info(f"✅ Updated routing-metadata status to '{status}' for {business_id} at {event_time}")
         except Exception as e:
-            self.logger.error(f"❌ Failed to update routing-metadata status for {business_id}: {str(e)}", exc_info=True)
+            logger.error(f"❌ Failed to update routing-metadata status for {business_id}: {str(e)}", exc_info=True)
