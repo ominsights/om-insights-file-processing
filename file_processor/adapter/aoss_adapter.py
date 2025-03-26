@@ -30,6 +30,7 @@ class AOSSAdapter(AOSSRepository):
     def index_unstructured_data(self):
         # Implementation for indexing unstructured data
         logger.info("Indexing unstructured data")
+        self.create_index_if_not_exists(endpoint=self.config["aoss_endpoint"], index_name=self.config["aoss_index_name"], template=self.config["aoss_index_template"])
         # Add your implementation here
         pass
 
@@ -47,7 +48,8 @@ class AOSSAdapter(AOSSRepository):
         # )
         pass
 
-    def create_index_if_not_exists(self, endpoint: str, index_name: str, template: dict):
+    @staticmethod
+    def create_index_if_not_exists(endpoint: str, index_name: str, template: dict):
         """Create index if it doesn't already exist"""
         exists = requests.get(f"{endpoint}/indexes/{index_name}", auth=awsauth)
         if exists.status_code == 200:

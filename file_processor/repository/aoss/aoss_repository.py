@@ -17,6 +17,3 @@ class AOSSRepository(ABC):
     @abstractmethod
     def search(self, collection_id, query):
         pass
-
-    def create_index_if_not_exists(self, endpoint, index_name, template):
-        pass

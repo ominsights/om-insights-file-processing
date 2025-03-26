@@ -126,7 +126,7 @@ class AIEmbeddings:
             dict: Rule-based mappings
         """
         try:
-            # Import from the correct path: file_processor.config.schema_config
+            # Import from the correct path: file_processor.config.processing_lambdas_config
             schema_module = importlib.import_module(f"file_processor.config.schema_config.{schema_type}_schema")
             return schema_module.__dict__.get(f"{schema_type.upper()}_SCHEMA", {}), schema_module.__dict__.get(
                 "RULE_BASED_MAPPINGS", {})
