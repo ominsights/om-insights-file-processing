@@ -75,6 +75,9 @@ class BaseInfrastructureStack(Stack):
         # --------------------------------------------------------------------------------
         # 8) CREATE AOSS COLLECTION (OpenSearch Serverless Index)
         # --------------------------------------------------------------------------------
+        # Create required encryption policy before AOSS collections
+        self.aoss_encryption_policy = self._create_aoss_encryption_policy()
+        # Now create the collections
         self.aoss_collections = self._create_aoss_collection()
 
         # Fetch table names dynamically from config.yaml
@@ -437,6 +440,29 @@ class BaseInfrastructureStack(Stack):
 
         return file_system, access_point, lambda_security_group
 
+    def _create_aoss_encryption_policy(self) -> aoss.CfnSecurityPolicy:
+        """
+        Create an OpenSearch Serverless Encryption Security Policy required before creating a collection.
+        """
+        encryption_policy = aoss.CfnSecurityPolicy(
+            self,
+            "AOSSEncryptionPolicy",
+            name=f"{self.project_name[:10]}-{self.env_name}-enc-policy",
+            type="encryption",
+            policy=json.dumps({
+                "Rules": [
+                    {
+                        "ResourceType": "collection",
+                        "Resource": ["collection/*"]
+                    }
+                ],
+                "AWSOwnedKey": True
+            })
+        )
+
+        CfnOutput(self, "AOSSEncryptionPolicyName", value=encryption_policy.name)
+        return encryption_policy
+
     def _create_aoss_collection(self) -> dict:
         """
         Create OpenSearch Serverless (AOSS) Collections per region from config.
@@ -462,7 +488,8 @@ class BaseInfrastructureStack(Stack):
                 type="SEARCH",
                 description=f"AOSS collection for {region} region (MVP tier)"
             )
-
+            # ✅ Make collection wait for encryption policy to be created
+            collection.add_dependency(self.aoss_encryption_policy)
             # Track collection
             aoss_collections[region] = collection
             aoss_collection_names.append(collection_name)
@@ -471,9 +498,8 @@ class BaseInfrastructureStack(Stack):
             CfnOutput(self, f"{region.capitalize()}AOSSCollectionName", value=collection.name)
 
         # Create a single access policy for all collections
-        aoss_resource_arns = [
-            f"arn:aws:aoss:{self.region}:{self.account}:collection/{name}" for name in aoss_collection_names
-        ]
+        # Build AOSS resource names (not ARNs)
+        aoss_resource_names = [f"collection/{name}" for name in aoss_collection_names]
 
         aoss_access_policy = aoss.CfnAccessPolicy(
             self,
@@ -484,8 +510,9 @@ class BaseInfrastructureStack(Stack):
                 {
                     "Rules": [
                         {
-                            "Resource": aoss_resource_arns,
-                            "Permission": ["aoss:APIAccessAll"]
+                            "ResourceType": "collection",  # ✅ REQUIRED
+                            "Resource": aoss_resource_names,  # ✅ Short resource names like "collection/..."
+                            "Permission": ["aoss:*"]  # ✅ Use supported values or aoss:* for full access
                         }
                     ],
                     "Principal": [self.lambda_role.role_arn]
