@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "index": {
+      "knn": true,
+      "number_of_shards": 1,
+      "number_of_replicas": 1,
+      "knn.algo_param.ef_search": 100,
+      "knn.algo_param.ef_construction": 128,
+      "knn.algo_param.m": 24
+    }
+  },
+  "mappings": {
+    "properties": {
+      "record_id":       { "type": "keyword" },
+      "business_id":     { "type": "keyword" },
+      "region":          { "type": "keyword" },
+      "data_type":       { "type": "keyword" },         // sales, inventory, marketing, etc.
+      "department":      { "type": "keyword" },
+      "timestamp":       { "type": "date" },
+
+      "title":           { "type": "text", "analyzer": "standard" },
+      "description":     { "type": "text", "analyzer": "standard" },
+      "amount":          { "type": "float" },
+      "status":          { "type": "keyword" },          // success, failed, pending, etc.
+      "tags":            { "type": "keyword" },          // AI-generated or user-applied
+
+      "embedding": {
+        "type": "knn_vector",
+        "dimension": 1536,
+        "method": {
+          "name": "hnsw",
+          "space_type": "cosinesimil",
+          "engine": "faiss"
+        }
+      }
+    }
+  }
+}

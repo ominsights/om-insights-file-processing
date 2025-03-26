@@ -1,29 +1,22 @@
-import requests
-import json
+from abc import ABC, abstractmethod
 
-
-class AOSSRepository:
-
-    def __init__(self, aoss_client, config, logger):
+class AOSSRepository(ABC):
+    def __init__(self, aoss_client, config):
         """Initialize the repository with a AOSS client."""
         self.aoss_client = aoss_client
         self.config = config
-        self.logger = logger
 
+    @abstractmethod
+    def index_unstructured_data(self):
+        pass
 
-    def index_unstructured_data(self) -> int:
-        """
-        Indexes unstructured text data into OpenSearch Serverless.
+    @abstractmethod
+    def describe_collections(self):
+        pass
 
-        Args:
-            data_batches (Iterable): Generator of batches of text chunks.
-            business_id (str): The company/business ID.
-            region (str): Region of the business.
-            file_key (str): Original S3 key.
+    @abstractmethod
+    def search(self, collection_id, query):
+        pass
 
-        Returns:
-            int: Total number of records indexed.
-        """
-
-
+    def create_index_if_not_exists(self, endpoint, index_name, template):
         pass

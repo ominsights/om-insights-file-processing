@@ -21,3 +21,5 @@ RULE_BASED_MAPPINGS = {
     "quantity": "quantity",
     "bill no": "order_id"
 }
+
+AOSS_INDEXES = ["sales_template_v1.json", "inventory_template_v1.json"]
