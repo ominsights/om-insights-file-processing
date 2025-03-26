@@ -1,3 +1,4 @@
+import json
 import os
 from aws_cdk import (
     Stack,
@@ -10,6 +11,7 @@ from aws_cdk import (
     aws_dynamodb as dynamodb,
     Duration,
     RemovalPolicy,
+    aws_opensearchserverless as aoss,
     CfnOutput
 )
 from constructs import Construct
@@ -69,6 +71,11 @@ class BaseInfrastructureStack(Stack):
         # 7) CREATE / REUSE DYNAMODB TABLE
         # --------------------------------------------------------------------------------
         self.file_metadata_table = self._create_or_reuse_dynamodb_table()
+
+        # --------------------------------------------------------------------------------
+        # 8) CREATE AOSS COLLECTION (OpenSearch Serverless Index)
+        # --------------------------------------------------------------------------------
+        self.aoss_collections = self._create_aoss_collection()
 
         # Fetch table names dynamically from config.yaml
         self.table_names = self.config.get("tables", [])
@@ -300,6 +307,23 @@ class BaseInfrastructureStack(Stack):
                 effect=iam.Effect.ALLOW
             )
         )
+        # ✅ Allow full AOSS access for managing collections, indexes, templates, reindexing, search, etc.
+        lambda_role.add_to_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "aoss:APIAccessAll",  # Full OpenSearch Serverless API access
+                    "aoss:BatchGetCollection",  # Read collection metadata
+                    "aoss:BatchGetIndex",  # Read index info
+                    "aoss:CreateIndex",  # Create new index
+                    "aoss:UpdateIndex",  # Update index settings
+                    "aoss:DeleteIndex",  # Delete index
+                    "aoss:IngestDocuments",  # Add/update documents
+                    "aoss:Search",  # Perform search queries
+                ],
+                resources=["*"],  # You can later restrict this to specific collection ARNs
+                effect=iam.Effect.ALLOW
+            )
+        )
 
         return lambda_role
 
@@ -412,6 +436,66 @@ class BaseInfrastructureStack(Stack):
         CfnOutput(self, "LambdaSecurityGroupId", value=lambda_security_group.security_group_id)
 
         return file_system, access_point, lambda_security_group
+
+    def _create_aoss_collection(self) -> dict:
+        """
+        Create OpenSearch Serverless (AOSS) Collections per region from config.
+        Also attach access policy for Lambda execution role.
+        Returns a dict of created collections for future reference.
+        """
+        aoss_collections = {}
+        aoss_collection_names = []
+
+        # Read region list from config
+        aoss_regions = self.config.get("aoss_region", [])
+        if not aoss_regions:
+            raise ValueError("No AOSS regions defined in config.yaml under 'aoss_region'")
+
+        for region in aoss_regions:
+            collection_name = f"{self.project_name}-{self.env_name}-{region}"
+            logical_id = f"AOSSCollection{region.capitalize()}"
+
+            collection = aoss.CfnCollection(
+                self,
+                logical_id,
+                name=collection_name,
+                type="SEARCH",
+                description=f"AOSS collection for {region} region (MVP tier)"
+            )
+
+            # Track collection
+            aoss_collections[region] = collection
+            aoss_collection_names.append(collection_name)
+
+            # Output
+            CfnOutput(self, f"{region.capitalize()}AOSSCollectionName", value=collection.name)
+
+        # Create a single access policy for all collections
+        aoss_resource_arns = [
+            f"arn:aws:aoss:{self.region}:{self.account}:collection/{name}" for name in aoss_collection_names
+        ]
+
+        aoss_access_policy = aoss.CfnAccessPolicy(
+            self,
+            "LambdaAOSSAccessPolicy",
+            name=f"{self.project_name}-{self.env_name}-aoss-access",
+            type="data",
+            policy=json.dumps([
+                {
+                    "Rules": [
+                        {
+                            "Resource": aoss_resource_arns,
+                            "Permission": ["aoss:APIAccessAll"]
+                        }
+                    ],
+                    "Principal": [self.lambda_role.role_arn]
+                }
+            ])
+        )
+
+        CfnOutput(self, "AOSSAccessPolicyName", value=aoss_access_policy.name)
+
+        return aoss_collections
 
     def _create_processing_lambdas_dynamodb_table(self, table_name: str) -> dynamodb.ITable:
         """

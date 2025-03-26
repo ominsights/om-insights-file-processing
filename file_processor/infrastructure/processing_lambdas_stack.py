@@ -9,6 +9,7 @@ from aws_cdk import (
     aws_iam as iam,
     aws_efs as efs,  # ✅ Import EFS
     aws_ec2 as ec2,  # ✅ Required for Security Groups
+    aws_opensearchserverless as aoss,
     Duration, Size
 )
 from aws_cdk.aws_lambda_event_sources import SqsEventSource
@@ -20,6 +21,7 @@ class ProcessingLambdasStack(Stack):
                  image_tag: str,
                  sqs_queues: dict, efs_file_system: efs.FileSystem, efs_access_point: efs.AccessPoint,
                  lambda_security_group: ec2.SecurityGroup,
+                 aoss_collections: dict,
                  **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
@@ -34,6 +36,8 @@ class ProcessingLambdasStack(Stack):
 
         # ✅ No need to create a new security group, just use the existing one
         self.lambda_security_group = lambda_security_group
+        # ✅ Store AOSS collections for Lambda usage
+        self.aoss_collections = aoss_collections
         # ✅ Ensure EFS is created before using it in Lambda
         self.node.add_dependency(efs_file_system)
         # Create Lambda functions dynamically
