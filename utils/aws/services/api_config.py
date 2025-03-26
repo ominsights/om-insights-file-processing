@@ -1,6 +1,6 @@
 """API configuration utilities for Om Insights."""
 
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging import Logger
 
 logger = Logger()
 

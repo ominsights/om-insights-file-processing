@@ -4,16 +4,16 @@ from functools import wraps
 from json import JSONDecodeError
 from pydantic import BaseModel
 
-from file_processor.om_core.utils.logging.logger import Logger
-from file_processor.om_core.utils.exceptions.error_handler import (
+from utils.logging.logger import Logger
+from utils.exceptions.error_handler import (
     NotFoundError, UnprocessableEntityError, BadRequestError, ConflictError, ForbiddenError, UnauthorizedError,
     InternalServerError, BadGatewayError
 )
-from file_processor.om_core.utils.aws.apigateway.response import response
-from file_processor.om_core.utils.aws.core.execution_context import ExecutionContext
-from file_processor.om_core.utils.aws.services.api_config import get_api_config
-from file_processor.om_core.utils.aws.utils.request_info import APIRequestInfo
-from file_processor.om_core.utils.aws.utils.auth_util import get_auth_context
+from utils.apigateway.response import response
+from utils.aws.core.execution_context import ExecutionContext
+from utils.aws.services.api_config import get_api_config
+from utils.aws.utils.request_info import APIRequestInfo
+from utils.aws.utils.auth_util import get_auth_context
 
 logger = Logger()
 

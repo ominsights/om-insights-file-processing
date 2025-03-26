@@ -1,5 +1,5 @@
 import boto3
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging.logger import Logger
 import chardet
 
 class S3Adapter:

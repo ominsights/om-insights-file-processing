@@ -5,7 +5,7 @@ import gzip
 import base64
 from typing import Dict, Any, Optional, Union
 
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging.logger import Logger
 
 logger = Logger()
 

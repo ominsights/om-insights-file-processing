@@ -1,7 +1,7 @@
 from typing import Dict, Any
-from file_processor.om_core.utils.data_formatters.processors.csv.csv_processor import CSVProcessor
+from file_processor.data_formatters.processors.csv.csv_processor import CSVProcessor
 # Future processors
-from file_processor.om_core.utils.data_formatters.processors.text.txt_processor import TXTProcessor
+from file_processor.data_formatters.processors.text.txt_processor import TXTProcessor
 # from file_processor.utils.processors.pdf_processor import PDFProcessor
 
 class ProcessorFactory:

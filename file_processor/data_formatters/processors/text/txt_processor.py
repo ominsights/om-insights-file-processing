@@ -4,10 +4,9 @@ from file_processor.om_core.utils.logging.logger import Logger
 from transformers import AutoTokenizer
 
 # Import your existing modules
-from file_processor.om_core.utils.data_formatters.processors.text.sentiment_processor import SentimentProcessor
-from file_processor.om_core.utils.data_formatters.processors.text.spacy_processor import SpacyProcessor
-from file_processor.om_core.utils.data_formatters.processors.text.tfidf_processor import TFIDFProcessor
-from file_processor.om_core.utils.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
+from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
+from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
+from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
 
 logger = Logger()  # Logger instance for logging
 # -----------------------------

@@ -1,8 +1,8 @@
 import os
 from dependency_injector import containers, providers
-from file_processor.om_core.utils.logging.logger import Logger
-from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.om_core.aws_clients import AWSClientProvider  # 🔹 NEW: Dedicated AWS Clients Module
+from utils.logging.logger import Logger
+from utils.adapters.sqs_adapter import SQSAdapter
+from utils.aws_clients import AWSClientProvider  # 🔹 NEW: Dedicated AWS Clients Module
 
 class CoreContainer(containers.DeclarativeContainer):
     """Core dependency container providing shared utilities and services."""

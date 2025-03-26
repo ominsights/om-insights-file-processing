@@ -1,5 +1,5 @@
 from dependency_injector.wiring import inject
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging.logger import Logger
 from file_processor.src.routing_lambda.container import RoutingContainer
 
 

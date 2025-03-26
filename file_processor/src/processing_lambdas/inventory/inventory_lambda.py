@@ -3,7 +3,7 @@ import tarfile
 import boto3
 import spacy
 from botocore.exceptions import ClientError
-from file_processor.om_core.utils.logging.logger import logger
+from utils.logging import logger
 
 # 🔧 CONFIG
 S3_BUCKET = "om-insights-model-uploads"

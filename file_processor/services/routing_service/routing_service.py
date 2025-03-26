@@ -1,12 +1,13 @@
 import json
 import os
-import boto3
 from datetime import datetime
+from typing import Any
+
 from pydantic import ValidationError
-from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.adapters.sqs_adapter import SQSAdapter
+from utils.logging.logger import Logger
 from file_processor.model.routing_model import SQSEvent, S3Event
-from file_processor.om_core.utils.exceptions.error_handler import (
+from utils.exceptions.error_handler import (
     InvalidS3EventException,
     MetadataExtractionException,
     QueueProcessingException,
@@ -91,7 +92,7 @@ class RoutingService:
                 error_code="S3_JSON_DECODE_ERROR"
             )
 
-    def _extract_metadata(self, s3_event: S3Event):
+    def _extract_metadata(self, s3_event: S3Event) -> dict[str | Any, str | int | Any]:
         """Extracts file metadata using Pydantic model."""
         record = s3_event.Records[0]  # ✅ Access first S3 event record
 

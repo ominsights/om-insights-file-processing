@@ -2,11 +2,11 @@ import os
 
 from dependency_injector import providers
 
-from file_processor.om_core.core_container import CoreContainer
+from utils.core_container import CoreContainer
 from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-from file_processor.adapters.s3_adapter import S3Adapter
+from utils.adapters.s3_adapter import S3Adapter
 
 class SalesWorkerContainer(CoreContainer):
     """Sales Worker Lambda-specific container, extending core utilities."""

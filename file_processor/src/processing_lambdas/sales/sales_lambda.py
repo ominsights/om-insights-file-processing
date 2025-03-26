@@ -2,7 +2,7 @@ import json
 
 from dependency_injector.wiring import inject
 from file_processor.model.workers_model import SQSMessage
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging.logger import Logger
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
 from pydantic import ValidationError
 

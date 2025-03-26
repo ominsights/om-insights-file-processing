@@ -1,4 +1,4 @@
-from file_processor.om_core.core_container import CoreContainer
+from utils.core_container import CoreContainer
 
 
 class MarketingWorkerContainer(CoreContainer):

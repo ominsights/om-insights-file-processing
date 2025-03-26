@@ -1,10 +1,9 @@
-import json
 import time
 from botocore.exceptions import BotoCoreError, ClientError
 from file_processor.model.workers_model import SQSMessage
-from file_processor.om_core.utils.data_formatters.data_formatter import DataFormatter
-from file_processor.om_core.utils.logging.logger import Logger
-from file_processor.adapters.s3_adapter import S3Adapter
+from file_processor.data_formatters.data_formatter import DataFormatter
+from utils.logging.logger import Logger
+from utils.adapters.s3_adapter import S3Adapter
 from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from datetime import datetime

@@ -3,8 +3,8 @@ import os
 from dependency_injector import providers, containers
 
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-from file_processor.adapters.sqs_adapter import SQSAdapter
-from file_processor.om_core.core_container import CoreContainer
+from utils.adapters.sqs_adapter import SQSAdapter
+from utils.core_container import CoreContainer
 from file_processor.services.routing_service.routing_service import RoutingService
 
 class RoutingContainer(CoreContainer):

@@ -5,7 +5,7 @@ import boto3
 import spacy
 from typing import List, Dict, Any, Optional, Set
 from botocore.exceptions import ClientError
-from file_processor.om_core.utils.logging.logger import Logger
+from utils.logging import Logger
 logger = Logger()
 # ✅ Constants
 S3_BUCKET_NAME = "om-insights-model-uploads"
