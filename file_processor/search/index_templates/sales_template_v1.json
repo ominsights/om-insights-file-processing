@@ -14,15 +14,15 @@
       "record_id":       { "type": "keyword" },
       "business_id":     { "type": "keyword" },
       "region":          { "type": "keyword" },
-      "data_type":       { "type": "keyword" },         // sales, inventory, marketing, etc.
+      "data_type":       { "type": "keyword" },
       "department":      { "type": "keyword" },
       "timestamp":       { "type": "date" },
 
       "title":           { "type": "text", "analyzer": "standard" },
       "description":     { "type": "text", "analyzer": "standard" },
       "amount":          { "type": "float" },
-      "status":          { "type": "keyword" },          // success, failed, pending, etc.
-      "tags":            { "type": "keyword" },          // AI-generated or user-applied
+      "status":          { "type": "keyword" },
+      "tags":            { "type": "keyword" },
 
       "embedding": {
         "type": "knn_vector",

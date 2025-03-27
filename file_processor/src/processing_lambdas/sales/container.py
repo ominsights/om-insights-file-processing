@@ -1,19 +1,19 @@
 import os
-
 from dependency_injector import providers
-
+from file_processor.adapter.aoss_adapter import AOSSAdapter
 from utils.core_container import CoreContainer
-from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from utils.adapters.s3_adapter import S3Adapter
+from utils.logging.logger import Logger
+logger = Logger()  # Logger instance for logging
 
 class SalesWorkerContainer(CoreContainer):
     """Sales Worker Lambda-specific container, extending core utilities."""
     sales_config = providers.Configuration()
     # Load configuration
-    sales_config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config', 'lambda_config.yaml'))
-    print("Loaded Config:", sales_config())
+    sales_config.from_yaml(os.path.join(os.path.dirname(__file__),'..','..','..','config', 'processing_lambdas_config', 'sales_config.yaml'))
+    logger.info("Loaded Config:", sales_config())
     # ✅ Sales-Specific Dependencies
     s3_adapter = providers.Singleton(
         S3Adapter,
@@ -21,16 +21,16 @@ class SalesWorkerContainer(CoreContainer):
         logger=CoreContainer.logger
     )
 
+    aoss_adapter = providers.Singleton(
+        AOSSAdapter,
+        aoss_client=CoreContainer.aws_clients.provided.aoss_client,
+        config=sales_config,
+    )
+    # Bind the abstract AOSSRepository to the concrete AOSSAdapter
+    aoss_repository = aoss_adapter  # 👈 This replaces the previous instantiation
     dynamo_repository = providers.Singleton(
         DynamoRepository,
-        dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,  # 🔹 Now using AWSClientProvider
-        config=sales_config,
-        logger=CoreContainer.logger
-    )
-
-    aoss_repository = providers.Singleton(
-        AOSSRepository,
-        aoss_client=CoreContainer.aws_clients.provided.aoss_client,
+        dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,
         config=sales_config,
         logger=CoreContainer.logger
     )
