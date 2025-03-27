@@ -76,9 +76,9 @@ class BaseInfrastructureStack(Stack):
         # 8) CREATE AOSS COLLECTION (OpenSearch Serverless Index)
         # --------------------------------------------------------------------------------
         # Create required encryption policy before AOSS collections
-        self.aoss_encryption_policy = self._create_aoss_encryption_policy()
-        # Now create the collections
-        self.aoss_collections = self._create_aoss_collection()
+        # self.aoss_encryption_policy = self._create_aoss_encryption_policy()
+        # Now create the collections, these are serverless costs every hr of ocu only enable it for production.
+        # self.aoss_collections = self._create_aoss_collection()
 
         # Fetch table names dynamically from config.yaml
         self.table_names = self.config.get("tables", [])
@@ -432,6 +432,13 @@ class BaseInfrastructureStack(Stack):
 
         # ✅ Allow Lambda Security Group to access EFS
         file_system.connections.allow_default_port_from(lambda_security_group)
+
+        # ✅ Allow Lambda to access OpenSearch via HTTPS (port 443)
+        lambda_security_group.add_ingress_rule(
+            peer=lambda_security_group,
+            connection=ec2.Port.tcp(443),
+            description="Allow Lambda to communicate with OpenSearch over HTTPS"
+        )
 
         # ✅ Output everything
         CfnOutput(self, "EFSFileSystemId", value=file_system.file_system_id)
