@@ -12,7 +12,7 @@ aoss_indexes:
 
 # AOSS Configuration
 aoss:
-  endpoint: "https://tnvpoku3h0pogv30qxh.us-east-1.aoss.amazonaws.com"
+  endpoint: "https://vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com"
   index_name: "sales_template_v1"
 
 # Note: The following comment is kept for reference, but it's not necessary in this file
