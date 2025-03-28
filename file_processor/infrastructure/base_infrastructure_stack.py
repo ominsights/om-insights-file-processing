@@ -77,7 +77,7 @@ class BaseInfrastructureStack(Stack):
         # --------------------------------------------------------------------------------
         # Create required encryption policy before AOSS collections
         # self.aoss_encryption_policy = self._create_aoss_encryption_policy()
-        # Now create the collections, these are serverless costs every hr of ocu only enable it for production.
+        # # Now create the collections, these are serverless costs every hr of ocu only enable it for production.
         # self.aoss_collections = self._create_aoss_collection()
 
         # Fetch table names dynamically from config.yaml

@@ -55,7 +55,7 @@ processing_lambdas_stack = ProcessingLambdasStack(
     efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
     efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
     lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
-    aoss_collections=base_stack.aoss_collections,  # ✅ Pass AOSS collections to Lambdas
+    # aoss_collections=base_stack.aoss_collections,  # ✅ Pass AOSS collections to Lambdas
     env=env
 )
 
