@@ -44,8 +44,8 @@ def mock_s3_event():
                 "body": json.dumps({'bucket': 'om-insights-file-uploads-dev', 'business_region': 'guntur',
                                     'company': 'grand_venkatesa', 'data_type': 'sales',
                                     'event_time': '2025-03-02T18:49:33.944000+00:00', 'file_format': 'txt',
-                                    'file_name': 'business_news_test.txt', 'file_size': 30010,
-                                    's3_key': 'guntur/pro/grand_venkatesa/sales/business_news_test.txt',
+                                    'file_name': 'edge_case_smb_test.txt', 'file_size': 30010,
+                                    's3_key': 'guntur/pro/grand_venkatesa/sales/edge_case_smb_test.txt',
                                     'status': 'Received', 'subscription': 'pro'}),
                 "attributes": {
                     "ApproximateReceiveCount": "1",

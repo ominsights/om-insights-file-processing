@@ -57,6 +57,15 @@ BFSI_ADDRESS_ABBREV = {
     r"\bs/o\b": "son of",
 }
 
+# ▶ Additional Abbreviation Enhancements
+ABBREVIATIONS_MAP.update({
+    r"\btxn\b": "transaction",
+    r"\bref\b": "reference",
+    r"\bac(?:count)?\.?\b": "account",
+    r"\bamt\.?\b": "amount",
+    r"\bcrm\b": "customer relationship management"
+})
+
 UNIT_SYNONYMS = {
     r"\bpcs\b": "pieces",
     r"\bnos\b": "units",
@@ -75,6 +84,16 @@ URL_REGEX = re.compile(r"(https?://\S+)|(www\.\S+)", re.IGNORECASE)
 # ▶ NEW: PAN & Aadhaar placeholders
 PAN_REGEX = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE)      # e.g. ABCDE1234F
 AADHAR_REGEX = re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b", re.IGNORECASE)  # e.g. 1234 5678 9101
+
+# ▶ NEW: Account numbers, TXN IDs, Reference codes
+ACCOUNT_NO_REGEX = re.compile(r"\b\d{9,18}\b")
+TXN_REGEX = re.compile(r"\bTXN[\w\d]+\b", re.IGNORECASE)
+REF_REGEX = re.compile(r"\bRef[:\-]?\s?[A-Z0-9]{6,}\b", re.IGNORECASE)
+
+# ▶ NEW: Remove RTF control symbols and unicode blobs
+RTF_CONTROL_REGEX = re.compile(r"(\\[a-z]+\d*|{\\\*\\[^}]+}|[{}])")
+UNICODE_UC0U_REGEX = re.compile(r"uc0u\d+")
+UNICODE_UXXXX_REGEX = re.compile(r"u\d{4}")
 
 class TextPreprocessor:
     """
@@ -112,6 +131,11 @@ class TextPreprocessor:
         # 3. Normalize Unicode characters (handles multilingual text)
         text = unicodedata.normalize("NFKC", text)
 
+        # ▶ NEW: Remove RTF control words and unicode blobs
+        text = RTF_CONTROL_REGEX.sub("", text)
+        text = UNICODE_UC0U_REGEX.sub("", text)
+        text = UNICODE_UXXXX_REGEX.sub("", text)
+
         # 4. Optionally remove or replace emojis
         if remove_emojis:
             # Remove non-ASCII symbols that might be emojis
@@ -130,6 +154,9 @@ class TextPreprocessor:
             # ▶ NEW: Also replace PAN & Aadhaar with placeholders
             text = PAN_REGEX.sub("<PAN>", text)
             text = AADHAR_REGEX.sub("<AADHAR>", text)
+            text = ACCOUNT_NO_REGEX.sub("<ACCOUNT_NO>", text)
+            text = TXN_REGEX.sub("<TXN_ID>", text)
+            text = REF_REGEX.sub("Ref: <REF_NO>", text)
 
         # 6. Normalize or unify currency abbreviations
         text = TextPreprocessor._normalize_currencies(text)
