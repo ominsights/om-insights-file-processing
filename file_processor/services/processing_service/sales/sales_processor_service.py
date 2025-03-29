@@ -2,7 +2,7 @@ import time
 from datetime import datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
-from file_processor.model.workers_model import SQSMessage
+from file_processor.model.workers_model import SQSMessage, ProcessingContext
 from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
 from utils.adapters.s3_adapter import S3Adapter
@@ -34,22 +34,12 @@ class SalesProcessorService:
         logger.info(sqs_body.dict())  # Log event for debugging
 
         try:
-            # ✅ Extract necessary fields (No validation needed, already ensured by Pydantic)
-            bucket_name = sqs_body.bucket
-            event_time = sqs_body.event_time  # Log event time for debugging
-            file_key = sqs_body.s3_key
-            file_format_type = sqs_body.file_format #csv, txt etc
-            dep_data_type = sqs_body.data_type #sales, inventory, etc
-            business_id = sqs_body.company #Company name(grand venkatesa etc)
-            business_region = sqs_body.business_region #Business region (guntur, hyd etc)
-            subscription_type = sqs_body.subscription   #pro, free etc
-            status = sqs_body.status
-            logger.info(f"📂 Processing {dep_data_type.upper()} data from: s3://{bucket_name}/{file_key} (Format: {file_format_type})")
+            context = ProcessingContext(**sqs_body.dict())
 
             # ✅ Run DataFormatter for both types
             parsed_data = self._retry_operation(
                 lambda: self.data_formatter.process_file(
-                    bucket_name, file_key, file_format_type, dep_data_type, subscription_type
+                    context
                 ),
                 "DataFormatter.process_file",
                 max_attempts=2

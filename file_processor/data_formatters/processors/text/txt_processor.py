@@ -5,6 +5,7 @@ from dependency_injector.wiring import Provide
 from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
+from file_processor.model.workers_model import ProcessingContext
 from transformers import AutoTokenizer
 from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
@@ -79,10 +80,7 @@ class TXTProcessor:
 
     def process(
             self,
-            bucket_name: str,
-            file_key: str,
-            dep_data_type: str,
-            subscription: str
+            context: ProcessingContext
     ) -> Dict[str, Any]:
         """
         Processes a TXT file from S3, applies cleaning, runs Spacy NLP & Sentiment Analysis,
@@ -101,10 +99,10 @@ class TXTProcessor:
                             and Titan embeddings for each chunk.
         """
         try:
-            logger.info(f"Processing {file_key} from {bucket_name} with subscription: {subscription}")
+            logger.info(f"Processing {context.file_key} from {context.bucket_name} with subscription: {context.subscription_type}")
 
             # 1. Read text from S3
-            text_content = self.s3_adapter.get_file_content(bucket_name, file_key)
+            text_content = self.s3_adapter.get_file_content(context.bucket_name, context.file_key)
 
             # 2. Clean the text
             cleaned_text = TextPreprocessor.preprocess(text_content)
@@ -129,16 +127,16 @@ class TXTProcessor:
 
             # 10. Package all results
             return {
-                "file_key": file_key,
-                "bucket_name": bucket_name,
-                "dep_data_type": dep_data_type,
-                "subscription": subscription,
+                "file_key": context.file_key,
+                "bucket_name": context.bucket_name,
+                "dep_data_type": context.data_type,
+                "subscription": context.subscription_type,
                 "spacy_batches": spacy_batches,
                 "sentiment_analysis": sentiment_analysis
             }
 
         except Exception as e:
-            logger.error(f"Error processing TXT file {file_key}: {str(e)}")
+            logger.error(f"Error processing TXT file {context.file_key}: {str(e)}")
             raise
 
     def chunk_text(self, text: str, chunk_size: int = 600, overlap: int = 50) -> List[str]:

@@ -5,6 +5,7 @@
 from file_processor.data_formatters.processor_factory import ProcessorFactory
 from typing import Dict, Any, Optional
 
+from file_processor.model.workers_model import ProcessingContext
 from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
 from dependency_injector.wiring import Provide
@@ -17,7 +18,7 @@ class DataFormatter:
         self.s3_adapter = s3_adapter
 
     @staticmethod
-    def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str, subscription_type:str) -> Dict[str, Any]:
+    def process_file(context: ProcessingContext) -> Dict[str, Any]:
         """
         Process a file from S3 based on its format type.
 
@@ -38,15 +39,15 @@ class DataFormatter:
         """
         try:
             # Get the appropriate processor using the factory
-            processor = ProcessorFactory.get_processor(file_format_type)
+            processor = ProcessorFactory.get_processor(context.file_format)
             # Process the file
-            logger.info(f"Processing {file_key} from {bucket_name} with {file_format_type} processor")
-            processed_data = processor.process(bucket_name, file_key,dep_data_type,subscription_type)
+            logger.info(f"Processing {context.file_key} from {context.bucket_name} with {context.file_format} processor")
+            processed_data = processor.process(context)
             return processed_data
 
         except ValueError as e:
             logger.error(f"Processor error: {str(e)}")
             raise
         except Exception as e:
-            logger.error(f"Error processing file {file_key} from {bucket_name}: {str(e)}")
+            logger.error(f"Error processing file {context.file_key} from {context.bucket_name}: {str(e)}")
             raise
