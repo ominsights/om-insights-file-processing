@@ -151,7 +151,7 @@ class SalesProcessorService:
                 parsed_data["spacy_batches"].pop("merged_named_entities", None)
                 if parsed_data["spacy_batches"].get("spacy_batches"):
                     parsed_data["spacy_batches"]["spacy_batches"][0].pop("pos_tags", None)
-
+                    parsed_data["spacy_batches"]["spacy_batches"][0].pop("named_entities",None)  # ⬅️ Remove named_entities
             logger.info(f"🔍 Indexed metadata extracted with {len(all_keywords)} total keywords.")
             if file_format_type == "csv":
                 # ✅ Structured → DynamoDB
