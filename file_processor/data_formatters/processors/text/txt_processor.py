@@ -117,13 +117,6 @@ class TXTProcessor:
             # 5. Perform Sentiment Analysis (per chunk)
             sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)
 
-            # 6. Extract Named Entities from Spacy NER
-            ner_keywords = {
-                ent["text"]
-                for batch in spacy_batches["spacy_batches"]
-                for ent in batch["named_entities"]
-            }
-
 
             # 10. Package all results
             return {

@@ -255,21 +255,8 @@ class SpacyProcessor:
             )
             spacy_text_data.append({
                 "batch_id": batch_id,
-                "sentences": SpacyProcessor.extract_sentences(doc),
-                "named_entities": named_ents,
-                "pos_tags": pos_tags
+                "sentences": SpacyProcessor.extract_sentences(doc)
             })
-        # ✅ 2. Extract all named entity texts into a set of clean strings
-        named_entities_raw = set(
-            re.sub(r"[^\w\s]", "", ent["text"].lower())
-            for batch in spacy_text_data
-            for ent in batch["named_entities"]
-        )
-        # Optionally merge named entities across batches to fix split entity issues
-        if advanced_ner_merge:
-            merged_named_entities = SpacyProcessor.merge_named_entities_offsets(spacy_text_data)
-        else:
-            merged_named_entities = SpacyProcessor.merge_named_entities(spacy_text_data)
         indexed_metadata = SpacyProcessor._extract_indexed_metadata_from_stats(spacy_text_data,token_freq,named_entities_raw,
             business_id="abcd_test",
             max_noise_words=50,
@@ -308,53 +295,6 @@ class SpacyProcessor:
         """
         # We skip punctuation for clarity
         return [{"word": token.text, "pos": token.pos_} for token in doc if not token.is_punct]
-
-    @staticmethod
-    def merge_named_entities(structured_data: List[Dict[str, Any]]) -> List[Dict[str, str]]:
-        """
-        Merges Named Entities across batches to avoid entity splitting.
-
-        Args:
-            structured_data: List of processed text batches with extracted named entities.
-
-        Returns:
-            List of deduplicated named entities (simple approach).
-        """
-        merged_entities = {}
-        for batch in structured_data:
-            for entity in batch["named_entities"]:
-                entity_key = entity["text"].lower()  # Normalize text for merging
-                if entity_key not in merged_entities:
-                    merged_entities[entity_key] = entity
-
-        return list(merged_entities.values())
-
-    @staticmethod
-    def merge_named_entities_offsets(structured_data: List[Dict[str, Any]]) -> List[Dict[str, str]]:
-        """
-        An advanced version of merge_named_entities that uses entity offsets to handle partial overlaps.
-        For instance, "State Bank of India" vs "India" in consecutive or overlapping batches.
-
-        Args:
-            structured_data: List of processed text batches with extracted named entities,
-                             each containing "named_entities": [{"text": ..., "label": ...}]
-
-        Returns:
-            A list of merged entities using offsets (placeholder example).
-        """
-        # We'll keep track of (text.lower(), start_char, end_char) across all doc shards.
-        # For demonstration, we do a naive approach. In a real scenario, you'd store offsets in "named_entities".
-        # You can expand the code to track doc offset merges, chunk boundaries, etc.
-        offset_map = {}
-        # Simple approach: no actual offset data is given in "structured_data". To do real offset merges,
-        # you'd gather them from doc.ents. For now, let's unify text-based keys with a more advanced placeholder.
-        for batch in structured_data:
-            for entity in batch["named_entities"]:
-                key = entity["text"].lower()
-                # Potentially store "start_char" / "end_char" if you had them
-                if key not in offset_map:
-                    offset_map[key] = entity
-        return list(offset_map.values())
 
     @classmethod
     @inject

@@ -32,45 +32,51 @@ class AOSSAdapter(AOSSRepository):
         self.endpoint = config.get("aoss", {}).get("endpoint")
         self.index_name = config.get("aoss", {}).get("index_name")
 
-    def index_unstructured_data(self):
+    def index_unstructured_data(self, processed_data):
         logger.info("Indexing unstructured data")
 
-        # Optional: load and log the template (not used in AOSS, but can validate locally)
+        # Step 1: Load the index template
         try:
             index_template = IndexTemplateManager.get_template(self.index_name)
             logger.info("✅ Loaded index template successfully.")
         except Exception as e:
             logger.error(f"⚠️ Could not load template: {e}")
+            raise e
 
-        # Index a sample document — this will auto-create the index in AOSS
-        sample_doc = {
-            "record_id": "doc-123",
-            "business_id": "biz-001",
-            "region": "amaravathi",
-            "data_type": "sales",
-            "department": "retail",
-            "timestamp": "2025-03-26T20:00:00Z",
-            "title": "High Sales Day",
-            "description": "Achieved record sales for product X.",
-            "amount": 12000.50,
-            "status": "success",
-            "tags": ["record", "sales"],
-            "embedding": {
-                "values": [0.01] * 1536  # Dummy embedding for test
-            }
-        }
+        # Step 2: Ensure index exists (create if not)
+        self.create_index_if_not_exists(index_template)
 
-        self.index_document(sample_doc)
+        # Step 3: Index the actual processed document
+        self.index_document(processed_data)
+
+    def create_index_if_not_exists(self, template: dict):
+        """
+        Creates the index if it doesn't exist. Logs and skips if it already exists.
+        """
+        url = f"{self.endpoint}/{self.index_name}"
+        logger.info(f"🔍 Checking/creating index: {self.index_name}")
+
+        response = requests.put(url, headers=HEADERS, auth=awsauth, data=json.dumps(template))
+
+        if response.ok:
+            logger.info("✅ Index created successfully.")
+        elif response.status_code == 400 and "resource_already_exists_exception" in response.text:
+            logger.info("ℹ️ Index already exists. Using existing one.")
+        else:
+            logger.error(f"❌ Index creation failed: {response.status_code}")
+            logger.error(response.text)
+            raise Exception("Index creation failed.")
 
     def index_document(self, document: dict):
         url = f"{self.endpoint}/{self.index_name}/_doc"
         response = requests.post(url, headers=HEADERS, auth=awsauth, data=json.dumps(document))
 
         if response.ok:
-            logger.info("✅ Document indexed successfully — index should now exist.")
+            logger.info("✅ Document indexed successfully.")
         else:
             logger.error(f"❌ Failed to index document: {response.status_code}")
             logger.error(response.text)
+            raise Exception("Document indexing failed.")
 
     def describe_collections(self):
         logger.info("Describing collections")

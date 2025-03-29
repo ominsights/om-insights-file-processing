@@ -49,19 +49,19 @@ class SalesProcessorService:
                 logger.warning("⚠️ No data returned after parsing.")
                 return {"status": "Skipped", "message": "No data found in file."}
 
-            if file_format_type == "csv":
+            if context.file_format == "csv":
                 # ✅ Structured → DynamoDB
                 self.process_and_store_data(
                     structured_data=parsed_data,
-                    event_time=event_time,
-                    dep_data_type=dep_data_type,
-                    business_id=business_id,
-                    business_region=business_region,
-                    subscription_type=subscription_type,
-                    status=status
+                    event_time=context.event_time,
+                    dep_data_type=context.data_type,
+                    business_id=context.business_id,
+                    business_region=context.business_region,
+                    subscription_type=context.subscription_type,
+                    status=context.status
                 )
 
-            elif file_format_type == "txt":
+            elif context.file_format == "txt":
                 # ✅ Unstructured → OpenSearch (AOSS)
                 logger.info("🔍 Indexing unstructured text data to AOSS...")
                 indexed_created = self.aoss_repository.index_unstructured_data()
