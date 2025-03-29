@@ -178,7 +178,10 @@ class TextPreprocessor:
 
         # ▶ NEW: Remove duplicate currency values like "25000000 2,50,00,000 ₹" → "₹25000000"
         text = DUPLICATE_CURRENCY_REGEX.sub(r"₹\1", text)
-
+        # ▶ NEW: Remove duplicate currency values like "25000000 2,50,00,000 ₹" → "₹25000000"
+        text = re.sub(r"\b(\d{6,})\s+(?:\d{1,3},\d{2},\d{3})\s*₹?", r"₹\1", text)
+        text = re.sub(r"₹\s?\d{1,3}(?:,\d{2,3}){2,}", "", text)
+        text = re.sub(r"\b��\s?\d{1,3}(?:,\d{2,3}){2,}\b", "", text)
         # 7. Remove or unify repeated punctuation (e.g., "!!!" → "!")
         text = re.sub(r"([!?.,])\1+", r"\1", text)
 
