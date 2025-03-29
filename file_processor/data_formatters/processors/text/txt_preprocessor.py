@@ -82,8 +82,8 @@ EMAIL_REGEX = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 URL_REGEX = re.compile(r"(https?://\S+)|(www\.\S+)", re.IGNORECASE)
 
 # ▶ NEW: PAN & Aadhaar placeholders
-PAN_REGEX = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE)      # e.g. ABCDE1234F
-AADHAR_REGEX = re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b", re.IGNORECASE)  # e.g. 1234 5678 9101
+PAN_REGEX = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE)
+AADHAR_REGEX = re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b", re.IGNORECASE)
 
 # ▶ NEW: Account numbers, TXN IDs, Reference codes
 ACCOUNT_NO_REGEX = re.compile(r"\b\d{9,18}\b")
@@ -94,6 +94,13 @@ REF_REGEX = re.compile(r"\bRef[:\-]?\s?[A-Z0-9]{6,}\b", re.IGNORECASE)
 RTF_CONTROL_REGEX = re.compile(r"(\\[a-z]+\d*|{\\\*\\[^}]+}|[{}])")
 UNICODE_UC0U_REGEX = re.compile(r"uc0u\d+")
 UNICODE_UXXXX_REGEX = re.compile(r"u\d{4}")
+
+# ▶ NEW: IFSC, duplicate numbers, font noise, spacing cleanup
+IFSC_REGEX = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
+FONT_HEADER_REGEX = re.compile(r"^(Helvetica;[\s;]*)", re.IGNORECASE)
+DUPLICATE_CURRENCY_REGEX = re.compile(r"\b(\d{5,})(?:[\s,]+)(?:\d{1,3},\d{2,3},\d{3})\s*₹?")
+PERMANENT_NUMBER_NOISE_REGEX = re.compile(r"permanent account number\s+Number", re.IGNORECASE)
+COLON_SPACING_REGEX = re.compile(r"\s*:\s*")
 
 class TextPreprocessor:
     """
@@ -136,6 +143,9 @@ class TextPreprocessor:
         text = UNICODE_UC0U_REGEX.sub("", text)
         text = UNICODE_UXXXX_REGEX.sub("", text)
 
+        # ▶ NEW: Strip unwanted font headers and formatting noise
+        text = FONT_HEADER_REGEX.sub("", text)
+
         # 4. Optionally remove or replace emojis
         if remove_emojis:
             # Remove non-ASCII symbols that might be emojis
@@ -147,22 +157,27 @@ class TextPreprocessor:
 
         # 5. Replace or remove phone numbers, emails, and URLs
         if replace_with_placeholders:
+            # Replace PAN and Aadhaar before phone to prevent over-masking
+            text = PAN_REGEX.sub("<PAN>", text)
+            text = AADHAR_REGEX.sub("<AADHAAR>", text)
+            text = TXN_REGEX.sub("<TXN_ID>", text)
+            text = REF_REGEX.sub("Ref: <REF_NO>", text)
+            text = IFSC_REGEX.sub("<IFSC>", text)
+            text = ACCOUNT_NO_REGEX.sub("<ACCOUNT_NO>", text)
+
+            # Then replace phones, emails, URLs (to avoid over-masking IDs)
             text = PHONE_REGEX.sub("<PHONE>", text)
             text = EMAIL_REGEX.sub("<EMAIL>", text)
             text = URL_REGEX.sub("<URL>", text)
-
-            # ▶ NEW: Also replace PAN & Aadhaar with placeholders
-            text = PAN_REGEX.sub("<PAN>", text)
-            text = AADHAR_REGEX.sub("<AADHAR>", text)
-            text = ACCOUNT_NO_REGEX.sub("<ACCOUNT_NO>", text)
-            text = TXN_REGEX.sub("<TXN_ID>", text)
-            text = REF_REGEX.sub("Ref: <REF_NO>", text)
 
         # 6. Normalize or unify currency abbreviations
         text = TextPreprocessor._normalize_currencies(text)
         text = TextPreprocessor._expand_abbreviations(text)
         text = TextPreprocessor._normalize_units(text)
         text = DATE_REGEX.sub("<DATE>", text)
+
+        # ▶ NEW: Remove duplicate currency values like "25000000 2,50,00,000 ₹" → "₹25000000"
+        text = DUPLICATE_CURRENCY_REGEX.sub(r"₹\1", text)
 
         # 7. Remove or unify repeated punctuation (e.g., "!!!" → "!")
         text = re.sub(r"([!?.,])\1+", r"\1", text)
@@ -174,6 +189,10 @@ class TextPreprocessor:
 
         # 9. Remove extra whitespace
         text = re.sub(r"\s+", " ", text).strip()
+
+        # ▶ NEW: Fix colon spacing and verbose placeholder wording
+        text = COLON_SPACING_REGEX.sub(": ", text)
+        text = PERMANENT_NUMBER_NOISE_REGEX.sub("permanent account number", text)
 
         # 10. Encode to UTF-8 and decode back (normalize encoding)
         text = text.encode("utf-8").decode("utf-8")
