@@ -11,6 +11,9 @@ from pydantic import ValidationError
 def create_container():
     """Factory function to create and initialize the SalesWorkerContainer."""
     container = SalesWorkerContainer()
+    container.wire(modules=[
+        'file_processor.data_formatters.processors.text.spacy_processor'
+    ])
     container.init_resources()
     return container
 

@@ -1,6 +1,7 @@
 import os
 from dependency_injector import providers
 from file_processor.adapter.aoss_adapter import AOSSAdapter
+from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from utils.core_container import CoreContainer
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
@@ -19,6 +20,12 @@ class SalesWorkerContainer(CoreContainer):
         S3Adapter,
         config=sales_config,
         logger=CoreContainer.logger
+    )
+
+    # Add SpacyProcessor provider
+    spacy_processor = providers.Factory(
+        SpacyProcessor,
+        s3_adapter=s3_adapter
     )
 
     aoss_adapter = providers.Singleton(
@@ -40,5 +47,6 @@ class SalesWorkerContainer(CoreContainer):
         s3_adapter=s3_adapter,
         dynamo_repository=dynamo_repository,
         aoss_repository = aoss_repository,
+        spacy_processor=spacy_processor,
         config=sales_config,
     )

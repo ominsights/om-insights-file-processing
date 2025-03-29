@@ -2,11 +2,15 @@ import os
 import re
 import threading
 import tarfile
+from datetime import datetime
+
 import boto3
 import spacy
 from typing import List, Dict, Any, Optional, Set
 from botocore.exceptions import ClientError
 from collections import Counter
+
+from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
 # ✅ Keyword Metadata Extraction
 from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
@@ -17,6 +21,7 @@ S3_BUCKET_NAME = "om-insights-model-uploads"
 S3_KEY = "spacy_model/en_core_web_sm.tar.gz"
 EFS_MODEL_DIR = "/mnt/efs/models/spacy/en_core_web_sm"
 TMP_TAR_PATH = "/tmp/en_core_web_sm.tar.gz"
+from dependency_injector.wiring import inject, Provide
 
 # ✅ Thread-safe model cache
 model_cache = {}
@@ -25,6 +30,8 @@ cache_lock = threading.Lock()
 s3 = boto3.client("s3")
 
 class SpacyProcessor:
+    def __init__(self, s3_adapter: S3Adapter= Provide['s3_adapter']):
+        self.s3_adapter = s3_adapter
     @staticmethod
     def ensure_model_downloaded():
         """
@@ -232,15 +239,25 @@ class SpacyProcessor:
         # spaCy's nlp.pipe is more efficient for large data,
         # especially if you set n_process > 1 (and have enough CPU cores).
         # For AWS Lambda, you might keep n_process=1 due to limited concurrency.
+        token_freq = Counter()
+        named_entities_raw = set()
         for doc in nlp.pipe(text_batches, batch_size=batch_size, n_process=n_process):
             batch_id += 1
+            named_ents = SpacyProcessor.extract_named_entities(doc)
+            pos_tags = SpacyProcessor.extract_pos_tags(doc)
+            # ✅ Track named entities
+            named_entities_raw.update(
+                re.sub(r"[^\w\s]", "", ent["text"].lower()) for ent in named_ents
+            )
+            # ✅ Count token frequencies (excluding punctuation, optional stopwords, etc.)
+            token_freq.update(
+                token.text.lower() for token in doc if not token.is_punct and len(token.text) > 2
+            )
             spacy_text_data.append({
                 "batch_id": batch_id,
                 "sentences": SpacyProcessor.extract_sentences(doc),
-                "named_entities": SpacyProcessor.extract_named_entities(doc),
-                "pos_tags": SpacyProcessor.extract_pos_tags(doc),
-                # Example: If you want lemma info, you could store it:
-                # "lemmas": [token.lemma_ for token in doc if not token.is_punct]
+                "named_entities": named_ents,
+                "pos_tags": pos_tags
             })
 
         # Optionally merge named entities across batches to fix split entity issues
@@ -248,7 +265,11 @@ class SpacyProcessor:
             merged_named_entities = SpacyProcessor.merge_named_entities_offsets(spacy_text_data)
         else:
             merged_named_entities = SpacyProcessor.merge_named_entities(spacy_text_data)
-        indexed_metadata = SpacyProcessor._extract_indexed_metadata(spacy_text_data, merged_named_entities)
+        indexed_metadata = SpacyProcessor._extract_indexed_metadata_from_stats(spacy_text_data,token_freq,merged_named_entities,
+            business_id="abcd_test",
+            max_noise_words=50,
+            save_to_s3=True
+        )
         return {
             "spacy_batches": spacy_text_data,
             "indexed_metadata": indexed_metadata
@@ -329,31 +350,33 @@ class SpacyProcessor:
                 if key not in offset_map:
                     offset_map[key] = entity
         return list(offset_map.values())
-    @staticmethod
-    def auto_learn_noise(texts: List[str], top_n: int = 50, named_entities: Set[str] = set()) -> Set[str]:
-        counter = Counter()
-        for text in texts:
-            words = re.findall(r"\b[a-z]{3,}\b", text.lower())
-            counter.update(words)
-
-        noise = set()
-        for word, _ in counter.most_common(top_n):
-            if word not in named_entities:
-                noise.add(word)
-        return noise
 
     @staticmethod
-    def _extract_indexed_metadata(
+    @inject
+    def _extract_indexed_metadata_from_stats(
+            cls,
             spacy_text_data: List[Dict[str, Any]],
-            merged_named_entities: List[Dict[str, str]],
-            texts: List[str],  # cleaned text chunks
-            max_noise_words: int = 50  # how many common words to treat as noise
+            token_freq: Counter,
+            named_entities: Set[str],
+            business_id: str = None,
+            max_noise_words: int = 50,
+            save_to_s3: bool = True,
+            s3_adapter: S3Adapter = Provide['s3_adapter']
     ) -> Dict[str, Any]:
+        # Top-N frequent tokens not in named entities → noise
+        auto_noise = {
+            word for word, _ in token_freq.most_common(max_noise_words)
+            if word not in named_entities
+        }
 
-        # Extract all named entity text to avoid excluding valid terms
-        named_entity_set = {re.sub(r"[^\w\s]", "", e.get("text", "").lower())
-                            for e in merged_named_entities if e.get("text")}
-        auto_noise = SpacyProcessor.auto_learn_noise(texts, top_n=max_noise_words, named_entities=named_entity_set)
+        if save_to_s3 and business_id:
+            payload = {
+                "business_id": business_id,
+                "last_updated": datetime.utcnow().isoformat(),
+                "noise_words": sorted(auto_noise)
+            }
+            s3_adapter.save_json(f"noise_profiles/{business_id}/noise_words.json", payload)
+
         BASE_NOISE = SPACY_STOPWORDS.union(auto_noise)
 
         def is_noise(token: str) -> bool:
@@ -392,19 +415,13 @@ class SpacyProcessor:
         all_keywords = set()
         seen_lower = set()
 
-        for ent in merged_named_entities:
-            label = ent.get("label", "").upper()
-            text = ent.get("text", "").strip()
-            if not text or label not in useful_ner_labels:
+        for ent in named_entities:
+            if not ent or is_noise(ent):
                 continue
-            normalized = re.sub(r"[^\w\s]", "", text).lower()
-            if normalized in seen_lower or is_noise(normalized):
-                continue
-            seen_lower.add(normalized)
-            group, score = useful_ner_labels[label]
-            merged[group].add(text)
-            ranked_keywords.append({"keyword": text, "score": score})
-            all_keywords.add(text)
+            seen_lower.add(ent)
+            merged["entities"].add(ent)
+            ranked_keywords.append({"keyword": ent, "score": 0.9})
+            all_keywords.add(ent)
 
         for token in spacy_text_data[0].get("pos_tags", []):
             pos = token.get("pos", "").upper()

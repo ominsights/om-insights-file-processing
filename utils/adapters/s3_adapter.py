@@ -143,3 +143,9 @@ class S3Adapter:
         """
         result = chardet.detect(file_data)
         return result["encoding"] if result["encoding"] else "utf-8"
+
+    def save_json(self, param, payload):
+        pass
+
+    def load_json(self, param):
+        pass

@@ -1,3 +1,4 @@
+import re
 from typing import Dict, Any, List
 
 from utils.logging.logger import Logger
@@ -7,6 +8,7 @@ from transformers import AutoTokenizer
 from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
+from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
 
 logger = Logger()  # Logger instance for logging
 # -----------------------------
