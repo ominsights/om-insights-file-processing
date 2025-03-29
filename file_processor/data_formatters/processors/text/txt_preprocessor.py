@@ -1,10 +1,14 @@
 import decimal
 import html
+import os
 import re
 import unicodedata
 from typing import List
 from bs4 import BeautifulSoup
 from word2number import w2n
+from symspellpy import SymSpell, Verbosity
+current_dir = os.path.dirname(os.path.abspath(__file__))
+resources_dir = os.path.join(current_dir, 'resources')
 
 # Currency and multiplier references
 CURRENCY_KEYWORDS = {
@@ -101,6 +105,9 @@ FONT_HEADER_REGEX = re.compile(r"^(Helvetica;[\s;]*)", re.IGNORECASE)
 DUPLICATE_CURRENCY_REGEX = re.compile(r"\b(\d{5,})(?:[\s,]+)(?:\d{1,3},\d{2,3},\d{3})\s*₹?")
 PERMANENT_NUMBER_NOISE_REGEX = re.compile(r"permanent account number\s+Number", re.IGNORECASE)
 COLON_SPACING_REGEX = re.compile(r"\s*:\s*")
+sym_spell = SymSpell(max_dictionary_edit_distance=2, prefix_length=7)
+sym_spell.load_dictionary(os.path.join(resources_dir, "frequency_dictionary_en_82_765.txt"), term_index=0, count_index=1)
+sym_spell.load_dictionary(os.path.join(resources_dir, "custom_indian_business_dict.txt"), term_index=0, count_index=1)
 
 class TextPreprocessor:
     """
@@ -113,7 +120,7 @@ class TextPreprocessor:
         text: str,
         convert_words: bool = True,
         remove_emojis: bool = True,
-        replace_with_placeholders: bool = True
+        replace_with_placeholders: bool = False
     ) -> str:
         """
         Preprocesses raw text to preserve linguistic context for NLP models.
@@ -172,6 +179,7 @@ class TextPreprocessor:
 
         # 6. Normalize or unify currency abbreviations
         text = TextPreprocessor._normalize_currencies(text)
+        text = TextPreprocessor._correct_spelling(text)
         text = TextPreprocessor._expand_abbreviations(text)
         text = TextPreprocessor._normalize_units(text)
         text = DATE_REGEX.sub("<DATE>", text)
@@ -189,12 +197,12 @@ class TextPreprocessor:
         # Keep: . , ! ? : ; ' " - / $ ₹
         # Also keep @ if we have <EMAIL> placeholders
         text = re.sub(r"[^a-zA-Z0-9\s.,!?$₹:;'\-\/\"@<>%()+-]", "", text)
-
+        text = re.sub(r"[^\w\s.,!?$₹:;'\-\/\"@<>%()#+=]", "", text)
+        text = re.sub(r"(?<=[a-zA-Z0-9])([:!?])(?=\s|$)", r" \1", text)
         # 9. Remove extra whitespace
         text = re.sub(r"\s+", " ", text).strip()
 
         # ▶ NEW: Fix colon spacing and verbose placeholder wording
-        text = COLON_SPACING_REGEX.sub(": ", text)
         text = PERMANENT_NUMBER_NOISE_REGEX.sub("permanent account number", text)
 
         # 10. Encode to UTF-8 and decode back (normalize encoding)
@@ -383,3 +391,23 @@ class TextPreprocessor:
             pass
 
         return word in MULTIPLIERS
+    @staticmethod
+    def _correct_spelling(text: str) -> str:
+        corrected_words = []
+
+        for word in text.split():
+            # Ignore very short words
+            if len(word) < 3:
+                corrected_words.append(word)
+                continue
+
+            # Lookup with high precision (TOP returns best match only)
+            suggestions = sym_spell.lookup(word, Verbosity.TOP, max_edit_distance=2)
+
+            # If a better suggestion exists and it's clearly different → use it
+            if suggestions and suggestions[0].term.lower() != word.lower():
+                corrected_words.append(suggestions[0].term)
+            else:
+                corrected_words.append(word)
+
+        return " ".join(corrected_words)
