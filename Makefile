@@ -7,7 +7,7 @@
         verify-ecr-image verify-deployment rollback-deployment \
         deploy-infra deploy-file-processing deploy-file-processing-update \
         cdk-synth cdk-diff cdk-destroy infra-all \
-        logs monitor print-vars print-ecr-image-uri
+        logs monitor print-vars print-ecr-image-uri run-opensearch-dashboard run-opensearch-local
 
 # Python & Package Management
 PYTHON := python
@@ -236,3 +236,11 @@ print-vars:
 
 print-ecr-image-uri:
 	@echo "Full ECR Image URI: $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)"
+
+run-opensearch-dashboard:
+	@echo "Starting SSH tunnel for OpenSearch Dashboards on localhost:5601..."
+	ssh -i ~/Downloads/omec2.pem -N -L 5601:vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com:443 ec2-user@54.210.151.153
+
+run-opensearch-local:
+	@echo "Starting SSH tunnel for OpenSearch API on localhost:9201..."
+	ssh -i ~/Downloads/omec2.pem -N -L 9201:vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com:443 ec2-user@54.210.151.153
