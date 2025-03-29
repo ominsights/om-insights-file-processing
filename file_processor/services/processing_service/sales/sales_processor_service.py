@@ -1,4 +1,7 @@
 import time
+import typing
+import re
+from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
 from botocore.exceptions import BotoCoreError, ClientError
 from file_processor.model.workers_model import SQSMessage
 from file_processor.data_formatters.data_formatter import DataFormatter
@@ -56,6 +59,100 @@ class SalesProcessorService:
                 logger.warning("⚠️ No data returned after parsing.")
                 return {"status": "Skipped", "message": "No data found in file."}
 
+            # ✅ Enhanced Keyword Extraction (Generic & Filter-Friendly)
+            merged = {
+                "entities": set(),
+                "locations": set(),
+                "dates": set(),
+                "numbers": set(),
+                "keywords": set()
+            }
+            ranked_keywords = []
+            all_keywords = set()
+            seen_lower = set()
+
+            CUSTOM_NOISE = {
+                "lol", "grate", "deliveryyyy", "teeeaamm", "sometymss", "okies", "wrongg",
+                "dat", "check", "alert", "note", "test", "self", "entry", "random"
+            }
+            BASE_NOISE = SPACY_STOPWORDS.union(CUSTOM_NOISE)
+
+            def is_noise(token: str) -> bool:
+                t = token.lower()
+                return (
+                        t in BASE_NOISE or
+                        len(t) < 3 or
+                        re.search(r"(.)\1{2,}", t) or
+                        re.fullmatch(r"\d+", t)
+                )
+
+            useful_ner_labels = {
+                "ORG": ("entities", 0.9),
+                "PERSON": ("entities", 0.9),
+                "PRODUCT": ("entities", 0.9),
+                "GPE": ("locations", 0.85),
+                "DATE": ("dates", 0.8),
+                "CARDINAL": ("numbers", 0.6),
+                "MONEY": ("numbers", 0.7)
+            }
+
+            useful_pos_tags = {
+                "NOUN": ("keywords", 0.6),
+                "PROPN": ("keywords", 0.7),
+                "NUM": ("numbers", 0.5)
+            }
+
+            # From NER
+            for ent in parsed_data.get("spacy_batches", {}).get("merged_named_entities", []):
+                label = ent.get("label", "").upper()
+                text = ent.get("text", "").strip()
+                if not text or label not in useful_ner_labels:
+                    continue
+                normalized = re.sub(r"[^\w\s]", "", text).lower()
+                if normalized in seen_lower or is_noise(normalized):
+                    continue
+                seen_lower.add(normalized)
+                group, score = useful_ner_labels[label]
+                merged[group].add(text)
+                ranked_keywords.append({"keyword": text, "score": score})
+                all_keywords.add(text)
+
+            # From POS
+            for token in parsed_data.get("spacy_batches", {}).get("spacy_batches", [])[0].get("pos_tags", []):
+                pos = token.get("pos", "").upper()
+                word = token.get("word", "").strip()
+                if not word or pos not in useful_pos_tags:
+                    continue
+                normalized = re.sub(r"[^\w\s]", "", word).lower()
+                if normalized in seen_lower or is_noise(normalized):
+                    continue
+                seen_lower.add(normalized)
+                group, score = useful_pos_tags[pos]
+                merged[group].add(word)
+                ranked_keywords.append({"keyword": word, "score": score})
+                all_keywords.add(word)
+
+            # Final compiled metadata
+            indexed_metadata = {
+                "entities": sorted(merged["entities"]),
+                "locations": sorted(merged["locations"]),
+                "dates": sorted(merged["dates"]),
+                "numbers": sorted(merged["numbers"]),
+                "keywords": sorted(merged["keywords"]),
+                "all": sorted(all_keywords),
+                "ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])
+            }
+
+            # Attach to parsed_data for indexing
+            parsed_data["indexed_metadata"] = indexed_metadata
+
+            # ✅ Cleanup: remove heavy NLP internals (optional but smart)
+            if "spacy_batches" in parsed_data:
+                parsed_data["spacy_batches"].pop("merged_named_entities", None)
+                if parsed_data["spacy_batches"].get("spacy_batches"):
+                    parsed_data["spacy_batches"]["spacy_batches"][0].pop("pos_tags", None)
+
+            logger.info(f"🔍 Indexed metadata extracted with {len(all_keywords)} total keywords.")
             if file_format_type == "csv":
                 # ✅ Structured → DynamoDB
                 self.process_and_store_data(
