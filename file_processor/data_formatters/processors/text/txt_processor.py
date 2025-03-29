@@ -1,16 +1,13 @@
-import re
 from typing import Dict, Any, List
 
-from utils.adapters.s3_adapter import S3Adapter
-from utils.logging.logger import Logger
-from transformers import AutoTokenizer
-
+from dependency_injector.wiring import Provide
 # Import your existing modules
 from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
-from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
-from dependency_injector.wiring import inject, Provide
+from transformers import AutoTokenizer
+from utils.adapters.s3_adapter import S3Adapter
+from utils.logging.logger import Logger
 
 logger = Logger()  # Logger instance for logging
 # -----------------------------
@@ -85,8 +82,7 @@ class TXTProcessor:
             bucket_name: str,
             file_key: str,
             dep_data_type: str,
-            subscription: str,
-            s3_adapter
+            subscription: str
     ) -> Dict[str, Any]:
         """
         Processes a TXT file from S3, applies cleaning, runs Spacy NLP & Sentiment Analysis,
@@ -108,7 +104,7 @@ class TXTProcessor:
             logger.info(f"Processing {file_key} from {bucket_name} with subscription: {subscription}")
 
             # 1. Read text from S3
-            text_content = s3_adapter.get_file_content(bucket_name, file_key)
+            text_content = self.s3_adapter.get_file_content(bucket_name, file_key)
 
             # 2. Clean the text
             cleaned_text = TextPreprocessor.preprocess(text_content)
@@ -118,7 +114,7 @@ class TXTProcessor:
             logger.info(f"Splitting text into {len(text_batches)} chunk(s) for processing...")
 
             # 4. Apply Spacy NLP Processing
-            spacy_batches = SpacyProcessor.process(text_batches)
+            spacy_batches = self.spacy_processor.process(text_batches)
 
             # 5. Perform Sentiment Analysis (per chunk)
             sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)

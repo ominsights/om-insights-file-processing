@@ -3,12 +3,18 @@ import io
 import json
 from datetime import datetime
 from typing import Optional, Generator, List, Dict, Any
+from dependency_injector.wiring import Provide
+from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
 
 BATCH_SIZE = 10000  # ✅ Adjustable batch size for processing 1M+ records efficiently
 logger = Logger()  # Logger instance for logging
 
 class CSVProcessor:
+    def __init__(
+            self, s3_adapter: S3Adapter = Provide['s3_adapter']
+    ):
+        self.s3_adapter = s3_adapter
     """
     Processes large CSV files in batches efficiently.
 
@@ -18,7 +24,7 @@ class CSVProcessor:
     - Uses a generator (`yield`) to avoid memory overload.
     """
 
-    def process(self, bucket_name, file_key, dep_data_type, subscription_type, s3_adapter):
+    def process(self, bucket_name, file_key, dep_data_type, subscription_type):
         """
         Process method to conform to the processor interface expected by ProcessorFactory.
 
@@ -32,10 +38,10 @@ class CSVProcessor:
         Returns:
             Generator[List[dict]]: Yields batches of processed records.
         """
-        return self.process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter)
+        return self.process_csv(bucket_name, file_key, dep_data_type, subscription_type)
 
-    @staticmethod
-    def process_csv(bucket_name, file_key, dep_data_type, subscription_type, s3_adapter) -> Generator[
+
+    def process_csv(self, bucket_name, file_key, dep_data_type, subscription_type) -> Generator[
         List[Dict[str, Any]], None, None]:
         """
         Reads a CSV file in batches, validates and cleans the data.
@@ -54,7 +60,7 @@ class CSVProcessor:
             logger.info(f"🔄 Starting {dep_data_type} {subscription_type} batch CSV processing for {file_key}...")
 
             # ✅ Retrieve file from S3 (streaming mode for efficiency)
-            file_content = s3_adapter.get_object(bucket_name, file_key)
+            file_content = self.s3_adapter.get_object(bucket_name, file_key)
             if not file_content:
                 logger.error(f"❌ Failed to retrieve file: s3://{bucket_name}/{file_key}")
                 raise ValueError(f"File retrieval failed for {file_key}")

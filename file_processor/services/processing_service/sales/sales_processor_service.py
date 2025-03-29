@@ -1,28 +1,23 @@
 import time
-import typing
-import re
-from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
+from datetime import datetime
+
 from botocore.exceptions import BotoCoreError, ClientError
 from file_processor.model.workers_model import SQSMessage
-from file_processor.data_formatters.data_formatter import DataFormatter
-from utils.adapters.s3_adapter import S3Adapter
 from file_processor.repository.aoss.aoss_repository import AOSSRepository
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-from datetime import datetime
+from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
+
 logger = Logger()  # Logger instance for logging
 class SalesProcessorService:
     """Service to process sales data from S3 with enhanced exception handling."""
 
     def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository, aoss_repository: AOSSRepository,
-                 data_formatter,txt_processor,
-                 spacy_processor, config: dict):
+                 data_formatter, config: dict):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
         self.aoss_repository = aoss_repository
         self.data_formatter = data_formatter
-        self.txt_processor = txt_processor
-        self.spacy_processor = spacy_processor
         self.config = config
 
     def process_sales_data(self, sqs_body: SQSMessage):
@@ -54,7 +49,7 @@ class SalesProcessorService:
             # ✅ Run DataFormatter for both types
             parsed_data = self._retry_operation(
                 lambda: self.data_formatter.process_file(
-                    bucket_name, file_key, file_format_type, dep_data_type, subscription_type, self.s3_adapter
+                    bucket_name, file_key, file_format_type, dep_data_type, subscription_type
                 ),
                 "DataFormatter.process_file",
                 max_attempts=2

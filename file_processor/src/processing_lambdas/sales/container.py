@@ -64,7 +64,5 @@ class SalesWorkerContainer(CoreContainer):
         dynamo_repository=dynamo_repository,
         aoss_repository = aoss_repository,
         data_formatter = data_formatter,
-        txt_processor = txt_processor,
-        spacy_processor=spacy_processor,
         config=sales_config,
     )
