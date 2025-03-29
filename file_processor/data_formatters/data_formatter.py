@@ -5,12 +5,16 @@
 from file_processor.data_formatters.processor_factory import ProcessorFactory
 from typing import Dict, Any, Optional
 
+from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
+from dependency_injector.wiring import Provide
 
 logger = Logger()  # Logger instance for logging
 
 class DataFormatter:
     """Handles different file formats and routes them to appropriate processors."""
+    def __init__(self,s3_adapter: S3Adapter= Provide['s3_adapter']):
+        self.s3_adapter = s3_adapter
 
     @staticmethod
     def process_file(bucket_name: str, file_key: str, file_format_type: str, dep_data_type: str, subscription_type:str, s3_adapter: Optional[Any] = None) -> Dict[str, Any]:

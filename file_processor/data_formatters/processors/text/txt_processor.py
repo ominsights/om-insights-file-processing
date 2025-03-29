@@ -1,6 +1,7 @@
 import re
 from typing import Dict, Any, List
 
+from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
 from transformers import AutoTokenizer
 
@@ -9,6 +10,7 @@ from file_processor.data_formatters.processors.text.sentiment_processor import S
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
 from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
+from dependency_injector.wiring import inject, Provide
 
 logger = Logger()  # Logger instance for logging
 # -----------------------------
@@ -59,7 +61,7 @@ class TXTProcessor:
     """Processes text files efficiently and applies Spacy NLP, Sentiment Analysis & Keyword Extraction."""
 
     def __init__(
-            self,
+            self,spacy_processor: SpacyProcessor,s3_adapter: S3Adapter= Provide['s3_adapter'],
             use_custom_ner: bool = False,
             hf_model_name: str = "bert-base-uncased"
     ):
@@ -71,9 +73,12 @@ class TXTProcessor:
             hf_model_name (str): Hugging Face model name whose tokenizer we'll use for chunking.
                                  E.g., 'bert-base-uncased' or 'gpt2', etc.
         """
+        self.spacy_processor = spacy_processor
+        self.s3_adapter = s3_adapter
         self.use_custom_ner = use_custom_ner
         # Load a tokenizer to approximate Amazon Titan's tokenization approach
         self.tokenizer = AutoTokenizer.from_pretrained(hf_model_name)
+
 
     def process(
             self,

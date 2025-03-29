@@ -1,6 +1,7 @@
 import json
 
 from dependency_injector.wiring import inject
+from file_processor.data_formatters.processor_factory import ProcessorFactory
 from file_processor.model.workers_model import SQSMessage
 from utils.logging.logger import Logger
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
@@ -12,8 +13,14 @@ def create_container():
     """Factory function to create and initialize the SalesWorkerContainer."""
     container = SalesWorkerContainer()
     container.wire(modules=[
-        'file_processor.data_formatters.processors.text.spacy_processor'
+        'file_processor.data_formatters.processors.text.spacy_processor',
+        'file_processor.data_formatters.processors.text.txt_processor',
+        'file_processor.data_formatters.data_formatter'
     ])
+    # ✅ Now you can register the processors using the container instance
+    ProcessorFactory.register_processor("csv", lambda: container.csv_formatter())
+    ProcessorFactory.register_processor("txt", lambda: container.txt_processor())
+
     container.init_resources()
     return container
 

@@ -1,7 +1,10 @@
 import os
 from dependency_injector import providers
 from file_processor.adapter.aoss_adapter import AOSSAdapter
+from file_processor.data_formatters.data_formatter import DataFormatter
+from file_processor.data_formatters.processors.csv.csv_processor import CSVProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
+from file_processor.data_formatters.processors.text.txt_processor import TXTProcessor
 from utils.core_container import CoreContainer
 from file_processor.services.processing_service.sales.sales_processor_service import SalesProcessorService
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
@@ -27,6 +30,19 @@ class SalesWorkerContainer(CoreContainer):
         SpacyProcessor,
         s3_adapter=s3_adapter
     )
+    data_formatter = providers.Factory(
+        DataFormatter,
+        s3_adapter=s3_adapter
+    )
+    csv_formatter = providers.Factory(
+        CSVProcessor,
+        s3_adapter=s3_adapter
+    )
+    txt_processor = providers.Factory(
+        TXTProcessor,
+        spacy_processor =spacy_processor,
+        s3_adapter=s3_adapter
+    )
 
     aoss_adapter = providers.Singleton(
         AOSSAdapter,
@@ -47,6 +63,8 @@ class SalesWorkerContainer(CoreContainer):
         s3_adapter=s3_adapter,
         dynamo_repository=dynamo_repository,
         aoss_repository = aoss_repository,
+        data_formatter = data_formatter,
+        txt_processor = txt_processor,
         spacy_processor=spacy_processor,
         config=sales_config,
     )

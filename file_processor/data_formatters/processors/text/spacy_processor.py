@@ -259,13 +259,18 @@ class SpacyProcessor:
                 "named_entities": named_ents,
                 "pos_tags": pos_tags
             })
-
+        # ✅ 2. Extract all named entity texts into a set of clean strings
+        named_entities_raw = set(
+            re.sub(r"[^\w\s]", "", ent["text"].lower())
+            for batch in spacy_text_data
+            for ent in batch["named_entities"]
+        )
         # Optionally merge named entities across batches to fix split entity issues
         if advanced_ner_merge:
             merged_named_entities = SpacyProcessor.merge_named_entities_offsets(spacy_text_data)
         else:
             merged_named_entities = SpacyProcessor.merge_named_entities(spacy_text_data)
-        indexed_metadata = SpacyProcessor._extract_indexed_metadata_from_stats(spacy_text_data,token_freq,merged_named_entities,
+        indexed_metadata = SpacyProcessor._extract_indexed_metadata_from_stats(spacy_text_data,token_freq,named_entities_raw,
             business_id="abcd_test",
             max_noise_words=50,
             save_to_s3=True
@@ -351,7 +356,7 @@ class SpacyProcessor:
                     offset_map[key] = entity
         return list(offset_map.values())
 
-    @staticmethod
+    @classmethod
     @inject
     def _extract_indexed_metadata_from_stats(
             cls,
@@ -380,7 +385,7 @@ class SpacyProcessor:
         BASE_NOISE = SPACY_STOPWORDS.union(auto_noise)
 
         def is_noise(token: str) -> bool:
-            t = token.lower()
+            t = token
             return (
                     t in BASE_NOISE or
                     len(t) < 3 or

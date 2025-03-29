@@ -15,10 +15,13 @@ class SalesProcessorService:
     """Service to process sales data from S3 with enhanced exception handling."""
 
     def __init__(self, s3_adapter: S3Adapter, dynamo_repository: DynamoRepository, aoss_repository: AOSSRepository,
+                 data_formatter,txt_processor,
                  spacy_processor, config: dict):
         self.s3_adapter = s3_adapter
         self.repository = dynamo_repository
         self.aoss_repository = aoss_repository
+        self.data_formatter = data_formatter
+        self.txt_processor = txt_processor
         self.spacy_processor = spacy_processor
         self.config = config
 
@@ -50,7 +53,7 @@ class SalesProcessorService:
 
             # ✅ Run DataFormatter for both types
             parsed_data = self._retry_operation(
-                lambda: DataFormatter.process_file(
+                lambda: self.data_formatter.process_file(
                     bucket_name, file_key, file_format_type, dep_data_type, subscription_type, self.s3_adapter
                 ),
                 "DataFormatter.process_file",
