@@ -1,3 +1,6 @@
+import urllib3
+from utils.logging.logger import Logger
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 import random
 import json
 import boto3
@@ -5,8 +8,10 @@ import os
 import logging
 import requests
 from requests_aws4auth import AWS4Auth
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+
+
+logger = Logger()
+
 
 # ---------------------------------------------
 # AOSS CONFIGURATION
@@ -14,7 +19,7 @@ logger.setLevel(logging.INFO)
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 SERVICE = "es"  # For Amazon OpenSearch-managed domains, keep this as "es".
 INDEX_NAME = "sales_template_v1"
-AOSS_ENDPOINT = "https://vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com"
+AOSS_ENDPOINT = "https://localhost:9201"
 
 HEADERS = {"Content-Type": "application/json"}
 
@@ -102,7 +107,7 @@ def create_index():
     logger.info(f"🔧 Creating index: {INDEX_NAME}")
 
     # Send PUT request with the specified template.
-    response = requests.put(url, headers=HEADERS, auth=awsauth, data=json.dumps(INDEX_TEMPLATE),verify=False )
+    response = requests.put(url, headers=HEADERS, auth=awsauth, data=json.dumps(INDEX_TEMPLATE),verify=False)
 
     # Check the response for success or 'already exists'.
     if response.ok:
@@ -143,7 +148,7 @@ def index_sample_document():
         raise ValueError(f"Embedding has dimension {emb_dim}, expected 1536.")
 
     url = f"{AOSS_ENDPOINT}/{INDEX_NAME}/_doc"
-    response = requests.post(url, headers=HEADERS, auth=awsauth, data=json.dumps(sample_doc))
+    response = requests.post(url, headers=HEADERS, auth=awsauth, data=json.dumps(sample_doc),verify=False)
 
     if response.ok:
         logger.info("✅ Document indexed successfully.")
@@ -151,3 +156,7 @@ def index_sample_document():
         logger.error(f"❌ Document index failed: {response.status_code}")
         logger.error(response.text)
         raise Exception("Document indexing failed.")
+
+if __name__ == "__main__":
+    logger.info("Running OpenSearch index setup locally as Lambda would...")
+    lambda_handler({}, {})
