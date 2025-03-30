@@ -179,8 +179,16 @@ class TextPreprocessor:
 
         # 6. Normalize or unify currency abbreviations
         text = TextPreprocessor._normalize_currencies(text)
-        text = TextPreprocessor._correct_spelling(text)
+        #TODO: apply correct spelling (for better results)
+        ## text = TextPreprocessor._correct_spelling(text)
+        ##Before expansion
+        emails = re.findall(EMAIL_REGEX, text)
+        for i, email in enumerate(emails):
+            text = text.replace(email, f"<EMAIL_{i}>")
         text = TextPreprocessor._expand_abbreviations(text)
+        # After expansion
+        for i, email in enumerate(emails):
+            text = text.replace(f"<EMAIL_{i}>", email)
         text = TextPreprocessor._normalize_units(text)
         text = DATE_REGEX.sub("<DATE>", text)
 
@@ -215,7 +223,7 @@ class TextPreprocessor:
         # 12. (Optional) Remove repeated consecutive words
         #     e.g. "hello hello hello" → "hello"
         text = TextPreprocessor._remove_repeated_words(text)
-
+        text = TextPreprocessor.final_cleanup(text)
         return text
 
     @staticmethod
@@ -393,21 +401,56 @@ class TextPreprocessor:
         return word in MULTIPLIERS
     @staticmethod
     def _correct_spelling(text: str) -> str:
-        corrected_words = []
-
-        for word in text.split():
-            # Ignore very short words
-            if len(word) < 3:
-                corrected_words.append(word)
+        corrected_tokens = []
+        # ✅ Tokenize into words and punctuation
+        tokens = re.findall(r"\w+|[^\w\s]", text, re.UNICODE)
+        for token in tokens:
+            # ✅ Keep punctuation and symbols as-is
+            if re.fullmatch(r"[^\w\s]", token):
+                corrected_tokens.append(token)
                 continue
-
-            # Lookup with high precision (TOP returns best match only)
-            suggestions = sym_spell.lookup(word, Verbosity.TOP, max_edit_distance=2)
-
-            # If a better suggestion exists and it's clearly different → use it
-            if suggestions and suggestions[0].term.lower() != word.lower():
-                corrected_words.append(suggestions[0].term)
+            # ✅ Skip special tokens (contains digits, symbols, or mixed cases)
+            if not token.isalpha():
+                corrected_tokens.append(token)
+                continue
+            # ✅ Skip very short words
+            if len(token) < 3:
+                corrected_tokens.append(token)
+                continue
+            # ✅ Lookup spelling correction
+            suggestions = sym_spell.lookup(token, Verbosity.TOP, max_edit_distance=2)
+            if suggestions and suggestions[0].term.lower() != token.lower():
+                corrected_tokens.append(suggestions[0].term)
             else:
-                corrected_words.append(word)
+                corrected_tokens.append(token)
+        # ✅ Smart join (preserve sentence structure and punctuation)
+        final_text = ""
+        for i, token in enumerate(corrected_tokens):
+            if i > 0 and not re.fullmatch(r"[^\w\s]", token):
+                final_text += " "
+            final_text += token
+        return final_text
 
-        return " ".join(corrected_words)
+    @staticmethod
+    def final_cleanup(text: str) -> str:
+        # 1. Remove extra spaces before punctuation like ! ? : ; ,
+        text = re.sub(r"\s+([?!:;,])", r"\1", text)
+
+        # 2. Fix space after opening brackets/quotes and before closing
+        text = re.sub(r"\(\s+", "(", text)
+        text = re.sub(r"\s+\)", ")", text)
+        text = re.sub(r'"\s+', '"', text)
+        text = re.sub(r'\s+"', '"', text)
+
+        # 3. Remove space before periods (edge case fix)
+        text = re.sub(r"\s+\.", ".", text)
+
+        # 4. Normalize multiple spaces
+        text = re.sub(r"\s{2,}", " ", text)
+
+        # 5. Capitalize sentence starts (basic, works for most cases)
+        sentences = re.split(r'(?<=[.!?])\s+', text)
+        text = ' '.join(sentence.capitalize() for sentence in sentences)
+
+        # 6. Final strip
+        return text.strip()

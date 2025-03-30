@@ -23,12 +23,7 @@ class DataFormatter:
         Process a file from S3 based on its format type.
 
         Args:
-            bucket_name: Name of the S3 bucket
-            file_key: Key of the file in the S3 bucket
-            file_format_type: Format of the file (e.g., 'csv', 'json')
-            dep_data_type: Type of data being processed
-            s3_adapter: Adapter for S3 operations
-            logger: Logger instance for logging
+            context: context for processing, metadata
 
         Returns:
             Processed data as a dictionary

@@ -131,7 +131,7 @@ class SpacyProcessor:
                 logger.info("🖥️ Running locally - Using installed SpaCy model.")
                 # If you want multi-lingual expansions, you could do:
                 # model_path = "xx_ent_wiki_sm" if language_code != "en" else "en_core_web_sm"
-                model_path = "en_core_web_sm"
+                model_path = "en_core_web_md"
 
             logger.info(f"📦 Loading spaCy model from: {model_path}")
             nlp = spacy.load(model_path, disable=disable_components or [])
@@ -326,6 +326,7 @@ class SpacyProcessor:
                 "last_updated": datetime.utcnow().isoformat(),
                 "noise_words": sorted(auto_noise)
             }
+            #TODO: Instead of S3 we will use DynamoDB
             s3_adapter.save_json(f"noise_profiles/{business_id}/noise_words.json", payload)
 
         BASE_NOISE = SPACY_STOPWORDS.union(auto_noise)
