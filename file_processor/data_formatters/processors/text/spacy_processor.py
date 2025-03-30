@@ -255,13 +255,19 @@ class SpacyProcessor:
             )
             spacy_text_data.append({
                 "batch_id": batch_id,
-                "sentences": SpacyProcessor.extract_sentences(doc)
+                "sentences": SpacyProcessor.extract_sentences(doc),
+                "named_entities": named_ents,
+                "pos_tags": pos_tags
             })
         indexed_metadata = SpacyProcessor._extract_indexed_metadata_from_stats(spacy_text_data,token_freq,named_entities_raw,
             business_id="abcd_test",
             max_noise_words=50,
             save_to_s3=True
         )
+        # Remove large/unneeded fields after keyword extraction
+        for batch in spacy_text_data:
+            batch.pop("pos_tags", None)
+            batch.pop("named_entities", None)
         return {
             "spacy_batches": spacy_text_data,
             "indexed_metadata": indexed_metadata

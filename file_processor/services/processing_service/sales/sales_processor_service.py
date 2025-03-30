@@ -64,7 +64,7 @@ class SalesProcessorService:
             elif context.file_format == "txt":
                 # ✅ Unstructured → OpenSearch (AOSS)
                 logger.info("🔍 Indexing unstructured text data to AOSS...")
-                indexed_created = self.aoss_repository.index_unstructured_data()
+                indexed_created = self.aoss_repository.index_unstructured_data(parsed_data)
 
             return {"status": "Success", "message": "Processed and stored records."}
 

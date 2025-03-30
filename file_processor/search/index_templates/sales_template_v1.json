@@ -11,25 +11,54 @@
   },
   "mappings": {
     "properties": {
-      "record_id":       { "type": "keyword" },
-      "business_id":     { "type": "keyword" },
-      "region":          { "type": "keyword" },
-      "data_type":       { "type": "keyword" },
-      "department":      { "type": "keyword" },
-      "timestamp":       { "type": "date" },
+      "bucket_name":      { "type": "keyword" },
+      "file_key":         { "type": "keyword" },
+      "dep_data_type":    { "type": "keyword" },
+      "subscription":     { "type": "keyword" },
 
-      "title":           { "type": "text", "analyzer": "standard" },
-      "description":     { "type": "text", "analyzer": "standard" },
-      "amount":          { "type": "float" },
-      "status":          { "type": "keyword" },
-      "tags":            { "type": "keyword" },
+      "sentiment_analysis": {
+        "type": "nested",
+        "properties": {
+          "polarity":  { "type": "float" },
+          "sentiment": { "type": "keyword" }
+        }
+      },
+
+      "spacy_batches": {
+        "properties": {
+          "indexed_metadata": {
+            "properties": {
+              "all":        { "type": "keyword" },
+              "dates":      { "type": "keyword" },
+              "entities":   { "type": "keyword" },
+              "keywords":   { "type": "keyword" },
+              "locations":  { "type": "keyword" },
+              "numbers":    { "type": "keyword" },
+              "ranked_keywords": {
+                "type": "nested",
+                "properties": {
+                  "keyword": { "type": "text" },
+                  "score":   { "type": "float" }
+                }
+              }
+            }
+          },
+          "spacy_batches": {
+            "type": "nested",
+            "properties": {
+              "batch_id":  { "type": "integer" },
+              "sentences": { "type": "text" }
+            }
+          }
+        }
+      },
 
       "embedding": {
         "type": "knn_vector",
         "dimension": 1536,
         "method": {
           "name": "hnsw",
-          "space_type": "cosinesimil",
+          "space_type": "innerproduct",
           "engine": "faiss"
         }
       }
