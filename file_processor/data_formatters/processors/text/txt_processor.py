@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Dict, Any, List
 
 from dependency_injector.wiring import Provide
@@ -77,29 +78,21 @@ class TXTProcessor:
         # Load a tokenizer to approximate Amazon Titan's tokenization approach
         self.tokenizer = AutoTokenizer.from_pretrained(hf_model_name)
 
-
-    def process(
-            self,
-            context: ProcessingContext
-    ) -> Dict[str, Any]:
+    def process(self, context: ProcessingContext) -> Dict[str, Any]:
         """
         Processes a TXT file from S3, applies cleaning, runs Spacy NLP & Sentiment Analysis,
         extracts keywords, and obtains Titan embeddings for each chunk.
 
         Args:
-            bucket_name (str): S3 bucket name
-            file_key (str): S3 file key
-            dep_data_type (str): data type for internal usage
-            subscription (str): subscription level (basic, pro, premium)
-            s3_adapter: custom adapter class for reading/writing S3
-            logger: logger instance
+            context (str): metadata for processing, including bucket name, file key, etc.
 
         Returns:
             Dict[str, Any]: Processed results with structured data, sentiment, keywords,
                             and Titan embeddings for each chunk.
         """
         try:
-            logger.info(f"Processing {context.file_key} from {context.bucket_name} with subscription: {context.subscription_type}")
+            logger.info(
+                f"Processing {context.file_key} from {context.bucket_name} with subscription: {context.subscription_type}")
 
             # 1. Read text from S3
             text_content = self.s3_adapter.get_file_content(context.bucket_name, context.file_key)
@@ -111,28 +104,28 @@ class TXTProcessor:
             text_batches = self.chunk_text(cleaned_text)
             logger.info(f"Splitting text into {len(text_batches)} chunk(s) for processing...")
 
-            # 4. Apply Spacy NLP Processing
-            spacy_batches = self.spacy_processor.process(text_batches)
+            # 4. Apply Spacy NLP Processing (returns list of batches with sentences + metadata)
+            spacy_batches = self.spacy_processor.process(
+                text_batches=text_batches,
+                context=context
+            )
 
-            # 5. Perform Sentiment Analysis (per chunk)
-            sentiment_analysis = SentimentProcessor.analyze_batch(text_batches)
+            # Add context to each batch
+            for batch in spacy_batches:
+                batch["business_region"] = context.business_region
+                batch["subscription_type"] = context.subscription_type
+                batch["business_id"] = context.business_id
+                batch["data_type"] = context.data_type
+                batch["file_format"] = context.file_format
+                batch["timestamp"] = datetime.now().isoformat() + "Z"
 
-
-            # 10. Package all results
-            return {
-                "file_key": context.file_key,
-                "bucket_name": context.bucket_name,
-                "dep_data_type": context.data_type,
-                "subscription": context.subscription_type,
-                "spacy_batches": spacy_batches,
-                "sentiment_analysis": sentiment_analysis
-            }
+            return spacy_batches
 
         except Exception as e:
             logger.error(f"Error processing TXT file {context.file_key}: {str(e)}")
             raise
 
-    def chunk_text(self, text: str, chunk_size: int = 600, overlap: int = 50) -> List[str]:
+    def chunk_text(self, text: str, chunk_size: int = 512, overlap: int = 50) -> List[str]:
         """
         Splits text into chunks based on tokens, preserving a specified token overlap.
 

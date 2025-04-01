@@ -39,14 +39,52 @@ class AOSSAdapter(AOSSRepository):
 
     def index_unstructured_data(self, parsed_data: dict):
         logger.info("🚀 Starting to index unstructured data")
-        parsed_data["timestamp"] = datetime.now().isoformat() + "Z"
 
         index_template = self._load_index_template()
         self._create_index_if_not_exists(index_template)
 
-        validated_doc = self._validate_document(parsed_data)
+        # 2. Prepare bulk request payload
+        bulk_payload = ""
+        timestamp = datetime.now().isoformat() + "Z"
 
-        self._index_document(validated_doc)
+        for batch in parsed_data:
+            batch["timestamp"] = timestamp
+            # Bulk format: action metadata + document
+            action = {"index": {"_index": self.index_name}}
+            bulk_payload += f"{json.dumps(action)}\n{json.dumps(batch)}\n"
+
+        # 3. Send bulk request
+        url = f"{self.endpoint}/_bulk"
+        logger.info(f"📤 Sending bulk request to OpenSearch index: {self.index_name}")
+
+        try:
+            response = requests.post(
+                url,
+                headers={"Content-Type": "application/json"},
+                auth=awsauth,
+                data=bulk_payload,
+                verify=False  # ⚠️ Disable only in dev
+            )
+            result = response.json()
+
+            if response.status_code != 200 or result.get("errors"):
+                failed_items = [
+                    item for item in result.get("items", [])
+                    if "error" in item.get("index", {})
+                ]
+                logger.warning(f"❌ {len(failed_items)} batch(es) failed during indexing.")
+
+                for item in failed_items:
+                    err = item["index"]["error"]
+                    logger.error(f"🔴 Failed batch: {err.get('reason', 'Unknown error')}")
+
+                raise Exception("One or more batches failed during bulk indexing.")
+
+            logger.info("✅ All batches indexed successfully.")
+
+        except requests.exceptions.RequestException as e:
+            logger.error(f"❌ Bulk request failed: {e}")
+            raise
 
     def _load_index_template(self) -> dict:
         try:

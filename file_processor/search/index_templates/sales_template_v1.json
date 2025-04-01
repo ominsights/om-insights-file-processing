@@ -11,43 +11,31 @@
   },
   "mappings": {
     "properties": {
-      "bucket_name":      { "type": "keyword" },
-      "file_key":         { "type": "keyword" },
-      "dep_data_type":    { "type": "keyword" },
-      "subscription":     { "type": "keyword" },
+      "batch_id":          { "type": "integer" },
+      "business_id":       { "type": "keyword" },
+      "business_region":   { "type": "keyword" },
+      "data_type":         { "type": "keyword" },
+      "file_format":       { "type": "keyword" },
+      "subscription_type": { "type": "keyword" },
 
-      "sentiment_analysis": {
-        "type": "nested",
-        "properties": {
-          "polarity":  { "type": "float" },
-          "sentiment": { "type": "keyword" }
-        }
+      "sentences": {
+        "type": "text",
+        "analyzer": "standard"
       },
 
-      "spacy_batches": {
+      "indexed_metadata": {
         "properties": {
-          "indexed_metadata": {
-            "properties": {
-              "all":        { "type": "keyword" },
-              "dates":      { "type": "keyword" },
-              "entities":   { "type": "keyword" },
-              "keywords":   { "type": "keyword" },
-              "locations":  { "type": "keyword" },
-              "numbers":    { "type": "keyword" },
-              "ranked_keywords": {
-                "type": "nested",
-                "properties": {
-                  "keyword": { "type": "text" },
-                  "score":   { "type": "float" }
-                }
-              }
-            }
-          },
-          "spacy_batches": {
+          "all":        { "type": "keyword" },
+          "dates":      { "type": "keyword" },
+          "entities":   { "type": "keyword" },
+          "keywords":   { "type": "keyword" },
+          "locations":  { "type": "keyword" },
+          "numbers":    { "type": "keyword" },
+          "ranked_keywords": {
             "type": "nested",
             "properties": {
-              "batch_id":  { "type": "integer" },
-              "sentences": { "type": "text" }
+              "keyword": { "type": "text" },
+              "score":   { "type": "float" }
             }
           }
         }

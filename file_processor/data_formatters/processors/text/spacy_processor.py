@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Optional, Set
 from botocore.exceptions import ClientError
 from collections import Counter
 
+from file_processor.model.workers_model import ProcessingContext
 from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
 # ✅ Keyword Metadata Extraction
@@ -186,9 +187,10 @@ class SpacyProcessor:
         ]
         ruler.add_patterns(patterns)
 
-    @staticmethod
-    def process(
+
+    def process(self,
             text_batches: List[str],
+            context:ProcessingContext,
             batch_size: int = 10,
             n_process: int = 1,
             disable_components: Optional[List[str]] = None,
@@ -198,30 +200,22 @@ class SpacyProcessor:
             custom_stopwords: Optional[Set[str]] = None,
             advanced_ner_merge: bool = True,
             language_code: str = "en"
-    ) -> Dict[str, Any]:
+    ):
         """
         Processes text batches with SpaCy (NER, POS, Sentence Segmentation).
-        Leverages spaCy's nlp.pipe for efficient, possibly parallel processing.
+        Returns a list of per-batch outputs for OpenSearch indexing.
 
         Args:
-            text_batches: List of text chunks (~1MB each or any size).
-            batch_size: The size of the mini-batches spaCy processes at once.
-            n_process: Number of processors (cores) to use. For parallel processing:
-                       - set n_process = -1 for "all available cores".
-                       - set n_process = 1 (default) for single-threaded.
-            disable_components: List of pipeline components to disable (speeds up processing).
-            use_sentencizer: If True, uses a simple sentencizer for sentence splitting(custome one) Parser is default one
-                             (disables the parser).
-            enable_lemmatizer: True or False, controlling the lemmatizer usage.
-            enable_custom_ner: Enable or disable custom BFSI / e-commerce pattern matching.
-            custom_stopwords: A set of domain-specific words to treat as additional stopwords.
-            advanced_ner_merge: If True, uses an offset-based approach to handle partial entity overlaps.
-            language_code: Future placeholder for loading different spaCy models.
+            text_batches: List of text chunks (~1MB each).
+            batch_size: Size of sub-batches spaCy processes in parallel.
+            n_process: Number of processes to use (1 for Lambda).
+            disable_components, use_sentencizer, etc.: spaCy config options.
+            business_id: Used for saving global noise word profiles.
 
         Returns:
-            A dictionary containing:
-              - structured_batches: List of processed data (sentences, entities, pos) per batch
-              - merged_named_entities: Deduplicated or advanced-merged NER from all batches
+            List of per-batch dicts: {
+                batch_id, sentences, indexed_metadata
+            }
         """
         # Load the model with optional features
         nlp = SpacyProcessor.get_spacy_model(
@@ -233,45 +227,51 @@ class SpacyProcessor:
             language_code=language_code
         )
 
-        spacy_text_data = []
+        batch_results = []
+        token_freq_global = Counter()
+        named_entities_global = set()
         batch_id = 0
 
-        # spaCy's nlp.pipe is more efficient for large data,
-        # especially if you set n_process > 1 (and have enough CPU cores).
-        # For AWS Lambda, you might keep n_process=1 due to limited concurrency.
-        token_freq = Counter()
-        named_entities_raw = set()
         for doc in nlp.pipe(text_batches, batch_size=batch_size, n_process=n_process):
             batch_id += 1
+            sentences = SpacyProcessor.extract_sentences(doc)
             named_ents = SpacyProcessor.extract_named_entities(doc)
             pos_tags = SpacyProcessor.extract_pos_tags(doc)
-            # ✅ Track named entities
-            named_entities_raw.update(
+
+            # Track global noise profile
+            named_entities_global.update(
                 re.sub(r"[^\w\s]", "", ent["text"].lower()) for ent in named_ents
             )
-            # ✅ Count token frequencies (excluding punctuation, optional stopwords, etc.)
-            token_freq.update(
+            token_freq_global.update(
                 token.text.lower() for token in doc if not token.is_punct and len(token.text) > 2
             )
-            spacy_text_data.append({
+
+            indexed_metadata = SpacyProcessor._extract_batch_metadata(
+                pos_tags=pos_tags,
+                named_entities=named_ents,
+                global_named_entities=named_entities_global
+            )
+
+            batch_results.append({
                 "batch_id": batch_id,
-                "sentences": SpacyProcessor.extract_sentences(doc),
-                "named_entities": named_ents,
-                "pos_tags": pos_tags
+                "sentences": sentences,
+                "indexed_metadata": indexed_metadata
             })
-        indexed_metadata = SpacyProcessor._extract_indexed_metadata_from_stats(spacy_text_data,token_freq,named_entities_raw,
-            business_id="abcd_test",
-            max_noise_words=50,
-            save_to_s3=True
-        )
-        # Remove large/unneeded fields after keyword extraction
-        for batch in spacy_text_data:
-            batch.pop("pos_tags", None)
-            batch.pop("named_entities", None)
-        return {
-            "spacy_batches": spacy_text_data,
-            "indexed_metadata": indexed_metadata
-        }
+
+        # 🔁 Save global noise profile once (for use in embedding or filtering downstream)
+        if context.business_id:
+            auto_noise_words = {
+                word for word, _ in token_freq_global.most_common(50)
+                if word not in named_entities_global
+            }
+            payload = {
+                "business_id": context.business_id,
+                "last_updated": datetime.now().isoformat(),
+                "noise_words": sorted(auto_noise_words)
+            }
+            self.s3_adapter.save_json(f"noise_profiles/{context.business_id}/noise_words.json", payload)
+
+        return batch_results
 
     @staticmethod
     def extract_sentences(doc) -> List[str]:
@@ -399,7 +399,89 @@ class SpacyProcessor:
             "ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])
         }
 
+    @staticmethod
+    def _extract_batch_metadata(
+            pos_tags: List[Dict[str, str]],
+            named_entities: List[Dict[str, str]],
+            global_named_entities: Set[str],
+            max_noise_words: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Extracts indexed metadata for a single batch.
+        """
+        BASE_NOISE = SPACY_STOPWORDS
 
+        def is_noise(token: str) -> bool:
+            t = token.lower()
+            return (
+                t in BASE_NOISE or
+                len(t) < 3 or
+                re.search(r"(.)\1{2,}", t) or
+                re.fullmatch(r"\d+", t)
+            )
+
+        useful_ner_labels = {
+            "ORG": ("entities", 0.9),
+            "PERSON": ("entities", 0.9),
+            "PRODUCT": ("entities", 0.9),
+            "GPE": ("locations", 0.85),
+            "DATE": ("dates", 0.8),
+            "CARDINAL": ("numbers", 0.6),
+            "MONEY": ("numbers", 0.7)
+        }
+
+        useful_pos_tags = {
+            "NOUN": ("keywords", 0.6),
+            "PROPN": ("keywords", 0.7),
+            "NUM": ("numbers", 0.5)
+        }
+
+        merged = {
+            "entities": set(),
+            "locations": set(),
+            "dates": set(),
+            "numbers": set(),
+            "keywords": set()
+        }
+        ranked_keywords = []
+        all_keywords = set()
+        seen = set()
+
+        # NER
+        for ent in named_entities:
+            text = ent.get("text", "").strip()
+            label = ent.get("label", "")
+            norm = re.sub(r"[^\w\s]", "", text).lower()
+            if not text or is_noise(norm) or norm in seen:
+                continue
+            group, score = useful_ner_labels.get(label, ("entities", 0.5))
+            merged[group].add(text)
+            ranked_keywords.append({"keyword": text, "score": score})
+            all_keywords.add(text)
+            seen.add(norm)
+
+        # POS
+        for token in pos_tags:
+            word = token.get("word", "").strip()
+            pos = token.get("pos", "").upper()
+            norm = re.sub(r"[^\w\s]", "", word).lower()
+            if not word or pos not in useful_pos_tags or norm in seen or is_noise(norm):
+                continue
+            group, score = useful_pos_tags[pos]
+            merged[group].add(word)
+            ranked_keywords.append({"keyword": word, "score": score})
+            all_keywords.add(word)
+            seen.add(norm)
+
+        return {
+            "entities": sorted(merged["entities"]),
+            "locations": sorted(merged["locations"]),
+            "dates": sorted(merged["dates"]),
+            "numbers": sorted(merged["numbers"]),
+            "keywords": sorted(merged["keywords"]),
+            "all": sorted(all_keywords),
+            "ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])
+        }
 
 # ✅ Preload models in AWS Lambda environment to reduce cold start time (optional)
 if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
