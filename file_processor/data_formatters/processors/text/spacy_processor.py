@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Optional, Set
 from botocore.exceptions import ClientError
 from collections import Counter
 
+from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
 from file_processor.model.workers_model import ProcessingContext
 from utils.adapters.s3_adapter import S3Adapter
 from utils.logging.logger import Logger
@@ -237,7 +238,7 @@ class SpacyProcessor:
             sentences = SpacyProcessor.extract_sentences(doc)
             named_ents = SpacyProcessor.extract_named_entities(doc)
             pos_tags = SpacyProcessor.extract_pos_tags(doc)
-
+            sentiment_analysis = SentimentProcessor.analyze_batch(doc)
             # Track global noise profile
             named_entities_global.update(
                 re.sub(r"[^\w\s]", "", ent["text"].lower()) for ent in named_ents
@@ -255,7 +256,8 @@ class SpacyProcessor:
             batch_results.append({
                 "batch_id": batch_id,
                 "sentences": sentences,
-                "indexed_metadata": indexed_metadata
+                "indexed_metadata": indexed_metadata,
+                "sentiment_analysis":sentiment_analysis
             })
 
         # 🔁 Save global noise profile once (for use in embedding or filtering downstream)

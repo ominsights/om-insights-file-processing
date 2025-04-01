@@ -2,23 +2,23 @@ from textblob import TextBlob
 from typing import Dict
 
 class SentimentProcessor:
-    """Handles Sentiment Analysis (Uses TextBlob for now, supports custom models later)."""
+    """Handles sentiment analysis using TextBlob (can be upgraded to a custom model later)."""
 
     @staticmethod
-    def analyze_sentiment(text: str) -> Dict[str, str]:
+    def analyze_sentiment(doc: str) -> Dict[str, float]:
         """
-        Analyzes sentiment using TextBlob (replaceable with a custom trained model later).
+        Analyzes sentiment of a single document using TextBlob.
 
         Args:
-            text: Input text
+            doc (str): Input text/document.
 
         Returns:
-            Dictionary containing sentiment polarity & classification.
+            Dict[str, float]: Dictionary containing polarity score and sentiment label.
         """
-        analysis = TextBlob(text)
-        polarity = analysis.sentiment.polarity  # Sentiment score (-1 to 1)
+        analysis = TextBlob(str(doc))  # Ensures compatibility
+        polarity = analysis.sentiment.polarity  # Range: -1 (negative) to +1 (positive)
 
-        # Classify sentiment based on polarity
+        # Classify sentiment based on polarity thresholds
         if polarity > 0.2:
             sentiment = "Positive"
         elif polarity < -0.2:
@@ -26,17 +26,20 @@ class SentimentProcessor:
         else:
             sentiment = "Neutral"
 
-        return {"sentiment": sentiment, "polarity": polarity}
+        return {
+            "sentiment": sentiment,
+            "polarity": polarity
+        }
 
     @staticmethod
-    def analyze_batch(text_batches: list) -> list:
+    def analyze_batch(doc: str) -> Dict[str, float]:
         """
-        Runs sentiment analysis on multiple text batches.
+        Alias to analyze a single text chunk — named 'batch' for consistency with pipeline.
 
         Args:
-            text_batches: List of text chunks (~1MB each)
+            doc (str): Single batch or paragraph of text.
 
         Returns:
-            List of sentiment scores for each batch.
+            Dict[str, float]: Sentiment result for the text batch.
         """
-        return [SentimentProcessor.analyze_sentiment(text) for text in text_batches]
+        return SentimentProcessor.analyze_sentiment(doc)
