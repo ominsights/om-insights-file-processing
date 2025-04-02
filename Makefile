@@ -239,8 +239,8 @@ print-ecr-image-uri:
 
 run-opensearch-dashboard:
 	@echo "Starting SSH tunnel for OpenSearch Dashboards on localhost:5601..."
-	ssh -i ~/Downloads/omec2.pem -N -L 5601:vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com:443 ec2-user@54.210.151.153
+	ssh -i ~/Downloads/omec2.pem -N -L 5601:vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com:443 ec2-user@54.198.176.61
 
 run-opensearch-local:
 	@echo "Starting SSH tunnel for OpenSearch API on localhost:9201..."
-	ssh -i ~/Downloads/omec2.pem -N -L 9201:vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com:443 ec2-user@54.210.151.153
+	ssh -i ~/Downloads/omec2.pem -N -L 9201:vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com:443 ec2-user@54.198.176.61

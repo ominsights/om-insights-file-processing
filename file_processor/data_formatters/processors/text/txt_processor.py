@@ -3,7 +3,6 @@ from typing import Dict, Any, List
 
 from dependency_injector.wiring import Provide
 # Import your existing modules
-from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
 from file_processor.model.workers_model import ProcessingContext
