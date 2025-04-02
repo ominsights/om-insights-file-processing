@@ -8,6 +8,7 @@ class AWSClientProvider:
         self._s3_client = None
         self._dynamodb_client = None
         self._aoss_client = None
+        self._bedrock_client = None
 
         self._aws_region = self.config.get("aws_region", "us-east-1")
 
@@ -46,6 +47,12 @@ class AWSClientProvider:
             self._aoss_client = self._build_client("opensearchserverless")
         return self._aoss_client
 
+    @property
+    def bedrock_client(self):
+        if self._bedrock_client is None:
+            self._bedrock_client = self._build_client("bedrock-runtime")
+        return self._bedrock_client
+
     def close(self):
         """Closes AWS Clients (if needed)."""
         if self._s3_client:
@@ -54,3 +61,5 @@ class AWSClientProvider:
             self._dynamodb_client = None
         if self._aoss_client:
             self._aoss_client = None
+        if self._bedrock_client:
+            self._bedrock_client = None

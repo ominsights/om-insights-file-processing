@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 
 from dependency_injector.wiring import Provide
-from file_processor.data_formatters.processors.text.embeddings_processor import EmbeddingEnricher
+from file_processor.adapter.bedrock_adapter import BedrockEmbeddingAdapter
 # Import your existing modules
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
@@ -20,7 +20,7 @@ class TXTProcessor:
     """Processes text files efficiently and applies Spacy NLP, Sentiment Analysis & Keyword Extraction."""
 
     def __init__(
-            self,spacy_processor: SpacyProcessor,s3_adapter: S3Adapter= Provide['s3_adapter'],
+            self,bedrock_repository : BedrockEmbeddingAdapter,spacy_processor: SpacyProcessor,s3_adapter: S3Adapter= Provide['s3_adapter'],
             use_custom_ner: bool = False,
             hf_model_name: str = "bert-base-uncased"
     ):
@@ -32,6 +32,7 @@ class TXTProcessor:
             hf_model_name (str): Hugging Face model name whose tokenizer we'll use for chunking.
                                  E.g., 'bert-base-uncased' or 'gpt2', etc.
         """
+        self.bedrock_repository = bedrock_repository
         self.spacy_processor = spacy_processor
         self.s3_adapter = s3_adapter
         self.use_custom_ner = use_custom_ner
@@ -70,10 +71,9 @@ class TXTProcessor:
                 context=context
             )
             # 5. Add embeddings to each batch
-            embedding_enricher = EmbeddingEnricher(batch_size=10)
-            spacy_batches = embedding_enricher.enrich_with_embeddings(spacy_batches)
+            embedding_spacy_batches = self.bedrock_repository.enrich_with_embeddings(spacy_batches)
             # Add context to each batch
-            for batch in spacy_batches:
+            for batch in embedding_spacy_batches:
                 batch["business_region"] = context.business_region
                 batch["subscription_type"] = context.subscription_type
                 batch["business_id"] = context.business_id
@@ -81,7 +81,7 @@ class TXTProcessor:
                 batch["file_format"] = context.file_format
                 batch["timestamp"] = datetime.now().isoformat() + "Z"
 
-            return spacy_batches
+            return embedding_spacy_batches
 
         except Exception as e:
             logger.error(f"Error processing TXT file {context.file_key}: {str(e)}")

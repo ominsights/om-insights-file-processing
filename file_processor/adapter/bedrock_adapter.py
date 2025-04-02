@@ -1,39 +1,66 @@
+import json
 from typing import List
 from hashlib import sha256
 
-from utils.adapters.bedrock_embedding_adapter import BedrockEmbeddingAdapter
+from file_processor.repository.bedrock_repository import BedRockRepository
 from utils.logging.logger import Logger
+
 logger = Logger()
 
-
-class EmbeddingEnricher:
-    """
-    Safely enriches SpaCy-processed sentence batches with Titan embeddings.
-    Each batch represents a 512-token chunk.
-    """
-
-    def __init__(self, batch_size: int = 10):
-        """
-        Args:
-            batch_size (int): Number of texts to embed per Titan call.
-        """
+class BedrockEmbeddingAdapter(BedRockRepository):
+    def __init__(self, aoss_client, config, batch_size: int = 10):
+        super().__init__(aoss_client, config)
+        self.client = aoss_client  # Titan client
+        self.model_id = "amazon.titan-embed-text-v1"
         self.batch_size = batch_size
-        self.embedding_client = BedrockEmbeddingAdapter(model_id="amazon.titan-embed-text-v1")
 
     @staticmethod
     def _hash_text(text: str) -> str:
-        """Generates a SHA-256 hash for input text to verify integrity later."""
         return sha256(text.encode("utf-8")).hexdigest()
+
+    def embed_batch(self, input_texts: List[str]) -> List[List[float]]:
+        """
+        Sends one text per Titan request (serially). Titan does not support batch input.
+
+        Args:
+            input_texts (List[str]): List of text chunks.
+
+        Returns:
+            List[List[float]]: Titan embedding per chunk.
+        """
+        embeddings = []
+
+        for text in input_texts:
+            payload = {
+                "inputText": text
+            }
+
+            response = self.client.invoke_model(
+                modelId=self.model_id,
+                body=json.dumps(payload),
+                accept="application/json",
+                contentType="application/json"
+            )
+
+            body = json.loads(response["body"].read().decode("utf-8"))
+            embedding = body.get("embedding")
+
+            if not embedding:
+                raise ValueError("Titan response missing 'embedding' key.")
+
+            embeddings.append(embedding)
+
+        return embeddings
 
     def enrich_with_embeddings(self, spacy_batches: List[dict]) -> List[dict]:
         """
-        Appends a Titan embedding vector to each processed chunk in `spacy_batches`.
+        Appends Titan embeddings to each 512-token SpaCy-processed chunk.
 
         Args:
-            spacy_batches (List[dict]): List of processed text chunks.
+            spacy_batches (List[dict]): Sentence-chunked processed text.
 
         Returns:
-            List[dict]: The same list, each with an appended `embedding` field.
+            List[dict]: Enriched with `embedding` field per chunk.
         """
         logger.info("🔍 Starting batch embedding enrichment using Amazon Titan...")
 
@@ -43,8 +70,7 @@ class EmbeddingEnricher:
         for idx, batch in enumerate(spacy_batches):
             text = " ".join(batch.get("sentences", []))
             text_hash = self._hash_text(text)
-            batch["text_hash"] = text_hash  # Optional for validation
-
+            batch["text_hash"] = text_hash
             texts_to_embed.append(text)
             batch_refs.append((idx, text_hash))
 
@@ -52,13 +78,11 @@ class EmbeddingEnricher:
             batch_texts = texts_to_embed[i:i + self.batch_size]
             ref_slice = batch_refs[i:i + self.batch_size]
 
-            # Call actual Titan embedding service
-            embeddings = self.embedding_client.embed_batch(batch_texts)
+            embeddings = self.embed_batch(batch_texts)
 
             if len(embeddings) != len(batch_texts):
                 raise RuntimeError(f"❌ Titan returned {len(embeddings)} embeddings for {len(batch_texts)} inputs")
 
-            # Match embeddings back to the correct spacy_batch entries
             for (batch_idx, expected_hash), embedding in zip(ref_slice, embeddings):
                 original_text = " ".join(spacy_batches[batch_idx]["sentences"])
                 actual_hash = self._hash_text(original_text)

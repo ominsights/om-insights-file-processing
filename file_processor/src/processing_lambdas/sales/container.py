@@ -1,6 +1,7 @@
 import os
 from dependency_injector import providers
 from file_processor.adapter.aoss_adapter import AOSSAdapter
+from file_processor.adapter.bedrock_adapter import BedrockEmbeddingAdapter
 from file_processor.data_formatters.data_formatter import DataFormatter
 from file_processor.data_formatters.processors.csv.csv_processor import CSVProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
@@ -24,7 +25,12 @@ class SalesWorkerContainer(CoreContainer):
         config=sales_config,
         logger=CoreContainer.logger
     )
-
+    bedrock_adapter = providers.Singleton(
+        BedrockEmbeddingAdapter,
+        aoss_client=CoreContainer.aws_clients.provided.bedrock_client,
+        config=sales_config,
+    )
+    bedrock_repository = bedrock_adapter
     # Add SpacyProcessor provider
     spacy_processor = providers.Factory(
         SpacyProcessor,
@@ -40,6 +46,7 @@ class SalesWorkerContainer(CoreContainer):
     )
     txt_processor = providers.Factory(
         TXTProcessor,
+        bedrock_repository=bedrock_repository,
         spacy_processor =spacy_processor,
         s3_adapter=s3_adapter
     )
