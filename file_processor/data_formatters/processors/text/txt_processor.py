@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 
 from dependency_injector.wiring import Provide
+from file_processor.data_formatters.processors.text.embeddings_processor import EmbeddingEnricher
 # Import your existing modules
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
@@ -14,46 +15,6 @@ logger = Logger()  # Logger instance for logging
 # -----------------------------
 # NEW: Embedding Processor
 # -----------------------------
-class EmbeddingProcessor:
-    """
-    A simple processor to call Amazon Titan or a similar embedding model.
-    For now, uses a placeholder get_titan_embedding function.
-    """
-
-    @staticmethod
-    def get_titan_embedding(text: str) -> List[float]:
-        """
-        Placeholder for Amazon Titan embedding call.
-        Replace with real code (e.g., AWS SDK / Amazon Bedrock integration).
-
-        Args:
-            text: The chunk of text to embed.
-
-        Returns:
-            A list of float values representing the embedding vector.
-        """
-        # TODO: Implement actual Titan Embedding call here.
-        # For demonstration, we’ll return a dummy vector of length 768 with random floats
-        import random
-        return [random.random() for _ in range(768)]
-
-    @staticmethod
-    def embed_chunks(chunks: List[str]) -> List[List[float]]:
-        """
-        Iterates over chunks, calls Titan for each, and returns a list of embedding vectors.
-
-        Args:
-            chunks: A list of text chunks.
-
-        Returns:
-            A parallel list of embeddings (each a List[float]) in the same order as `chunks`.
-        """
-        embeddings = []
-        for chunk in chunks:
-            emb = EmbeddingProcessor.get_titan_embedding(chunk)
-            embeddings.append(emb)
-        return embeddings
-
 
 class TXTProcessor:
     """Processes text files efficiently and applies Spacy NLP, Sentiment Analysis & Keyword Extraction."""
@@ -108,7 +69,9 @@ class TXTProcessor:
                 text_batches=text_batches,
                 context=context
             )
-
+            # 5. Add embeddings to each batch
+            embedding_enricher = EmbeddingEnricher(batch_size=10)
+            spacy_batches = embedding_enricher.enrich_with_embeddings(spacy_batches)
             # Add context to each batch
             for batch in spacy_batches:
                 batch["business_region"] = context.business_region
