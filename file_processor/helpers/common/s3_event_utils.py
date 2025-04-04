@@ -61,6 +61,7 @@ class S3EventUtils:
             _, file_extension = os.path.splitext(file_name)
             file_format = file_extension.lstrip('.').lower()
 
+            # TODO: Change to Pydantic objects for better data validation
             return {
                 "business_region": business_region,
                 "subscription": subscription,

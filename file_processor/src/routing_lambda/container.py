@@ -44,6 +44,7 @@ class RoutingContainer(CoreContainer):
         RoutingServiceImpl,
         dynamo_repository=dynamo_repository,
         sqs_adapter=sqs_adapter,
+        ssm_client=CoreContainer.aws_clients.provided.ssm_client,
         config=routing_config
     )
 

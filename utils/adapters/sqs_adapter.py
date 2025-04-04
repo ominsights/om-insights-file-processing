@@ -18,14 +18,6 @@ class SQSAdapter:
             for queue_name, queue_info in config["queues"].items()
         }
 
-    def get_file_size_threshold(self):
-        try:
-            response = self.ssm_client.get_parameter(Name=self.config["file_processing"]["size_threshold_param"])
-            return int(response['Parameter']['Value'])
-        except Exception as e:
-            logger.warning(f"Failed to retrieve size threshold from SSM. Using default (10MB). Error: {str(e)}")
-            return 10 * 1024 * 1024  # 10MB default
-
     def send_to_worker_queue(self, queue_name, file_metadata):
         queue_url = self.worker_queues.get(queue_name)
         if not queue_url:

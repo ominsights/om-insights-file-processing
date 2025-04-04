@@ -14,9 +14,10 @@ from file_processor.repository.dynamodb.dynamo_repository import DynamoRepositor
 logger = Logger()
 
 class RoutingServiceImpl(RoutingService):
-    def __init__(self, dynamo_repository: DynamoRepository, sqs_adapter: SQSAdapter, config: dict):
+    def __init__(self, dynamo_repository: DynamoRepository, sqs_adapter: SQSAdapter,ssm_client, config: dict):
         self.dynamo_repository = dynamo_repository
         self.sqs_adapter = sqs_adapter
+        self.ssm_client = ssm_client
         self.config = config
         self.metadata_updater = MetadataUpdater(self.dynamo_repository, config)
 
@@ -28,7 +29,7 @@ class RoutingServiceImpl(RoutingService):
             file_metadata_dict = S3EventUtils.extract_s3_metadata(s3_event)
             file_metadata = FileMetadataDTO(**file_metadata_dict)
 
-            size_threshold = self.sqs_adapter.get_file_size_threshold()
+            size_threshold = self.get_file_size_threshold()
             self.metadata_updater.store_metadata(file_metadata)
 
             if file_metadata.file_size > size_threshold:
@@ -65,3 +66,11 @@ class RoutingServiceImpl(RoutingService):
             status="Sent to AWS Batch",
             metadata=file_metadata.dict()
         ).dict()
+
+    def get_file_size_threshold(self):
+        try:
+            response = self.ssm_client.get_parameter(Name=self.config["file_processing"]["size_threshold_param"])
+            return int(response['Parameter']['Value'])
+        except Exception as e:
+            logger.warning(f"Failed to retrieve size threshold from SSM. Using default (10MB). Error: {str(e)}")
+            return 10 * 1024 * 1024  # 10MB default
