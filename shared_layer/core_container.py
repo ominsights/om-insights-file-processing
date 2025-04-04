@@ -2,7 +2,8 @@ import os
 from dependency_injector import containers, providers
 from utils.logging.logger import Logger
 from utils.adapters.sqs_adapter import SQSAdapter
-from utils.aws_clients import AWSClientProvider  # 🔹 NEW: Dedicated AWS Clients Module
+from utils.aws_clients import AWSClientProvider
+from utils.adapters.dynamodb_adapter import DynamoDBAdapter# 🔹 NEW: Dedicated AWS Clients Module
 
 class CoreContainer(containers.DeclarativeContainer):
     """Core dependency container providing shared utilities and services."""
@@ -24,4 +25,8 @@ class CoreContainer(containers.DeclarativeContainer):
         SQSAdapter,
         config=common_config,
         logger=logger
+    )
+
+    dynamo_repository = providers.Singleton(
+        DynamoDBAdapter, profile_name="Haswanth"
     )
