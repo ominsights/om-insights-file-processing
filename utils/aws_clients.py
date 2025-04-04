@@ -1,56 +1,69 @@
 import boto3
+from file_processor.adapter.dynamodb_adapter import DynamoDBAdapter
+from utils.logging.logger import Logger
+
 
 class AWSClientProvider:
-    """Manages AWS Client connections with optional credential overrides."""
-
     def __init__(self, config):
         self.config = config
+        self._aws_region = self.config.get("aws_region", "us-east-1")
+        self.logger = Logger()
+
+        # ✅ Use profile directly for now (hardcoded)
+        self._session = boto3.Session(profile_name="Haswanth")
+
+        # Clients
         self._s3_client = None
         self._dynamodb_client = None
         self._aoss_client = None
 
-        self._aws_region = self.config.get("aws_region", "us-east-1")
-
-        # Optional credentials from config
-        self._credentials = {
-            "aws_access_key_id": self.config.get("aws_access_key_id"),
-            "aws_secret_access_key": self.config.get("aws_secret_access_key"),
-            "aws_session_token": self.config.get("aws_session_token")  # Optional
-        }
-
-        # Remove None values to fallback on default provider chain
-        self._credentials = {k: v for k, v in self._credentials.items() if v}
+        # Repositories
+        self._dynamo_repository = None
 
     def _build_client(self, service_name):
-        return boto3.client(
-            service_name,
-            region_name=self._aws_region,
-            **self._credentials
-        )
+        return self._session.client(service_name, region_name=self._aws_region)
 
     @property
     def s3_client(self):
-        if self._s3_client is None:
+        if not self._s3_client:
             self._s3_client = self._build_client("s3")
         return self._s3_client
 
     @property
     def dynamodb_client(self):
-        if self._dynamodb_client is None:
+        if not self._dynamodb_client:
             self._dynamodb_client = self._build_client("dynamodb")
         return self._dynamodb_client
 
     @property
+    def sqs_client(self):
+        return self._build_client("sqs")
+
+    @property
+    def ssm_client(self):
+        return self._build_client("ssm")
+
+    @property
+    def batch_client(self):
+        return self._build_client("batch")
+
+    @property
     def aoss_client(self):
-        if self._aoss_client is None:
-            self._aoss_client = self._build_client("opensearchserverless")
+        if not self._aoss_client:
+            self._aoss_client = self._build_client("opensearch")
         return self._aoss_client
+
+    @property
+    def dynamo_repository(self):
+        if not self._dynamo_repository:
+            self._dynamo_repository = DynamoDBAdapter(
+                self.dynamodb_client, self.config, self.logger
+            )
+        return self._dynamo_repository
 
     def close(self):
         """Closes AWS Clients (if needed)."""
-        if self._s3_client:
-            self._s3_client = None
-        if self._dynamodb_client:
-            self._dynamodb_client = None
-        if self._aoss_client:
-            self._aoss_client = None
+        self._s3_client = None
+        self._dynamodb_client = None
+        self._aoss_client = None
+        self._dynamo_repository = None

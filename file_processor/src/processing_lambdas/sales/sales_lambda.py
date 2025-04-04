@@ -32,7 +32,7 @@ def lambda_handler(event, context):
     container = create_container()
 
     # ✅ Resolve the Sales Processor Service explicitly
-    sales_processor_service = container.sales_processor_service()
+    sales_processor_service = container.worker_service()
 
     try:
         logger.info("✅ Sales Processing Lambda Invoked.")
