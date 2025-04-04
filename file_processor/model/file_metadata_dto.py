@@ -4,6 +4,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+
+#TODO: change it to pydantic object
+
 class FileMetadataDTO(BaseModel):
     company: str
     event_time: str  # ISO format

@@ -1,4 +1,5 @@
 class DynamoBatchWriter:
+  #TODO: change class nams accordin to file names
     @staticmethod
     def write_batches(structured_data, table_name, record_to_item_fn, repository, batch_size=25):
         """

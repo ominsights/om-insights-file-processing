@@ -1,7 +1,7 @@
 from typing import Dict
 
 from file_processor.services.routing_service.routing_service import RoutingService
-from file_processor.helpers.common.s3_event_utils import S3EventUtils
+from file_processor.helpers.common.event_source_helper import S3EventUtils
 from file_processor.helpers.common.metadata_updater import MetadataUpdater
 from file_processor.model.file_metadata_dto import FileMetadataDTO
 from utils.model.response import Response

@@ -1,4 +1,4 @@
-# file_processor/helpers/common/s3_event_utils.py
+# file_processor/helpers/common/event_source_helper.py
 
 import os
 import json

@@ -1,8 +1,10 @@
-# utils/exception_handler.py
+# shared_layer/exception_handler.py
 
-from utils.logging.logger import Logger
+
 from botocore.exceptions import BotoCoreError, ClientError
-from utils.model.response import Response
+
+from shared_layer.logging.logger import Logger
+from shared_layer.model.response import Response
 
 logger = Logger()
 

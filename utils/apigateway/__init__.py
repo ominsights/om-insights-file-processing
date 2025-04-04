@@ -1,1 +1,0 @@
-"""API Gateway utilities for AWS Lambda functions."""

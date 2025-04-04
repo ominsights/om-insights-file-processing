@@ -11,8 +11,8 @@ from file_processor.repository.dynamodb.dynamo_repository import DynamoRepositor
 from utils.logging.logger import Logger
 
 from file_processor.helpers.common.retry_helper import RetryHelper
-from file_processor.helpers.worker.dynamo_item_builder import DynamoItemBuilder
-from file_processor.helpers.worker.dynamo_batch_writer import DynamoBatchWriter
+from file_processor.helpers.worker.item_builder_helper import DynamoItemBuilder
+from file_processor.helpers.worker.batch_writer_helper import DynamoBatchWriter
 from file_processor.helpers.common.metadata_updater import MetadataUpdater
 
 from utils.exceptions.exception_handler import ExceptionHandler
