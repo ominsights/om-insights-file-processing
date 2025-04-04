@@ -14,7 +14,7 @@ from utils.logging.logger import Logger
 logger = Logger()  # Logger instance for logging
 
 class SalesWorkerContainer(CoreContainer):
-    """Sales Worker Lambda-specific container, extending core utilities."""
+    """Sales Worker Lambda-specific container, extending service utilities."""
     sales_config = providers.Configuration()
     # Load configuration
     sales_config.from_yaml(os.path.join(os.path.dirname(__file__),'..','..','..','config', 'processing_lambdas_config', 'sales_config.yaml'))

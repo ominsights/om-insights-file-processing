@@ -8,7 +8,7 @@ from utils.core_container import CoreContainer
 from file_processor.services.routing_service.routing_service import RoutingService
 
 class RoutingContainer(CoreContainer):
-    """Routing Lambda-specific container, extending core utilities."""
+    """Routing Lambda-specific container, extending service utilities."""
 
     # ✅ Routing Lambda-Specific Config
     routing_config = providers.Configuration()
