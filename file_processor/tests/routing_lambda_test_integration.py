@@ -55,7 +55,7 @@ def main():
                                     "arn": "arn:aws:s3:::Om-insights-file-uploads-dev"
                                 },
                                 "object": {
-                                    "key": "guntur/pro/grand_venkatesa/sales/business_news_test.txt",
+                                    "key": "guntur/pro/grand_venkatesa/worker/business_news_test.txt",
                                     "size": 30010,
                                     "eTag": "a1fce9707868e894598c52a343113f4e",
                                     "versionId": "hL8tAa7MbYL3IKhQnTS3TP0K.M5lvqw.",

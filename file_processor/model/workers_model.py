@@ -12,7 +12,7 @@ class SQSMessage(BaseModel):
     company: str = Field(..., title="Company Name")
     business_region: str = Field(..., title="Business Region")
     subscription: str = Field(..., title="Subscription Type")
-    data_type: str = Field(..., title="Data Type (sales, inventory, etc.)")
+    data_type: str = Field(..., title="Data Type (worker, inventory, etc.)")
     event_time: datetime = Field(..., title="Event Timestamp")
     file_format: str = Field(..., title="File Format (csv, txt, etc.)")
     status: str = Field(..., title="Processing Status")

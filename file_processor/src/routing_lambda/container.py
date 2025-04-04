@@ -1,12 +1,12 @@
 # file_processor/src/routing_lambda/container.py
 
 import os
-from dependency_injector import containers, providers
+from dependency_injector import providers
 
 from utils.core_container import CoreContainer
 from file_processor.services.impl.routing_service_impl import RoutingServiceImpl
 from file_processor.services.routing_service.routing_service import RoutingService
-from file_processor.adapter.dynamodb_adapter import DynamoDBAdapter
+from utils.adapters.dynamodb_adapter import DynamoDBAdapter
 from utils.adapters.sqs_adapter import SQSAdapter
 
 

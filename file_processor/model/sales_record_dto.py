@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+#TODO: change to pydantic object
 class SalesRecordDTO(BaseModel):
     business_id: str
     upload_timestamp: str

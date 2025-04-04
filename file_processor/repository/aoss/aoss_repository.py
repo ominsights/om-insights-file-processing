@@ -7,7 +7,7 @@ class AOSSRepository(ABC):
         self.config = config
 
     @abstractmethod
-    def index_unstructured_data(self):
+    def index_unstructured_data(self, parsed_data):
         pass
 
     @abstractmethod

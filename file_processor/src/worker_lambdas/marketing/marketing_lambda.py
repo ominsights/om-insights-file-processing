@@ -120,14 +120,14 @@ def index_sample_document():
         "record_id": "doc-123",
         "business_id": "biz-001",
         "region": "amaravathi",
-        "data_type": "sales",
+        "data_type": "worker",
         "department": "retail",
         "timestamp": "2025-03-26T20:00:00Z",
         "title": "High Sales Day",
-        "description": "Achieved record sales for product X.",
+        "description": "Achieved record worker for product X.",
         "amount": 12000.50,
         "status": "success",
-        "tags": ["record", "sales"],
+        "tags": ["record", "worker"],
         "embedding": {
             "values": [0.01] * 1536  # Dummy Titan-like vector
         }

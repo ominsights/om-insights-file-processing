@@ -1,9 +1,11 @@
 import json
 
 from dependency_injector.wiring import inject
+
+from file_processor.data_formatters.processor_factory import ProcessorFactory
 from file_processor.model.workers_model import SQSMessage
 from utils.logging.logger import Logger
-from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
+from file_processor.src.worker_lambdas.sales.container import SalesWorkerContainer
 from pydantic import ValidationError
 
 
@@ -11,6 +13,16 @@ from pydantic import ValidationError
 def create_container():
     """Factory function to create and initialize the SalesWorkerContainer."""
     container = SalesWorkerContainer()
+    # TODO: Initialize it as discussed during create continer
+    container.init_resources()
+    container.wire(modules=[
+        'file_processor.data_formatters.processors.csv.csv_processor',
+        'file_processor.data_formatters.processors.text.txt_processor',
+        'file_processor.data_formatters.data_formatter'
+    ])
+    # ✅ Now you can register the processors using the container instance
+    ProcessorFactory.register_processor("csv", lambda: container.csv_formatter())
+    ProcessorFactory.register_processor("txt", lambda: container.txt_processor())
     container.init_resources()
     return container
 
@@ -22,6 +34,8 @@ logger = container.logger()
 
 # ✅ Wire the container for dependency injection
 container.wire(modules=[__name__])
+
+# TODO: Move this to worker service, just keep it plain for contiainer initizliazation and service call.
 
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)
 @inject
@@ -58,7 +72,7 @@ def lambda_handler(event, context):
             return {"status": "Error", "message": "Invalid SQS message format", "details": ve.errors()}
 
         # ✅ Process Sales Data
-        result = sales_processor_service.process_sales_data(validated_sqs_body)
+        result = sales_processor_service.process_data(validated_sqs_body)
 
         logger.info(f"✅ Processing result: {result}")
 

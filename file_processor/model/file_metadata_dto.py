@@ -1,7 +1,8 @@
 # file_processor/model/file_metadata_dto.py
-
+from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
 
 class FileMetadataDTO(BaseModel):
     company: str
@@ -30,3 +31,17 @@ class FileMetadataDTO(BaseModel):
             "bucket": {"S": self.bucket},
             "status": {"S": self.status}
         }
+
+class ProcessingContext(BaseModel):
+    bucket_name: str = Field(..., alias='bucket')
+    file_key: str = Field(..., alias='s3_key')
+    event_time: datetime
+    file_format: str
+    data_type: str
+    business_id: str = Field(..., alias='company')
+    business_region: str
+    subscription_type: str = Field(..., alias='subscription')
+    status: str
+
+    class Config:
+        allow_population_by_field_name = True

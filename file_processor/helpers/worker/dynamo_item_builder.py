@@ -3,7 +3,7 @@ from file_processor.model.sales_record_dto import SalesRecordDTO
 
 class DynamoItemBuilder:
     @staticmethod
-    def build(record, business_id, business_region, subscription_type, status="pending"):
+    def sales_builder(record, business_id, business_region, subscription_type, status="pending"):
         dto = SalesRecordDTO(
             business_id=business_id,
             upload_timestamp=datetime.now().isoformat(),

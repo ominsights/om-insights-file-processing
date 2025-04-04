@@ -1,5 +1,5 @@
 import boto3
-from file_processor.adapter.dynamodb_adapter import DynamoDBAdapter
+from utils.adapters.dynamodb_adapter import DynamoDBAdapter
 from utils.logging.logger import Logger
 
 
