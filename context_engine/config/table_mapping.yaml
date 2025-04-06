@@ -1,0 +1,5 @@
+table_mapping:
+  sales: SalesTable
+  inventory: InventoryTable
+  marketing: MarketingTable
+  # Add more data types here

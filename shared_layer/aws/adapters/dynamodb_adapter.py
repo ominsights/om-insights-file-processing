@@ -3,9 +3,9 @@
 import time
 from botocore.exceptions import ClientError, BotoCoreError
 from typing import Dict, List
-from utils.logging.logger import Logger
 
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
+from shared_layer.logging.logger import Logger
 
 logger = Logger()
 
@@ -114,3 +114,11 @@ class DynamoDBAdapter(DynamoRepository):
         except Exception as e:
             logger.error(f"❌ Unexpected error updating metadata status: {str(e)}", exc_info=True)
             return None
+
+    def get_records_by_business_id(self, business_id: str, region: str, table_name: str) -> List[dict]:
+        response = self.dynamodb.query(
+            TableName=table_name,
+            KeyConditionExpression="business_id = :id",
+            ExpressionAttributeValues={":id": {"S": business_id}}
+        )
+        return response.get("Items", [])

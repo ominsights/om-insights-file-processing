@@ -58,11 +58,36 @@ class ContextEngineService:
         fused_chunks = self.fuser.fuse(all_chunks)
         ranked_chunks = self.reranker.rerank(fused_chunks)
         final_chunks = ranked_chunks[:ContextConfig.MAX_CHUNKS]
-
+        # History
+        # Compression
+        # Agent(🧠) → Optional: invoked ** every
+        # N
+        # turns ** to
+        # update: - `mcp_context.slim_summary` - `BusinessSummaries`
+        # table(long - term
+        # memory)
         # 6️⃣ Build prompt (optional, for LLM use)
         prompt = self.prompt_builder.build(final_chunks)
 
-        # 7️⃣ Return response object
+    #     LLM
+    #     Call(Bedrock)
+    #     → Generates
+    #     final
+    #     insight, forecast, or answer
+
+    #  Save
+    # Memory(`SessionMemoryStore`)
+    # → Store:
+    # - Updated
+    # MCPContext
+    # - Turn
+    # history
+    # - Slim
+    # summary( if needed)
+    # - Retrieved
+    # context
+    # IDs
+        #Return response object
         return ContextResponse(
             summary=prompt,
             chunks=final_chunks

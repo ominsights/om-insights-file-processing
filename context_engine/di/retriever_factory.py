@@ -5,8 +5,15 @@ based on the retriever classes returned by the ContextRouter.
 
 from context_engine.models.context_query import ContextQuery
 from context_engine.retrievers.base import BaseRetriever
+from context_engine.retrievers.structured_retriever import StructuredRetriever
+from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter
 
 class RetrieverFactory:
+    def __init__(self, dynamodb_adapter, table_mapping):
+        self.dynamodb_adapter = dynamodb_adapter
+        self.table_mapping = table_mapping
+
+
     def build_retrievers(self, retriever_classes: list[type[BaseRetriever]], query: ContextQuery) -> list[BaseRetriever]:
         """
         Given retriever classes and the query, returns initialized retriever instances.
@@ -19,9 +26,14 @@ class RetrieverFactory:
             List of retriever instances
         """
         retrievers = []
-
-        for retriever_cls in retriever_classes:
-            # Optionally inject dependencies here if needed in future
-            retrievers.append(retriever_cls())
-
+        for cls in retriever_classes:
+            if cls == StructuredRetriever:
+                retrievers.append(
+                    StructuredRetriever(
+                        db_adapter=self.dynamodb_adapter,
+                        table_mapping=self.table_mapping
+                    )
+                )
+            else:
+                retrievers.append(cls())
         return retrievers
