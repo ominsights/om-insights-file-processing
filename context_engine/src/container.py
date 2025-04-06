@@ -5,6 +5,10 @@ Wires up all retrievers, router, adapters, and the main ContextEngineService.
 
 import os
 from dependency_injector import containers, providers
+
+from context_engine.retrievers.session_memory_retriever import SessionMemoryStore
+from context_engine.retrievers.structured_retriever import StructuredRetriever
+from context_engine.retrievers.unstructured_retriever import UnstructuredRetriever
 from context_engine.router.context_router import ContextRouter
 from context_engine.di.retriever_factory import RetrieverFactory
 from context_engine.service.context_engine_service import ContextEngineService
@@ -13,6 +17,10 @@ from shared_layer.core_container import CoreContainer
 from shared_layer.logging.logger import Logger
 
 logger = Logger()
+
+
+
+
 class ContextEngineContainer(CoreContainer):
     """Context Engine Lambda-specific container extending shared CoreContainer."""
 
@@ -31,7 +39,6 @@ class ContextEngineContainer(CoreContainer):
         DynamoDBAdapter,
         dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,
         config=context_engine_config,
-        logger=CoreContainer.logger
     )
     # 🧠 Router & Retriever wiring
     context_router = providers.Singleton(ContextRouter)
@@ -41,10 +48,17 @@ class ContextEngineContainer(CoreContainer):
         dynamodb_adapter=dynamodb_adapter,
         table_mapping=table_mapping
     )
+    # BaseRetriever implementations
+    structured_retriever = providers.Factory(StructuredRetriever)
+    unstructured_retriever = providers.Factory(UnstructuredRetriever)
+    session_memory_retriever = providers.Singleton(
+        SessionMemoryStore,
+        dynamodb_adapter=dynamodb_adapter)
 
     # 🚀 Main service
     context_engine_service = providers.Singleton(
         ContextEngineService,
+        session_memory_retriever=session_memory_retriever,
         router=context_router,
         retriever_factory=retriever_factory
     )

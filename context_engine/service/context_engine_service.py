@@ -2,9 +2,10 @@
 Main orchestrator for the Context Engine.
 Coordinates routing, retrieval, fusion, reranking, and prompt construction.
 """
-
+from context_engine.models.mcp_context import MCPContext
+from context_engine.retrievers.session_memory_retriever import SessionMemoryStore
 from context_engine.router.context_router import ContextRouter
-from context_engine.models.context_query import ContextQuery
+from context_engine.models.context_query import ContextQuery, OmQueryEvent
 from context_engine.models.context_response import ContextResponse
 from context_engine.models.context_chunk import ContextChunk
 from context_engine.fusion.context_fuser import ContextFuser
@@ -12,19 +13,20 @@ from context_engine.fusion.prompt_builder import PromptBuilder
 from context_engine.fusion.reranker import ChunkReranker
 from context_engine.config.context_config import ContextConfig
 
-from typing import List
+from typing import List, Optional
 from context_engine.retrievers.base import BaseRetriever
 
 
 class ContextEngineService:
-    def __init__(self, router: ContextRouter, retriever_factory):
+    def __init__(self, session_store: SessionMemoryStore, router: ContextRouter, retriever_factory):
+        self.session_memory_retriever = session_store
         self.router = router
         self.retriever_factory = retriever_factory
         self.fuser = ContextFuser()
         self.reranker = ChunkReranker()
         self.prompt_builder = PromptBuilder()
 
-    def run(self, query: str, business_id: str, region: str) -> ContextResponse:
+    def run(self, query_event:OmQueryEvent) -> ContextResponse:
         """
         Executes the full context pipeline:
         - Builds query object
@@ -36,14 +38,25 @@ class ContextEngineService:
         """
 
         # 1️⃣ Build query object
-        context_query = ContextQuery(
-            query=query,
-            business_id=business_id,
-            region=region
-        )
+        mcp_context: Optional[MCPContext] = self.session_memory_retriever.load_session_context(query_event.session_id)
 
+        # 2. If not found, create new MCPContext from event
+        if not mcp_context:
+            mcp_context = MCPContext(
+                session_id=query_event.session_id,
+                business_id=query_event.business_id,
+                user_id=query_event.user_id,
+                query=query_event.query,
+                data_type=query_event.data_type,
+                debug_mode=query_event.debug_mode
+            )
+            self.session_memory_retriever.save_context(mcp_context)
+        if not mcp_context.intent or not mcp_context.data_type:
+            intent, data_type = infer_intent_and_data_type(mcp_context.query)
+            mcp_context.intent = intent
+            mcp_context.data_type = data_type
         # 2️⃣ Ask router which retrievers to use
-        retriever_classes = self.router.route(context_query)
+        retriever_classes = self.router.route(mcp_context)
 
         # 3️⃣ Instantiate retrievers via factory
         retrievers: List[BaseRetriever] = self.retriever_factory.build_retrievers(retriever_classes, context_query)

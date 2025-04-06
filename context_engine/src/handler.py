@@ -5,6 +5,7 @@ and returns a structured JSON response.
 """
 import json
 from typing import Dict, Any
+from context_engine.models.context_query import OmQueryEvent
 from context_engine.service.context_engine_service import ContextEngineService
 from context_engine.src.container import ContextEngineContainer
 from shared_layer.logging.logger import Logger
@@ -27,20 +28,14 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     try:
         # Parse the body from the event
         body = json.loads(event.get('body', '{}'))
-
-        # Extract query and metadata from the body
-        query = body.get('query')
-        metadata = body.get('metadata', {})
-        # Extract specific metadata fields
-        business_id = metadata.get('business_id')
-        region = metadata.get('region')
+        query_event = OmQueryEvent(**body)
         # Log the incoming request
-        logger.info(f"Received request: query={query}, business_id={business_id}, region={region}")
+        logger.info(f"Received request: query={query_event.query}, business_id={query_event.business_id}, region={query_event.region}")
         # Validate input
-        if not query or not business_id:
+        if not query_event.query or not query_event.business_id:
             return _create_response(400, "Missing required parameters: query and business_id")
         # Run the context engine
-        result = engine.run(query=query, business_id=business_id, region=region)
+        result = engine.run(query_event)
         # Create and return the response
         return _create_response(200, "Success", result.model_dump())
 
