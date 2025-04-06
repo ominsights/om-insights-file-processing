@@ -18,8 +18,7 @@ class DynamoDBAdapter(DynamoRepository):
         self.dynamodb = dynamodb_client
         self.config = config
 
-    #TODO: Ensure the table creation is generic for any calls , meaning keep the primary key and sort key coming from params,
-    # so if table exists ok if not it creates the table from the given sortkey and primary key
+
     def ensure_table_exists(self, table_name: str) -> None:
         """
         Creates the table if it does not exist and waits until it's active.
