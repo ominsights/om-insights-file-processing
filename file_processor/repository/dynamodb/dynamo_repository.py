@@ -3,6 +3,11 @@
 from abc import ABC, abstractmethod
 from typing import List, Dict
 
+
+#TODO: Bring this to shated_layer, since it can be used genrically from file_processor and context_engien etc..
+# by just adding abstract emthod to reposity and call adapter, Also make sure all the classes we are calling here are absolutyl genetic from arguments to be
+# pased and acallaed from any part of the project, for example ensure_table_exists FYI
+
 class DynamoRepository(ABC):
     """
     Abstract base class defining core DynamoDB interactions.
