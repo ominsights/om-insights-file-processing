@@ -2,11 +2,10 @@
 
 import time
 from botocore.exceptions import ClientError, BotoCoreError
-from typing import Dict, List, Optional
-from boto3.dynamodb.conditions import Key
+from typing import Dict, List
+from utils.logging.logger import Logger
 
 from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-from shared_layer.logging.logger import Logger
 
 logger = Logger()
 
@@ -19,29 +18,10 @@ class DynamoDBAdapter(DynamoRepository):
         self.dynamodb = dynamodb_client
         self.config = config
 
-    def ensure_table_exists(
-            self,
-            table_name: str,
-            primary_key: str = "session_id",
-            sort_key: str = "timestamp",
-            gsi_definitions: list[dict] = None,
-    ) -> None:
-        """
-        Ensures a DynamoDB table exists with optional sort key and global secondary indexes (GSIs).
 
-        Args:
-            table_name (str): Name of the table.
-            primary_key (str): Partition key name.
-            sort_key (str): Optional sort key name. If None, only partition key is used.
-            gsi_definitions (list): Optional list of GSIs to create.
-                Each GSI dict should contain:
-                {
-                    "IndexName": str,
-                    "PartitionKey": str,
-                    "SortKey": Optional[str],
-                    "ProjectionType": str (e.g., "ALL", "KEYS_ONLY", "INCLUDE"),
-                    "NonKeyAttributes": Optional[List[str]] (for INCLUDE projection)
-                }
+    def ensure_table_exists(self, table_name: str) -> None:
+        """
+        Creates the table if it does not exist and waits until it's active.
         """
         try:
             self.dynamodb.describe_table(TableName=table_name)
@@ -50,41 +30,19 @@ class DynamoDBAdapter(DynamoRepository):
         except self.dynamodb.exceptions.ResourceNotFoundException:
             logger.info(f"🛠️ Table {table_name} does not exist. Creating...")
 
-        key_schema = [{"AttributeName": primary_key, "KeyType": "HASH"}]
-        attribute_definitions = [{"AttributeName": primary_key, "AttributeType": "S"}]
-
-        if sort_key:
-            key_schema.append({"AttributeName": sort_key, "KeyType": "RANGE"})
-            attribute_definitions.append({"AttributeName": sort_key, "AttributeType": "S"})
-
-        global_secondary_indexes = []
-        if gsi_definitions:
-            for gsi in gsi_definitions:
-                gsi_key_schema = [{"AttributeName": gsi["PartitionKey"], "KeyType": "HASH"}]
-                attribute_definitions.append({"AttributeName": gsi["PartitionKey"], "AttributeType": "S"})
-                if "SortKey" in gsi and gsi["SortKey"]:
-                    gsi_key_schema.append({"AttributeName": gsi["SortKey"], "KeyType": "RANGE"})
-                    attribute_definitions.append({"AttributeName": gsi["SortKey"], "AttributeType": "S"})
-
-                projection = {
-                    "ProjectionType": gsi.get("ProjectionType", "ALL")
-                }
-                if projection["ProjectionType"] == "INCLUDE":
-                    projection["NonKeyAttributes"] = gsi.get("NonKeyAttributes", [])
-
-                global_secondary_indexes.append({
-                    "IndexName": gsi["IndexName"],
-                    "KeySchema": gsi_key_schema,
-                    "Projection": projection
-                })
-
+        # Create the table
         try:
             self.dynamodb.create_table(
                 TableName=table_name,
-                KeySchema=key_schema,
-                AttributeDefinitions=attribute_definitions,
+                KeySchema=[
+                    {"AttributeName": "business_id", "KeyType": "HASH"},
+                    {"AttributeName": "upload_timestamp", "KeyType": "RANGE"}
+                ],
+                AttributeDefinitions=[
+                    {"AttributeName": "business_id", "AttributeType": "S"},
+                    {"AttributeName": "upload_timestamp", "AttributeType": "S"}
+                ],
                 BillingMode="PAY_PER_REQUEST",
-                GlobalSecondaryIndexes=global_secondary_indexes if global_secondary_indexes else None
             )
             logger.info(f"⏳ Waiting for {table_name} to become active...")
             self.dynamodb.get_waiter("table_exists").wait(TableName=table_name)
@@ -92,6 +50,7 @@ class DynamoDBAdapter(DynamoRepository):
         except ClientError as e:
             logger.error(f"❌ Failed to create table {table_name}: {e}")
             raise
+
     def put_item(self, table_name: str, item: Dict) -> None:
         """
         Inserts a single item into DynamoDB, ensuring the table exists first.
@@ -155,33 +114,3 @@ class DynamoDBAdapter(DynamoRepository):
         except Exception as e:
             logger.error(f"❌ Unexpected error updating metadata status: {str(e)}", exc_info=True)
             return None
-
-    def get_records_by_business_id(self, business_id: str, region: str, table_name: str) -> List[dict]:
-        response = self.dynamodb.query(
-            TableName=table_name,
-            KeyConditionExpression="business_id = :id",
-            ExpressionAttributeValues={":id": {"S": business_id}}
-        )
-        return response.get("Items", [])
-
-    def get_item_by_session_id(self, session_id: str, table_name) -> Optional[Dict]:
-        self.ensure_table_exists(table_name)
-        response = self.dynamodb.query(
-            TableName=table_name,
-            KeyConditionExpression=Key("session_id").eq(session_id)
-        )
-        items = response.get("Items")
-        return items[0] if items else None
-
-    def upsert_item(self, session_id: str, item: Dict, table_name: str) -> None:
-        """
-        Upserts an item into DynamoDB. If the item exists, it will be updated; otherwise, it will be inserted.
-        """
-        try:
-            self.ensure_table_exists(table_name)
-            # Use put_item for upsert operation
-            self.dynamodb.put_item(TableName=table_name, Item=item)
-            logger.info(f"✅ Successfully upserted item with session_id {session_id} into {table_name}")
-        except ClientError as e:
-            logger.error(f"❌ Error upserting item with session_id {session_id} into {table_name}: {e}")
-            raise

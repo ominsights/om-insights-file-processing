@@ -3,19 +3,18 @@
 from abc import ABC, abstractmethod
 from typing import List, Dict
 
+
+#TODO: Bring this to shated_layer, since it can be used genrically from file_processor and context_engien etc..
+# by just adding abstract emthod to reposity and call adapter, Also make sure all the classes we are calling here are absolutyl genetic from arguments to be
+# pased and acallaed from any part of the project, for example ensure_table_exists FYI
+
 class DynamoRepository(ABC):
     """
     Abstract base class defining core DynamoDB interactions.
     """
 
     @abstractmethod
-    def ensure_table_exists(
-            self,
-            table_name: str,
-            primary_key: str,
-            sort_key: str,
-            gsi_definitions: list[dict] = None,
-    ):
+    def ensure_table_exists(self, table_name: str) -> None:
         """Check or create the DynamoDB table if it doesn't exist."""
         pass
 
@@ -35,17 +34,4 @@ class DynamoRepository(ABC):
     @abstractmethod
     def update_metadata_status(self, business_id: str, event_time: str, new_status: str, table_name: str):
         """Update the `status` attribute for an item in DynamoDB."""
-        pass
-
-    @abstractmethod
-    def get_item_by_session_id(self, session_id, table_name: str) -> Dict:
-        """
-        Retrieve an item from the DynamoDB table based on a session ID.
-        """
-        pass
-
-    def upsert_item(self, session_id: str, item: Dict, table_name):
-        """
-        Upsert (insert or update) an item in the DynamoDB table.
-        """
         pass

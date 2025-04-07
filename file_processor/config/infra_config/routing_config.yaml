@@ -5,7 +5,7 @@ ecr_repo:
   image_tag: latest
 queues:
   sales:
-    name: om-insights-sales-queue-dev
+    name: om-insights-worker-queue-dev
     url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-sales-queue-dev
 
   inventory:

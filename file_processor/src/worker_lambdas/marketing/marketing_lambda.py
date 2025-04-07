@@ -1,25 +1,20 @@
-import urllib3
-from utils.logging.logger import Logger
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-import random
 import json
 import boto3
 import os
 import logging
 import requests
 from requests_aws4auth import AWS4Auth
-
-
-logger = Logger()
-
+from dependency_injector.wiring import inject
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
 
 # ---------------------------------------------
 # AOSS CONFIGURATION
 # ---------------------------------------------
 REGION = os.environ.get("AWS_REGION", "us-east-1")
-SERVICE = "es"  # For Amazon OpenSearch-managed domains, keep this as "es".
+SERVICE = "aoss"
 INDEX_NAME = "sales_template_v1"
-AOSS_ENDPOINT = "https://localhost:9201"
+AOSS_ENDPOINT = "https://vpc-ominights-uh4xluwsmhjtpcziv7uwt472fa.us-east-1.es.amazonaws.com"
 
 HEADERS = {"Content-Type": "application/json"}
 
@@ -64,7 +59,7 @@ INDEX_TEMPLATE = {
                 "dimension": 1536,
                 "method": {
                     "name": "hnsw",
-                    "space_type": "innerproduct",
+                    "space_type": "cosinesimil",
                     "engine": "faiss"
                 }
             }
@@ -72,18 +67,19 @@ INDEX_TEMPLATE = {
     }
 }
 
-
+# ---------------------------------------------
+# Lambda Handler
+# ---------------------------------------------
+@inject
 def lambda_handler(event, context):
-    """
-    Main Lambda entrypoint:
-    1. Create the AOSS index if it doesn't exist.
-    2. Insert a sample document with a 1536-dim embedding.
-    """
     try:
         logger.info("🚀 Starting AOSS index creation + document insertion")
 
-        create_index()         # 1. Create index (idempotent).
-        index_sample_document() # 2. Index a dummy document.
+        # 1. Create index (idempotent — safe if already exists)
+        create_index()
+
+        # 2. Index a dummy document
+        index_sample_document()
 
         return {
             "statusCode": 200,
@@ -98,18 +94,14 @@ def lambda_handler(event, context):
         }
 
 
+# ---------------------------------------------
+# Create Index with Template
+# ---------------------------------------------
 def create_index():
-    """
-    Creates the index using the template (mapping + settings).
-    If the index already exists, logs a message and does nothing.
-    """
     url = f"{AOSS_ENDPOINT}/{INDEX_NAME}"
     logger.info(f"🔧 Creating index: {INDEX_NAME}")
+    response = requests.put(url, headers=HEADERS, auth=awsauth, data=json.dumps(INDEX_TEMPLATE))
 
-    # Send PUT request with the specified template.
-    response = requests.put(url, headers=HEADERS, auth=awsauth, data=json.dumps(INDEX_TEMPLATE),verify=False)
-
-    # Check the response for success or 'already exists'.
     if response.ok:
         logger.info("✅ Index created successfully.")
     elif response.status_code == 400 and "resource_already_exists_exception" in response.text:
@@ -120,35 +112,29 @@ def create_index():
         raise Exception("Index creation failed.")
 
 
+# ---------------------------------------------
+# Insert Sample Document
+# ---------------------------------------------
 def index_sample_document():
-    """
-    Indexes a single sample document with a 1536-dimensional vector.
-    Validates that the 'embedding' array has length 1536 before sending.
-    """
-    embedding_vector = [random.random() for _ in range(1536)]
-
     sample_doc = {
         "record_id": "doc-123",
         "business_id": "biz-001",
         "region": "amaravathi",
-        "data_type": "sales",
+        "data_type": "worker",
         "department": "retail",
         "timestamp": "2025-03-26T20:00:00Z",
         "title": "High Sales Day",
-        "description": "Achieved record sales for product X.",
+        "description": "Achieved record worker for product X.",
         "amount": 12000.50,
         "status": "success",
-        "tags": ["record", "sales"],
-        "embedding": embedding_vector  # ✅ Flat list, not wrapped in "values"
+        "tags": ["record", "worker"],
+        "embedding": {
+            "values": [0.01] * 1536  # Dummy Titan-like vector
+        }
     }
 
-    # Double-check we have the correct dimension
-    emb_dim = len(sample_doc["embedding"])  # ✅ Correct: embedding is now a list    logger.info(f"📏 Embedding dimension: {emb_dim}")
-    if emb_dim != 1536:
-        raise ValueError(f"Embedding has dimension {emb_dim}, expected 1536.")
-
     url = f"{AOSS_ENDPOINT}/{INDEX_NAME}/_doc"
-    response = requests.post(url, headers=HEADERS, auth=awsauth, data=json.dumps(sample_doc),verify=False)
+    response = requests.post(url, headers=HEADERS, auth=awsauth, data=json.dumps(sample_doc))
 
     if response.ok:
         logger.info("✅ Document indexed successfully.")
@@ -156,7 +142,3 @@ def index_sample_document():
         logger.error(f"❌ Document index failed: {response.status_code}")
         logger.error(response.text)
         raise Exception("Document indexing failed.")
-
-if __name__ == "__main__":
-    logger.info("Running OpenSearch index setup locally as Lambda would...")
-    lambda_handler({}, {})

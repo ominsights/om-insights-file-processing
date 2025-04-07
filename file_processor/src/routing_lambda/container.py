@@ -1,42 +1,59 @@
+# file_processor/src/routing_lambda/container.py
+
 import os
+from dependency_injector import providers
 
-from dependency_injector import providers, containers
-
-from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
-from utils.adapters.sqs_adapter import SQSAdapter
 from utils.core_container import CoreContainer
+from file_processor.services.impl.routing_service_impl import RoutingServiceImpl
 from file_processor.services.routing_service.routing_service import RoutingService
+from utils.adapters.dynamodb_adapter import DynamoDBAdapter
+from utils.adapters.sqs_adapter import SQSAdapter
+
 
 class RoutingContainer(CoreContainer):
     """Routing Lambda-specific container, extending service utilities."""
 
-    # ✅ Routing Lambda-Specific Config
+    # ✅ Load Routing Lambda-specific config
     routing_config = providers.Configuration()
 
-    # Load Routing Lambda config
-    routing_config.from_yaml(os.path.join(os.path.dirname(__file__), '..', '..', 'config', 'infra_config', 'routing_config.yaml'))
+    routing_config.from_yaml(
+        os.path.join(
+            os.path.dirname(__file__),
+            "..", "..", "config", "infra_config", "routing_config.yaml"
+        )
+    )
 
-    # ✅ Override SQS Adapter (If Routing Lambda needs a different config)
+    # ✅ SQS Adapter
     sqs_adapter = providers.Singleton(
         SQSAdapter,
-        config=routing_config,  # Uses Routing Lambda's specific config
-        logger=CoreContainer.logger
-    )
-    dynamo_repository = providers.Singleton(
-        DynamoRepository,
-        dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,  # 🔹 Now using AWSClientProvider
         config=routing_config,
-        logger=CoreContainer.logger
+        sqs_client = CoreContainer.aws_clients.provided.sqs_client,
+        ssm_client = CoreContainer.aws_clients.provided.ssm_client,
+        batch_client = CoreContainer.aws_clients.provided.batch_client
     )
-    # ✅ Routing Service (Only available for this Lambda)
+
+    # ✅ DynamoDB Adapter
+    dynamo_repository = providers.Singleton(
+        DynamoDBAdapter,
+        dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,
+        config=routing_config
+    )
+
+    # ✅ Routing Service Implementation
+    routing_service_impl = providers.Singleton(
+        RoutingServiceImpl,
+        dynamo_repository=dynamo_repository,
+        sqs_adapter=sqs_adapter,
+        ssm_client=CoreContainer.aws_clients.provided.ssm_client,
+        config=routing_config
+    )
+
+    # ✅ Bind Interface to Implementation
     routing_service = providers.Singleton(
-        RoutingService,
+        RoutingService.register(RoutingServiceImpl),
         dynamo_repository=dynamo_repository,
         sqs_adapter=sqs_adapter,
         config=routing_config
     )
 
-    # ✅ Wiring (Only for Routing Lambda)
-    wiring_config = containers.WiringConfiguration(modules=[
-        "file_processor.src.routing_lambda.main_router_lambda"
-    ])
+    #remove loggers from adapters
