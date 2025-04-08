@@ -16,6 +16,7 @@ class AWSClientProvider:
         self._s3_client = None
         self._dynamodb_client = None
         self._aoss_client = None
+        self._bedrock_client = None
 
         # Repositories
         self._dynamo_repository = None
@@ -52,6 +53,12 @@ class AWSClientProvider:
         if not self._aoss_client:
             self._aoss_client = self._build_client("opensearch")
         return self._aoss_client
+
+    @property
+    def bedrock_client(self):
+        if not self._bedrock_client:
+            self._bedrock_client = self._build_client("bedrock")
+        return self._bedrock_client
 
     @property
     def dynamo_repository(self):

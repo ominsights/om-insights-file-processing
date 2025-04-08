@@ -8,9 +8,9 @@ from shared_layer.logging.logger import Logger
 logger = Logger()
 
 class BedrockEmbeddingAdapter(BedRockRepository):
-    def __init__(self, aoss_client, config, batch_size: int = 10):
-        super().__init__(aoss_client, config)
-        self.client = aoss_client  # Titan client
+    def __init__(self, bedrock_client, config, batch_size: int = 10):
+        super().__init__(bedrock_client, config)
+        self.client = bedrock_client  # Titan client
         self.model_id = "amazon.titan-embed-text-v1"
         self.batch_size = batch_size
 

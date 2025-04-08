@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 
 from dependency_injector.wiring import Provide
-from file_processor.adapter.bedrock_adapter import BedrockEmbeddingAdapter
+from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 # Import your existing modules
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_preprocessor import TextPreprocessor
