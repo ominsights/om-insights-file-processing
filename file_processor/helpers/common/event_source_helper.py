@@ -4,14 +4,14 @@ import os
 import json
 from pydantic import ValidationError
 from datetime import datetime
-from utils.exceptions.error_handler import MetadataExtractionException
+from shared_layer.exceptions.error_handler import MetadataExtractionException
 from file_processor.model.routing_model import SQSEvent, S3Event
-from utils.exceptions.error_handler import InvalidS3EventException
-from utils.logging.logger import Logger
+from shared_layer.exceptions.error_handler import InvalidS3EventException
+from shared_layer.logging.logger import Logger
 
 logger = Logger()  # Module-level logger
 
-class S3EventUtils:
+class EventSourceHelper:
     @staticmethod
     def parse_sqs_event(event: dict) -> S3Event:
         """Parses and validates incoming SQS event to extract the embedded S3 event."""

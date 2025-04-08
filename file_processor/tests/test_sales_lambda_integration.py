@@ -5,9 +5,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from file_processor.src.worker_lambdas.sales.container import SalesWorkerContainer
-from file_processor.src.worker_lambdas.sales.sales_lambda import lambda_handler
-from utils.logging.logger import Logger
+from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
+from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
+from shared_layer.logging.logger import Logger
 
 logger = Logger()  # Logger instance for logging
 
@@ -22,7 +22,7 @@ def initialize_container():
     """Fixture to properly initialize and wire the DI container once per test session."""
     container = SalesWorkerContainer()
     container.init_resources()
-    container.wire(modules=["file_processor.src.worker_lambdas.worker.sales_lambda"])
+    container.wire(modules=["file_processor.src.processing_lambdas.sales.sales_lambda"])
     return container
 
 
@@ -42,10 +42,10 @@ def mock_s3_event():
                 "messageId": "uuid-1234",
                 "receiptHandle": "SomeReceiptHandle",
                 "body": json.dumps({'bucket': 'om-insights-file-uploads-dev', 'business_region': 'guntur',
-                                    'company': 'grand_venkatesa', 'data_type': 'worker',
+                                    'company': 'grand_venkatesa', 'data_type': 'sales',
                                     'event_time': '2025-03-02T18:49:33.944000+00:00', 'file_format': 'txt',
                                     'file_name': 'business_news_test.txt', 'file_size': 30010,
-                                    's3_key': 'guntur/pro/grand_venkatesa/worker/business_news_test.txt',
+                                    's3_key': 'guntur/pro/grand_venkatesa/sales/business_news_test.txt',
                                     'status': 'Received', 'subscription': 'pro'}),
                 "attributes": {
                     "ApproximateReceiveCount": "1",

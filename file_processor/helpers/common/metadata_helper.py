@@ -1,12 +1,11 @@
-# file_processor/helpers/common/metadata_updater.py
+# file_processor/helpers/common/metadata_helper.py
 
-from typing import Dict
-from utils.logging.logger import Logger
-from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
+from shared_layer.logging.logger import Logger
+from shared_layer.repository.dynamo_repository import DynamoRepository
 from file_processor.model.file_metadata_dto import FileMetadataDTO
 
 logger = Logger()
-class MetadataUpdater:
+class MetadataHelper:
     def __init__(self, dynamo_client: DynamoRepository, config: dict):
         self.dynamo_client = dynamo_client
         self.config = config

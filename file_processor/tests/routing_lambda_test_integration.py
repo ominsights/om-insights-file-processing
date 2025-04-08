@@ -4,7 +4,7 @@ import sys
 from dependency_injector.wiring import Provide, inject
 from file_processor.src.routing_lambda.container import RoutingContainer as Container
 from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
-from utils.logging.logger import Logger
+from shared_layer.logging.logger import Logger
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
@@ -55,7 +55,7 @@ def main():
                                     "arn": "arn:aws:s3:::Om-insights-file-uploads-dev"
                                 },
                                 "object": {
-                                    "key": "guntur/pro/grand_venkatesa/worker/business_news_test.txt",
+                                    "key": "guntur/pro/grand_venkatesa/sales/business_news_test.txt",
                                     "size": 30010,
                                     "eTag": "a1fce9707868e894598c52a343113f4e",
                                     "versionId": "hL8tAa7MbYL3IKhQnTS3TP0K.M5lvqw.",

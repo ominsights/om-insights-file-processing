@@ -1,16 +1,15 @@
 import json
 import boto3
-from utils.logging.logger import Logger
+from shared_layer.logging.logger import Logger
+from shared_layer.model.response import Response
 
 logger = Logger()
 
+
 class SQSAdapter:
-    def __init__(self, config: dict, sqs_client, ssm_client, batch_client ):
+    def __init__(self, config: dict, sqs_client):
         self.config = config
         self.sqs_client = sqs_client
-        self.ssm_client = ssm_client
-        self.batch_client = batch_client
-
 
         # Explicitly get queue URLs from config
         self.worker_queues = {
@@ -22,7 +21,10 @@ class SQSAdapter:
         queue_url = self.worker_queues.get(queue_name)
         if not queue_url:
             logger.error(f"No queue URL found for {queue_name}. Check routing_config.yaml and environment variables.")
-            return {"status": "Error", "message": f"Unknown queue: {queue_name}"}
+            return Response(
+                status="Error",
+                message=f"Unknown queue: {queue_name}"
+            ).dict()
 
         try:
             response = self.sqs_client.send_message(
@@ -30,7 +32,13 @@ class SQSAdapter:
                 MessageBody=json.dumps(file_metadata)
             )
             logger.info(f"Message sent to {queue_url}: {response['MessageId']}")
-            return {"status": "Message sent", "queue": queue_url}
+            return Response(
+                status="Message sent",
+                message=f" queue: {queue_url}"
+            ).dict()
         except Exception as e:
             logger.error(f"Failed to send message to {queue_url}. Error: {str(e)}")
-            return {"status": "Error", "message": str(e)}
+            return Response(
+                status="Error",
+                message=str(e)
+            ).dict()

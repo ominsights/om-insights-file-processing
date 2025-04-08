@@ -2,7 +2,7 @@ import json
 from typing import List
 from hashlib import sha256
 
-from file_processor.repository.bedrock_repository import BedRockRepository
+from shared_layer.repository.bedrock_repository import BedRockRepository
 from shared_layer.logging.logger import Logger
 
 logger = Logger()

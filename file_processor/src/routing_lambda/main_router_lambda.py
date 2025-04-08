@@ -1,6 +1,7 @@
 from dependency_injector.wiring import inject
-from utils.logging.logger import Logger
+from shared_layer.logging.logger import Logger
 from file_processor.src.routing_lambda.container import RoutingContainer
+from shared_layer.model.response import Response
 
 
 # ✅ Use Routing Container
@@ -30,11 +31,12 @@ def lambda_handler(event, context):
             "message": str(e),
             "event": event  # Logs full event for debugging
         })
-        return {
-            "status": "Error",
-            "error_type": "LambdaHandlerError",
-            "message": str(e)
-        }
+        return Response(
+            status="Error",
+            message=str(e),
+            context="LambdaHandlerError"
+        ).dict()
+
 
     finally:
         # ✅ Clean up resources properly

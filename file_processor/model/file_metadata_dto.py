@@ -3,16 +3,17 @@ from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
 
+from shared_layer.model.DynamoDBSerializable import DynamoDBSerializable
 
 
 #TODO: change it to pydantic object
 
-class FileMetadataDTO(BaseModel):
-    company: str
-    event_time: str  # ISO format
+class FileMetadataDTO(DynamoDBSerializable):
+    company: str = Field(..., alias="business_id")
+    event_time: str = Field(..., alias="upload_timestamp") # ISO format
     data_type: str
     business_region: str
-    subscription: str
+    subscription: str = Field(..., alias="subscription_type")
     file_name: str
     file_size: int
     file_format: str
@@ -20,20 +21,9 @@ class FileMetadataDTO(BaseModel):
     bucket: str
     status: str
 
-    def to_dynamodb_item(self) -> dict:
-        return {
-            "business_id": {"S": self.company},
-            "upload_timestamp": {"S": self.event_time},
-            "data_type": {"S": self.data_type},
-            "business_region": {"S": self.business_region},
-            "subscription": {"S": self.subscription},
-            "file_name": {"S": self.file_name},
-            "file_size": {"N": str(self.file_size)},
-            "file_format": {"S": self.file_format},
-            "s3_key": {"S": self.s3_key},
-            "bucket": {"S": self.bucket},
-            "status": {"S": self.status}
-        }
+    class Config:
+        allow_population_by_field_name = True
+
 
 class ProcessingContext(BaseModel):
     bucket_name: str = Field(..., alias='bucket')

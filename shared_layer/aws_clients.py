@@ -1,6 +1,6 @@
 import boto3
-from utils.adapters.dynamodb_adapter import DynamoDBAdapter
-from utils.logging.logger import Logger
+from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter
+from shared_layer.logging.logger import Logger
 
 
 class AWSClientProvider:

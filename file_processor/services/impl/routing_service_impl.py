@@ -1,32 +1,32 @@
 from typing import Dict
 
 from file_processor.services.routing_service.routing_service import RoutingService
-from file_processor.helpers.common.event_source_helper import S3EventUtils
-from file_processor.helpers.common.metadata_updater import MetadataUpdater
+from file_processor.helpers.common.event_source_helper import EventSourceHelper
+from file_processor.helpers.common.metadata_helper import MetadataHelper
 from file_processor.model.file_metadata_dto import FileMetadataDTO
-from utils.model.response import Response
+from shared_layer.model.response import Response
 
-from utils.adapters.sqs_adapter import SQSAdapter
-from utils.logging.logger import Logger
-from utils.exceptions.exception_handler import ExceptionHandler, UnrecognizedFileTypeException
-from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
+from shared_layer.aws.adapters.sqs_adapter import SQSAdapter
+from shared_layer.logging.logger import Logger
+from shared_layer.exceptions.exception_handler import ExceptionHandler, UnrecognizedFileTypeException
+from shared_layer.repository.dynamo_repository import DynamoRepository
 
 logger = Logger()
 
 class RoutingServiceImpl(RoutingService):
-    def __init__(self, dynamo_repository: DynamoRepository, sqs_adapter: SQSAdapter,ssm_client, config: dict):
+    def __init__(self, dynamo_repository: DynamoRepository, sqs_adapter: SQSAdapter, ssm_client, config: dict):
         self.dynamo_repository = dynamo_repository
         self.sqs_adapter = sqs_adapter
         self.ssm_client = ssm_client
         self.config = config
-        self.metadata_updater = MetadataUpdater(self.dynamo_repository, config)
+        self.metadata_updater = MetadataHelper(self.dynamo_repository, config)
 
     def route_file(self, event: dict) -> Dict:
         file_metadata = None
         try:
             logger.info("📦 Starting file routing...")
-            s3_event = S3EventUtils.parse_sqs_event(event)
-            file_metadata_dict = S3EventUtils.extract_s3_metadata(s3_event)
+            s3_event = EventSourceHelper.parse_sqs_event(event)
+            file_metadata_dict = EventSourceHelper.extract_s3_metadata(s3_event)
             file_metadata = FileMetadataDTO(**file_metadata_dict)
 
             size_threshold = self.get_file_size_threshold()

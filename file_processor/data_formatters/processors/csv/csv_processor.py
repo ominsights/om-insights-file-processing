@@ -5,8 +5,8 @@ from datetime import datetime
 from typing import Optional, Generator, List, Dict, Any
 from dependency_injector.wiring import Provide
 from file_processor.model.workers_model import ProcessingContext
-from utils.adapters.s3_adapter import S3Adapter
-from utils.logging.logger import Logger
+from shared_layer.aws.adapters.s3_adapter import S3Adapter
+from shared_layer.logging.logger import Logger
 
 BATCH_SIZE = 10000  # ✅ Adjustable batch size for processing 1M+ records efficiently
 logger = Logger()  # Logger instance for logging

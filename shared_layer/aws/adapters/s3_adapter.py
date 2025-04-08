@@ -1,5 +1,5 @@
 import boto3
-from utils.logging.logger import Logger
+from shared_layer.logging.logger import Logger
 import chardet
 
 logger = Logger()

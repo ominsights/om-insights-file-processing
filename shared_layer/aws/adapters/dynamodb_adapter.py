@@ -1,11 +1,10 @@
 # file_processor/repository/dynamodb_adapter.py
 
-import time
 from botocore.exceptions import ClientError, BotoCoreError
 from typing import Dict, List
-from utils.logging.logger import Logger
+from shared_layer.logging.logger import Logger
 
-from file_processor.repository.dynamodb.dynamo_repository import DynamoRepository
+from shared_layer.repository.dynamo_repository import DynamoRepository
 
 logger = Logger()
 
