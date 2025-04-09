@@ -35,8 +35,6 @@ class WorkerServiceImpl(WorkerService):
         """
         Processes worker data received from SQS.
 
-        Args:
-            sqs_body (SQSMessage): Validated SQS message using Pydantic.
 
         Returns:
             Dict: Processing result.
