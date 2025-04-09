@@ -84,9 +84,8 @@ class WorkerServiceImpl(WorkerService):
     def process_and_store_data(self, structured_data, context, status: str):
         table_name = f"{context.data_type}_table"
         self.repository.ensure_table_exists(table_name)
-        #TODO: Update as disccsed to move DynamoItemBuilder just like how you didi for metadata_updater
-        #TODO: Try to keep the arguments very minimal like a pydantic model only with execptions
-        #TODO: Try to keep seprate name converntion like sales_builder, inven0try_bilder etc..
+
+        #TODO: change sales_builder to take name dynamically
         total_records, failed_records = self.BatchWriterHelper.write_batches(
             structured_data=structured_data,
             table_name=table_name,
