@@ -6,8 +6,8 @@ from file_processor.data_formatters.processor_factory import ProcessorFactory
 from typing import Dict, Any, Optional
 
 from file_processor.model.workers_model import ProcessingContext
-from utils.adapters.s3_adapter import S3Adapter
-from utils.logging.logger import Logger
+from shared_layer.aws.adapters.s3_adapter import S3Adapter
+from shared_layer.logging.logger import Logger
 from dependency_injector.wiring import Provide
 
 logger = Logger()  # Logger instance for logging

@@ -2,15 +2,15 @@ import json
 from typing import List
 from hashlib import sha256
 
-from file_processor.repository.bedrock_repository import BedRockRepository
+from shared_layer.repository.bedrock_repository import BedRockRepository
 from shared_layer.logging.logger import Logger
 
 logger = Logger()
 
 class BedrockEmbeddingAdapter(BedRockRepository):
-    def __init__(self, aoss_client, config, batch_size: int = 10):
-        super().__init__(aoss_client, config)
-        self.client = aoss_client  # Titan client
+    def __init__(self, bedrock_client, config, batch_size: int = 10):
+        super().__init__(bedrock_client, config)
+        self.client = bedrock_client  # Titan client
         self.model_id = "amazon.titan-embed-text-v1"
         self.batch_size = batch_size
 
@@ -37,12 +37,12 @@ class BedrockEmbeddingAdapter(BedRockRepository):
 
             response = self.client.invoke_model(
                 modelId=self.model_id,
-                body=json.dumps(payload),
+                body=json.dumps(payload).encode("utf-8"),
                 accept="application/json",
                 contentType="application/json"
             )
 
-            body = json.loads(response["body"].read().decode("utf-8"))
+            body = json.loads(response["body"].read())
             embedding = body.get("embedding")
 
             if not embedding:

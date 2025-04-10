@@ -5,8 +5,8 @@ import os
 import boto3
 import requests
 from datetime import datetime
-from file_processor.repository.aoss.aoss_repository import AOSSRepository
-from utils.logging.logger import Logger
+from shared_layer.repository.aoss_repository import AOSSRepository
+from shared_layer.logging.logger import Logger
 from requests_aws4auth import AWS4Auth
 from file_processor.search.index_manager import IndexTemplateManager
 

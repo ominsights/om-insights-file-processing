@@ -1,5 +1,10 @@
+import json
+import re
+
 import boto3
-from utils.logging.logger import Logger
+from botocore.exceptions import ClientError
+
+from shared_layer.logging.logger import Logger
 import chardet
 
 logger = Logger()
@@ -143,3 +148,63 @@ class S3Adapter:
         """
         result = chardet.detect(file_data)
         return result["encoding"] if result["encoding"] else "utf-8"
+
+    def is_valid_bucket_name(self, bucket: str) -> bool:
+        """
+        Validates the S3 bucket name according to AWS naming rules.
+
+        Args:
+            bucket (str): S3 bucket name
+
+        Returns:
+            bool: True if the bucket name is valid, False otherwise
+        """
+        if len(bucket) < 3 or len(bucket) > 63:
+            return False
+        if not re.match(r'^[a-z0-9][a-z0-9.-]+[a-z0-9]$', bucket):
+            return False
+        if '..' in bucket or '.-' in bucket or '-.' in bucket:
+            return False
+        return True
+
+    def ensure_bucket_exists(self, bucket: str):
+        """
+        Ensures that the specified S3 bucket exists. Creates the bucket if it does not exist.
+
+        Args:
+            bucket (str): S3 bucket name
+        """
+        if not self.is_valid_bucket_name(bucket):
+            logger.error(f"Invalid bucket name: {bucket}")
+            raise ValueError(f"Invalid bucket name: {bucket}")
+
+        try:
+            self.s3_client.head_bucket(Bucket=bucket)
+            logger.info(f"Bucket {bucket} already exists.")
+        except ClientError as e:
+            error_code = int(e.response['Error']['Code'])
+            if error_code == 404:
+                logger.info(f"Bucket {bucket} does not exist. Creating bucket.")
+                self.s3_client.create_bucket(Bucket=bucket)
+                logger.info(f"Bucket {bucket} created successfully.")
+            else:
+                logger.error(f"Error checking bucket {bucket}: {str(e)}")
+                raise
+
+    def save_json(self, bucket: str, key: str, data: dict):
+        """
+        Saves a dictionary as a JSON file to the specified S3 bucket and key.
+
+        Args:
+            bucket (str): S3 bucket name
+            key (str): S3 object key
+            data (dict): Data to be saved as JSON
+        """
+        try:
+            self.ensure_bucket_exists(bucket)
+            json_data = json.dumps(data)
+            self.put_object(bucket, key, json_data.encode('utf-8'))
+            logger.info(f"Successfully saved JSON to S3: {bucket}/{key}")
+        except Exception as e:
+            logger.error(f"Error saving JSON to S3: {str(e)}")
+            raise

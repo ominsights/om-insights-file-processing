@@ -4,7 +4,7 @@ environment: dev
 bucket_name: om-insights-file-uploads-dev
 table_name: om-insights-file-metadata
 tables:
-  - sales
+  - worker
   - inventory
   - marketing
   - customer
@@ -25,7 +25,7 @@ subscription_tiers:
 
 # Provide any additional SQS config as needed
 queues:
-  sales: sales-queue
+  sales: worker-queue
   inventory: inventory-queue
   marketing: marketing-queue
 

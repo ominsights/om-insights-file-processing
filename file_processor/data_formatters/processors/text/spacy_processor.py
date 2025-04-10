@@ -12,8 +12,8 @@ from collections import Counter
 
 from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
 from file_processor.model.workers_model import ProcessingContext
-from utils.adapters.s3_adapter import S3Adapter
-from utils.logging.logger import Logger
+from shared_layer.aws.adapters.s3_adapter import S3Adapter
+from shared_layer.logging.logger import Logger
 # ✅ Keyword Metadata Extraction
 from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
 
@@ -271,8 +271,11 @@ class SpacyProcessor:
                 "last_updated": datetime.now().isoformat(),
                 "noise_words": sorted(auto_noise_words)
             }
-            self.s3_adapter.save_json(f"noise_profiles/{context.business_id}/noise_words.json", payload)
-
+            self.s3_adapter.save_json(
+                bucket="noiseprofiles",
+                key=f"{context.business_id}/noise_words.json",
+                data=payload
+            )
         return batch_results
 
     @staticmethod

@@ -4,15 +4,15 @@ default_environment: dev
 
 lambda_functions:
   sales:
-    function_name_suffix: sales-processing
+    function_name_suffix: worker-processing
     env_vars:
       PROCESS_TYPE: SALES
       LOG_LEVEL: DEBUG
     memory: 3000
     ephemeral_storage: 4096
     timeout: 300
-    sqs_queue_name: sales  # ✅ matches key exactly
-    handler: "file_processor.src.processing_lambdas.sales.sales_lambda.lambda_handler"
+    sqs_queue_name: worker  # ✅ matches key exactly
+    handler: "file_processor.src.worker_lambdas.worker.sales_lambda.lambda_handler"
     provisioned_concurrency: 0
   inventory:
     function_name_suffix: inventory-processing
@@ -23,7 +23,7 @@ lambda_functions:
     ephemeral_storage: 4096
     timeout: 300
     sqs_queue_name: inventory  # ✅ match exactly
-    handler: "file_processor.src.processing_lambdas.inventory.inventory_lambda.lambda_handler"
+    handler: "file_processor.src.worker_lambdas.inventory.inventory_lambda.lambda_handler"
     provisioned_concurrency: 0
   marketing:  # ✅ Changed from 'general' to 'marketing' to match queue
     function_name_suffix: marketing-processing
@@ -34,7 +34,7 @@ lambda_functions:
     ephemeral_storage: 4096
     timeout: 300
     sqs_queue_name: marketing  # ✅ exactly matches routing_config.yaml keys
-    handler: "file_processor.src.processing_lambdas.marketing.marketing_lambda.lambda_handler"
+    handler: "file_processor.src.worker_lambdas.marketing.marketing_lambda.lambda_handler"
     provisioned_concurrency: 0
 
 dynamodb:

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import List, Optional
 
+#TODO: Remove classes that dont need from here, only routing pydantic objects are used here
 
 # ✅ Define S3 Object details
 class S3Object(BaseModel):

@@ -1,6 +1,6 @@
 import boto3
-from utils.adapters.dynamodb_adapter import DynamoDBAdapter
-from utils.logging.logger import Logger
+from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter
+from shared_layer.logging.logger import Logger
 
 
 class AWSClientProvider:
@@ -10,12 +10,13 @@ class AWSClientProvider:
         self.logger = Logger()
 
         # ✅ Use profile directly for now (hardcoded)
-        self._session = boto3.Session(profile_name="Haswanth")
+        self._session = boto3.Session()
 
         # Clients
         self._s3_client = None
         self._dynamodb_client = None
         self._aoss_client = None
+        self._bedrock_client = None
 
         # Repositories
         self._dynamo_repository = None
@@ -54,10 +55,16 @@ class AWSClientProvider:
         return self._aoss_client
 
     @property
+    def bedrock_client(self):
+        if not self._bedrock_client:
+            self._bedrock_client = boto3.client("bedrock-runtime", region_name=self._aws_region)
+        return self._bedrock_client
+
+    @property
     def dynamo_repository(self):
         if not self._dynamo_repository:
             self._dynamo_repository = DynamoDBAdapter(
-                self.dynamodb_client, self.config, self.logger
+                self.dynamodb_client, self.config
             )
         return self._dynamo_repository
 
