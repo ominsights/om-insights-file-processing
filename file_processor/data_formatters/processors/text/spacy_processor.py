@@ -271,8 +271,11 @@ class SpacyProcessor:
                 "last_updated": datetime.now().isoformat(),
                 "noise_words": sorted(auto_noise_words)
             }
-            self.s3_adapter.save_json(f"noise_profiles/{context.business_id}/noise_words.json", payload)
-
+            self.s3_adapter.save_json(
+                bucket="noiseprofiles",
+                key=f"{context.business_id}/noise_words.json",
+                data=payload
+            )
         return batch_results
 
     @staticmethod

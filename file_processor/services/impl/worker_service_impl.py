@@ -57,7 +57,7 @@ class WorkerServiceImpl(WorkerService):
                 logger.warning("⚠️ No data returned after parsing.")
                 return Response(
                     status="Skipped",
-                    message="No data found in file."
+                    message ="No data found in file."
                 ).dict()
 
             if context.file_format == "csv":

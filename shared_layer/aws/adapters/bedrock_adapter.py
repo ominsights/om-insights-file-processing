@@ -37,12 +37,12 @@ class BedrockEmbeddingAdapter(BedRockRepository):
 
             response = self.client.invoke_model(
                 modelId=self.model_id,
-                body=json.dumps(payload),
+                body=json.dumps(payload).encode("utf-8"),
                 accept="application/json",
                 contentType="application/json"
             )
 
-            body = json.loads(response["body"].read().decode("utf-8"))
+            body = json.loads(response["body"].read())
             embedding = body.get("embedding")
 
             if not embedding:
