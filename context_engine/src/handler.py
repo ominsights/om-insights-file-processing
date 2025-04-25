@@ -8,7 +8,7 @@ from typing import Dict, Any
 from context_engine.models.context_query import OmQueryEvent
 from context_engine.service.context_engine_service import ContextEngineService
 from context_engine.src.container import ContextEngineContainer
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from shared_layer.model.response import Response
 
 # Container bootstrapping

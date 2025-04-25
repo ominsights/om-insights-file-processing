@@ -4,7 +4,7 @@ import re
 import boto3
 from botocore.exceptions import ClientError
 
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 import chardet
 
 logger = Logger()

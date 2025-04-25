@@ -1,5 +1,5 @@
 import time
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 logger = Logger()
 class RetryHelper:

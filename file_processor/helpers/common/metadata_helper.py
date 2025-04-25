@@ -1,6 +1,6 @@
 # file_processor/helpers/common/metadata_helper.py
 
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from shared_layer.repository.dynamo_repository import DynamoRepository
 from file_processor.model.file_metadata_dto import FileMetadataDTO
 

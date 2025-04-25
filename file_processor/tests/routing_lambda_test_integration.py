@@ -4,14 +4,14 @@ import sys
 from dependency_injector.wiring import Provide, inject
 from file_processor.src.routing_lambda.container import RoutingContainer as Container
 from file_processor.src.routing_lambda.main_router_lambda import lambda_handler
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 # ✅ Ensure sys.path includes the project root for module resolution
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 if project_root not in sys.path:
     sys.path.append(project_root)
 
-# ✅ Use centralized logger
+# ✅ Use centralized logging
 logger = Logger()
 
 

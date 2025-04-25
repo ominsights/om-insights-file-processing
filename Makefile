@@ -21,12 +21,12 @@ ENVIRONMENTS := dev staging prod
 
 # AWS & Docker Settings
 AWS_PROFILE ?= my-profile  # ✅ Set the default AWS profile (change if needed)
-AWS := aws --profile $(AWS_PROFILE)  # ✅ Ensure all AWS CLI commands use this profile
+AWS := aws --profile Haswanth  # ✅ Ensure all AWS CLI commands use this profile
 # AWS Account & Region
 AWS_ACCOUNT_ID := $(shell $(AWS) sts get-caller-identity --query Account --output text)
 AWS_REGION ?= us-east-1
 # Docker & CDK
-DOCKER := $(shell which docker 2>/dev/null || echo "docker")
+DOCKER := docker
 CDK := cdk
 
 # Function & ECR Naming
@@ -36,7 +36,9 @@ REQS_HASH := $(shell sha256sum requirements.txt | awk '{print $$1}' | cut -c1-8)
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
-IMAGE_TAG := $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
+BUILD_TS := $(shell date +%s)
+IMAGE_TAG := $(ENV)-latest-$(BUILD_TS)-$(DOCKERFILE_HASH)-$(REQS_HASH)
+#IMAGE_TAG := $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
 NAT_GATEWAY_ENABLED ?= false
 # AWS CDK Context Parameters
 CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
@@ -89,14 +91,14 @@ docker-start:
 
 docker-login:
 	@echo "Logging into Docker..."
-	$(DOCKER) login
+	docker login
 
-ensure-docker: docker-start docker-login install-skopeo
+ensure-docker: docker-start docker-login
 	@echo "Docker & Skopeo are ready."
 
 docker-build: ensure-docker
 	@echo "Building Docker image..."
-	$(DOCKER) build --platform linux/amd64 -t $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) .
+	docker build --platform linux/amd64 -t $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) .
 
 create-ecr-repo:
 	@echo "Checking if ECR repository exists..."
@@ -115,12 +117,17 @@ docker-push: create-ecr-repo docker-build
 	$(DOCKER) push $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
 	@echo "🔄 Re-authenticating before `skopeo copy`..."
 	$(AWS) ecr get-login-password --region $(AWS_REGION) | $(DOCKER) login --username AWS --password-stdin $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
-	@echo "🔄 Converting OCI image format to Docker v2 Schema 2 for AWS Lambda compatibility..."
-	skopeo copy --override-arch=amd64 --override-os=linux --format v2s2 \
-		--src-creds AWS:$(ECR_TOKEN) \
-		--dest-creds AWS:$(ECR_TOKEN) \
-		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG) \
-		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+	docker run --rm \
+	  	-e AWS_ACCESS_KEY_ID=$(AWS_ACCESS_KEY_ID) \
+  	  	-e AWS_SECRET_ACCESS_KEY=$(AWS_SECRET_ACCESS_KEY) \
+  		-e AWS_SESSION_TOKEN=$(AWS_SESSION_TOKEN) \
+  		quay.io/skopeo/stable:latest copy \
+  		--override-arch=amd64 --override-os=linux --format v2s2 \
+  		--src-creds AWS:$(ECR_TOKEN) \
+  		--dest-creds AWS:$(ECR_TOKEN) \
+  		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG) \
+  		docker://$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+
 
 	@echo "✅ Image successfully converted to Docker v2 Schema 2 format."
 	@echo "🗑️ Cleaning up old images in ECR, preserving any with '$(ENV)-latest-'..."

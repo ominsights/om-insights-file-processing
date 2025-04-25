@@ -7,7 +7,7 @@ from file_processor.model.file_metadata_dto import FileMetadataDTO
 from shared_layer.model.response import Response
 
 from shared_layer.aws.adapters.sqs_adapter import SQSAdapter
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from shared_layer.exceptions.exception_handler import ExceptionHandler, UnrecognizedFileTypeException
 from shared_layer.repository.dynamo_repository import DynamoRepository
 

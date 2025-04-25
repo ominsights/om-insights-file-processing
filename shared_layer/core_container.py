@@ -1,6 +1,6 @@
 import os
 from dependency_injector import containers, providers
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from shared_layer.aws.adapters.sqs_adapter import SQSAdapter
 from shared_layer.aws_clients import AWSClientProvider
 from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter# 🔹 NEW: Dedicated AWS Clients Module

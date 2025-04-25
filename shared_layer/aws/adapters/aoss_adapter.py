@@ -6,7 +6,7 @@ import boto3
 import requests
 from datetime import datetime
 from shared_layer.repository.aoss_repository import AOSSRepository
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from requests_aws4auth import AWS4Auth
 from file_processor.search.index_manager import IndexTemplateManager
 
@@ -85,7 +85,6 @@ class AOSSAdapter(AOSSRepository):
         except requests.exceptions.RequestException as e:
             logger.error(f"❌ Bulk request failed: {e}")
             raise
-    @staticmethod
     def _load_index_template(self) -> dict:
         try:
             template = IndexTemplateManager.get_template(self.index_name)
@@ -94,8 +93,6 @@ class AOSSAdapter(AOSSRepository):
         except Exception as e:
             logger.error(f"❌ Failed to load index template: {e}")
             raise
-
-    @staticmethod
     def _create_index_if_not_exists(self, template: dict):
         url = f"{self.endpoint}/{self.index_name}"
         logger.info(f"🔍 Checking if index '{self.index_name}' exists or needs creation")

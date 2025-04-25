@@ -2,7 +2,7 @@
 
 from botocore.exceptions import ClientError, BotoCoreError
 from typing import Dict, List
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 from shared_layer.repository.dynamo_repository import DynamoRepository
 

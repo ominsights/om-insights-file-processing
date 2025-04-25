@@ -1,5 +1,5 @@
 """Authentication utilities for Om Insights."""
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 logger = Logger()
 

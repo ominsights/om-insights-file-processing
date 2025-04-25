@@ -8,7 +8,7 @@ from file_processor.services.worker_service.worker_service import WorkerService
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.repository.aoss_repository import AOSSRepository
 from shared_layer.repository.dynamo_repository import DynamoRepository
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 from file_processor.helpers.common.retry_helper import RetryHelper
 from file_processor.helpers.worker.item_builder_helper import ItemBuilderHelper

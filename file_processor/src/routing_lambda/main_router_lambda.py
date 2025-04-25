@@ -1,5 +1,5 @@
 from dependency_injector.wiring import inject
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from file_processor.src.routing_lambda.container import RoutingContainer
 from shared_layer.model.response import Response
 
@@ -7,7 +7,7 @@ from shared_layer.model.response import Response
 # ✅ Use Routing Container
 container = RoutingContainer()
 
-# ✅ Use centralized logger
+# ✅ Use centralized logging
 logger = Logger()
 
 @logger.inject_lambda_context(correlation_id_path=Logger.OM_CORRELATION_ID_PATH)

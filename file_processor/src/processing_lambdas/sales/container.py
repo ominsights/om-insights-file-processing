@@ -12,7 +12,7 @@ from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.core_container import CoreContainer
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 logger = Logger()  # Logger instance for logging
 

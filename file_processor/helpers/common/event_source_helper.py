@@ -7,9 +7,9 @@ from datetime import datetime
 from shared_layer.exceptions.error_handler import MetadataExtractionException
 from file_processor.model.routing_model import SQSEvent, S3Event
 from shared_layer.exceptions.error_handler import InvalidS3EventException
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
-logger = Logger()  # Module-level logger
+logger = Logger()  # Module-level logging
 
 class EventSourceHelper:
     @staticmethod
@@ -63,18 +63,18 @@ class EventSourceHelper:
 
             # TODO: Change to Pydantic objects for better data validation
             return {
-                "business_region": business_region,
-                "subscription": subscription,
-                "company": company,
-                "data_type": data_type,
-                "file_name": file_name,
-                "s3_key": s3_key,
-                "bucket": bucket,
-                "file_size": file_size,
-                "event_time": event_time,
-                "file_format": file_format,
-                "status": "Received"
-            }
+    "business_region": business_region,
+    "subscription_type": subscription,       # ⬅️ renamed
+    "business_id": company,                  # ⬅️ renamed
+    "data_type": data_type,
+    "file_name": file_name,
+    "s3_key": s3_key,
+    "bucket": bucket,
+    "file_size": file_size,
+    "upload_timestamp": event_time,          # ⬅️ renamed
+    "file_format": file_format,
+    "status": "Received"
+}
 
         except Exception as e:
             logger.error(f"❌ Failed to extract metadata: {str(e)}", exc_info=True)

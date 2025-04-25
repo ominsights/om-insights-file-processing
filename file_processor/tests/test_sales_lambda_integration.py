@@ -7,7 +7,7 @@ import pytest
 
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
 from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 logger = Logger()  # Logger instance for logging
 

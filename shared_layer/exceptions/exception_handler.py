@@ -3,7 +3,7 @@
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 from shared_layer.model.response import Response
 
 logger = Logger()

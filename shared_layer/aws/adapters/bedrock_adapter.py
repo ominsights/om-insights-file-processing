@@ -3,7 +3,7 @@ from typing import List
 from hashlib import sha256
 
 from shared_layer.repository.bedrock_repository import BedRockRepository
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 logger = Logger()
 

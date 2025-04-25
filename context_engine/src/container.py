@@ -14,7 +14,7 @@ from context_engine.di.retriever_factory import RetrieverFactory
 from context_engine.service.context_engine_service import ContextEngineService
 from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter
 from shared_layer.core_container import CoreContainer
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 logger = Logger()
 

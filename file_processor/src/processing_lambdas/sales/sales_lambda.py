@@ -2,7 +2,7 @@ import json
 
 from dependency_injector.wiring import inject
 from file_processor.model.workers_model import SQSMessage
-from shared_layer.logging.logger import Logger
+from shared_layer.logger.logger import Logger
 
 from file_processor.src.processing_lambdas.container_factory import create_container
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
@@ -14,7 +14,7 @@ from pydantic import ValidationError
 # ✅ Initialize the container globally (for dependency injection wiring)
 container = create_container(SalesWorkerContainer)
 
-# ✅ Use centralized logger
+# ✅ Use centralized logging
 logger = container.logger()
 
 # ✅ Wire the container for dependency injection
