@@ -26,10 +26,12 @@ class RoutingServiceImpl(RoutingService):
         try:
             logger.info("📦 Starting file routing...")
             s3_event = EventSourceHelper.parse_sqs_event(event)
+            logger.info(f"📦 Starting file metadata Extract... {s3_event}")
             file_metadata_dict = EventSourceHelper.extract_s3_metadata(s3_event)
             file_metadata = FileMetadataDTO(**file_metadata_dict)
-
+            logger.info(f"📦 Getting File Threshold... {file_metadata}")
             size_threshold = self.get_file_size_threshold()
+            logger.info(f"📦 Getting File Threshold... {size_threshold}")
             self.metadata_updater.store_metadata(file_metadata)
 
             if file_metadata.file_size > size_threshold:

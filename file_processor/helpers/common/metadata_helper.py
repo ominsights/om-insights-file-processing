@@ -14,6 +14,7 @@ class MetadataHelper:
     def store_metadata(self, metadata: FileMetadataDTO):
         try:
             item = metadata.to_dynamodb_item()
+            logger.info(f"📦 Getting File Threshold... {item}")
             self.dynamo_client.put_item(self.table_name, item)
             logger.info(f"✅ Metadata stored successfully for {metadata.file_name}")
         except Exception as e:

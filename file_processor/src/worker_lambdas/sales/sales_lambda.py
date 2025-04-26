@@ -4,8 +4,8 @@ from dependency_injector.wiring import inject
 from file_processor.model.workers_model import SQSMessage
 from shared_layer.logger.logger import Logger
 
-from file_processor.src.processing_lambdas.container_factory import create_container
-from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
+from file_processor.src.worker_lambdas.container_factory import create_container
+from file_processor.src.worker_lambdas.sales.container import SalesWorkerContainer
 from pydantic import ValidationError
 
 

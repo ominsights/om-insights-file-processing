@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
-from file_processor.src.processing_lambdas.sales.sales_lambda import lambda_handler
+from file_processor.src.worker_lambdas.sales.container import SalesWorkerContainer
+from file_processor.src.worker_lambdas.sales.sales_lambda import lambda_handler
 from shared_layer.logger.logger import Logger
 
 logger = Logger()  # Logger instance for logging
@@ -22,7 +22,7 @@ def initialize_container():
     """Fixture to properly initialize and wire the DI container once per test session."""
     container = SalesWorkerContainer()
     container.init_resources()
-    container.wire(modules=["file_processor.src.processing_lambdas.sales.sales_lambda"])
+    container.wire(modules=["file_processor.src.worker_lambdas.sales.sales_lambda"])
     return container
 
 
