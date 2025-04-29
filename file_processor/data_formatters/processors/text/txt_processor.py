@@ -37,7 +37,10 @@ class TXTProcessor:
         self.s3_adapter = s3_adapter
         self.use_custom_ner = use_custom_ner
         # Load a tokenizer to approximate Amazon Titan's tokenization approach
-        self.tokenizer = AutoTokenizer.from_pretrained(hf_model_name)
+        #self.tokenizer = AutoTokenizer.from_pretrained(hf_model_name)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            "/opt/huggingface/bert-base-uncased"
+        )
 
     def process(self, context: ProcessingContext) -> Dict[str, Any]:
         """
