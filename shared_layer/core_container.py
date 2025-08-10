@@ -2,7 +2,7 @@ import os
 from dependency_injector import containers, providers
 from shared_layer.logging.logger import Logger
 from shared_layer.aws.adapters.sqs_adapter import SQSAdapter
-from shared_layer.aws_clients import AWSClientProvider
+from shared_layer.aws_clients import AWSClientProviderFacadeFactory
 from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter# 🔹 NEW: Dedicated AWS Clients Module
 
 class CoreContainer(containers.DeclarativeContainer):
@@ -18,7 +18,7 @@ class CoreContainer(containers.DeclarativeContainer):
     logger = providers.Singleton(Logger)
 
     # ✅ AWS Clients (Managed via `AWSClientProvider`)
-    aws_clients = providers.Singleton(AWSClientProvider, config=common_config)
+    aws_clients = providers.Singleton(AWSClientProviderFacadeFactory, config=common_config)
 
     # ✅ SQS Adapter (For async messaging)
     sqs_adapter = providers.Singleton(
@@ -30,3 +30,6 @@ class CoreContainer(containers.DeclarativeContainer):
     dynamo_repository = providers.Singleton(
         DynamoDBAdapter, profile_name="Haswanth"
     )
+
+# Initialize the CoreContainer globally
+core_container = CoreContainer()

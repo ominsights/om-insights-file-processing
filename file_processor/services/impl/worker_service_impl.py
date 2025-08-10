@@ -85,7 +85,7 @@ class WorkerServiceImpl(WorkerService):
         table_name = f"{context.data_type}_table"
         self.repository.ensure_table_exists(table_name)
 
-        #TODO: change sales_builder to take name dynamically
+        #TODO: change sales_builder to take name dynamically using factory pattern, so any data type can be processed
         total_records, failed_records = self.BatchWriterHelper.write_batches(
             structured_data=structured_data,
             table_name=table_name,

@@ -3,7 +3,7 @@ from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter
 from shared_layer.logging.logger import Logger
 
 
-class AWSClientProvider:
+class AWSClientProviderFacadeFactory:
     def __init__(self, config):
         self.config = config
         self._aws_region = self.config.get("aws_region", "us-east-1")

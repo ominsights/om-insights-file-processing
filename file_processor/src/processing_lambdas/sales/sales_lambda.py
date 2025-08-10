@@ -25,9 +25,6 @@ container.wire(modules=[__name__])
 def lambda_handler(event, context):
     """Sales Processing Lambda Handler"""
 
-    # ✅ Initialize the container inside the handler
-    container = create_container(SalesWorkerContainer)
-
     # ✅ Resolve the Sales Processor Service explicitly
     sales_processor_service = container.worker_service()
 
