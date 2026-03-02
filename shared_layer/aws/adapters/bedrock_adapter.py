@@ -28,7 +28,9 @@ class BedrockEmbeddingAdapter(BedRockRepository):
 	def __init__(self, bedrock_client, config, batch_size: int = 10):
 		super().__init__(bedrock_client, config)
 		self.client=bedrock_client  # Titan client
-		self.model_id="amazon.titan-embed-text-v1"
+		# Allow model_id to be configured; default to Titan v2
+		_bedrock_config = config.get("bedrock", {}) if isinstance(config, dict) else {}
+		self.model_id=_bedrock_config.get("model_id", "amazon.titan-embed-text-v2:0")
 		self.batch_size=batch_size
 	
 	@staticmethod

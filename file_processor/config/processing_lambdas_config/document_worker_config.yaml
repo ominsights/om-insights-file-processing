@@ -1,0 +1,31 @@
+# Document Worker configuration
+# Used by DocumentContainer for document processing Lambda
+
+s3:
+  chunks_bucket: ominsights-documents
+
+# LlamaParse
+llamaparse:
+  api_key_param: /om-insights/llamaparse/api-key
+  result_type: markdown
+
+# Bedrock Embedding
+bedrock:
+  model_id: amazon.titan-embed-text-v2:0
+  dimensions: 1024
+
+# Chunking
+chunking:
+  strategy: header_based
+  max_chunk_tokens: 500
+  overlap_tokens: 50
+
+# MongoDB
+mongodb:
+  uri_param: /om-insights/mongodb/uri
+  database: ominsights
+
+# Processing limits
+limits:
+  max_concurrent_per_user: 5
+  max_file_size_mb: 50
