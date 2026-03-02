@@ -18,7 +18,7 @@ class RoutingContainer(CoreContainer):
 		os.path.join(os.path.dirname(__file__), "..", "..", "config", "infra_config", "routing_config.yaml"))
 	
 	routing_service=providers.Singleton(RoutingServiceImpl, dynamo_repository=CoreContainer.dynamo_repository,
-		sqs_adapter=CoreContainer.sqs_adapter, ssm_client=CoreContainer.aws_clients.provided.ssm_client,
-		config=routing_config)
+										sqs_adapter=CoreContainer.sqs_adapter,
+										ssm_client=CoreContainer.aws_clients.provided.ssm_client, config=routing_config)
 
 # remove loggers from adapters

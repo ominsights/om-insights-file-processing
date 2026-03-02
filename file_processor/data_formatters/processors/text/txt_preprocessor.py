@@ -19,26 +19,27 @@ CURRENCY_KEYWORDS={"dollar", "dollars", "usd", "rupee", "rupees", "rs", "rs.", "
 MULTIPLIERS={"hundred", "thousand", "million", "billion", "lakh", "lakhs", "lac", "lacs", "crore", "crores"}
 
 MULTIPLIER_MAP={"ten": 1e1, "hundred": 1e2, "thousand": 1e3, "lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5,
-	"million": 1e6, "crore": 1e7, "crores": 1e7, "billion": 1e9, }
+				"million": 1e6, "crore": 1e7, "crores": 1e7, "billion": 1e9, }
 
 ABBREVIATIONS_MAP={r"\bqty\b": "quantity", r"\bmrp\b": "maximum retail price", r"\bmfg\b": "manufacturing",
-	r"\bexp\b": "expiry", r"\bgst\b": "goods and services tax", r"\bamt\b": "amount", r"\bdob\b": "date of birth",
-	r"\bupi\b": "unified payments interface", r"\bsms\b": "message", r"\bod\b": "outstanding",
-	r"\bemis?\b": "equated monthly installment", r"\bcust(?:omer)?\b": "customer", }
+				   r"\bexp\b": "expiry", r"\bgst\b": "goods and services tax", r"\bamt\b": "amount",
+				   r"\bdob\b": "date of birth", r"\bupi\b": "unified payments interface", r"\bsms\b": "message",
+				   r"\bod\b": "outstanding", r"\bemis?\b": "equated monthly installment",
+				   r"\bcust(?:omer)?\b": "customer", }
 
 # ▶ NEW BFSI & ADDRESS EXPANSIONS:
 #   Merge them inside _expand_abbreviations after the original map
 BFSI_ADDRESS_ABBREV={r"\bacc?\b": "account", r"\bifsc\b": "indian financial system code",
-	r"\bkyc\b": "know your customer", r"\bpan\b": "permanent account number", r"\bhno\b": "house number",
-	r"\bs/o\b": "son of", }
+					 r"\bkyc\b": "know your customer", r"\bpan\b": "permanent account number",
+					 r"\bhno\b": "house number", r"\bs/o\b": "son of", }
 
 # ▶ Additional Abbreviation Enhancements
 ABBREVIATIONS_MAP.update(
 	{r"\btxn\b": "transaction", r"\bref\b": "reference", r"\bac(?:count)?\.?\b": "account", r"\bamt\.?\b": "amount",
-		r"\bcrm\b": "customer relationship management"})
+	 r"\bcrm\b": "customer relationship management"})
 
 UNIT_SYNONYMS={r"\bpcs\b": "pieces", r"\bnos\b": "units", r"\bltr\b": "liters", r"\bkg\b": "kilograms",
-	r"\bgms?\b": "grams", r"\bml\b": "milliliters", r"\bdozen\b": "12 units", }
+			   r"\bgms?\b": "grams", r"\bml\b": "milliliters", r"\bdozen\b": "12 units", }
 
 DATE_REGEX=re.compile(r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
 PHONE_REGEX=re.compile(r"(\+?\d{1,3}[-.\s]??\d{2,5}[-.\s]??\d{2,5}[-.\s]??\d{2,9})|(\+91\s?\d{10})", re.IGNORECASE)
@@ -79,7 +80,7 @@ class TextPreprocessor:
 	
 	@staticmethod
 	def preprocess(text: str, convert_words: bool = True, remove_emojis: bool = True,
-			replace_with_placeholders: bool = False) -> str:
+				   replace_with_placeholders: bool = False) -> str:
 		"""
 		Preprocesses raw text to preserve linguistic context for NLP models.
 
@@ -195,7 +196,7 @@ class TextPreprocessor:
 		"""
 		# Simple approach: define small dictionary for expansions
 		currency_map={r"\brs\.\b": "₹", r"\brs\b": "₹", r"\brupees\b": "₹", r"\brupee\b": "₹", r"\binr\b": "₹",
-			r"\binr\.\b": "₹", r"\bdollars?\b": "$", r"\busd\b": "$", r"\bbucks\b": "$"}
+					  r"\binr\.\b": "₹", r"\bdollars?\b": "$", r"\busd\b": "$", r"\bbucks\b": "$"}
 		# Replace each pattern with standard symbol
 		for pattern, repl in currency_map.items():
 			text=re.sub(pattern, repl, text, flags=re.IGNORECASE)

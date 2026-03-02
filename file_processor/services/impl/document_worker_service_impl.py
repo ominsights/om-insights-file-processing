@@ -38,9 +38,11 @@ class DocumentWorkerServiceImpl(WorkerService):
 		# Build processing context
 		file_format=os.path.splitext(message.filename)[1].lstrip(".").lower()
 		context=DocumentProcessingContext(document_id=message.document_id, user_id=message.user_id,
-			business_id=message.business_id, filename=message.filename, mime_type=message.mime_type,
-			file_format=file_format, s3_bucket=message.s3_bucket, s3_key=message.s3_key, file_size=message.file_size,
-			vertical=message.vertical, metadata=message.metadata, )
+										  business_id=message.business_id, filename=message.filename,
+										  mime_type=message.mime_type, file_format=file_format,
+										  s3_bucket=message.s3_bucket, s3_key=message.s3_key,
+										  file_size=message.file_size, vertical=message.vertical,
+										  metadata=message.metadata, )
 		
 		# Run processing pipeline
 		result=self.document_processor.process(context)

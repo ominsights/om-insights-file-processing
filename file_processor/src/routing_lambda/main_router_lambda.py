@@ -29,7 +29,7 @@ def lambda_handler(event, context):
 	except Exception as e:
 		logger.exception(
 			{"error_type": "LambdaHandlerError", "message": str(e), "event": event  # Logs full event for debugging
-			})
+			 })
 		return Response(status="Error", message=str(e), context="LambdaHandlerError").dict()
 	
 	

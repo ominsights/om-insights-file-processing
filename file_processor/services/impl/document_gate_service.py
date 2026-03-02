@@ -116,7 +116,7 @@ class DocumentGateService:
 		"""
 		# Sum total storage for this business (matches Business Service pattern)
 		pipeline=[{"$match": {"business_id": message.business_id}},
-			{"$group": {"_id": None, "total_bytes": {"$sum": "$size_bytes"}, "count": {"$sum": 1}}}]
+				  {"$group": {"_id": None, "total_bytes": {"$sum": "$size_bytes"}, "count": {"$sum": 1}}}]
 		result=list(self.documents.aggregate(pipeline))
 		
 		if result:
@@ -167,5 +167,5 @@ class DocumentGateService:
 		"""Update document status to 'processing' in MongoDB.
 		Uses 'status' field to match Business Service schema."""
 		self.documents.update_one({"_id": message.document_id},
-			{"$set": {"status": "processing", "updated_at": datetime.utcnow().isoformat(), }})
+								  {"$set": {"status": "processing", "updated_at": datetime.utcnow().isoformat(), }})
 		logger.info("Marked as processing", component="DocumentGateService", document_id=message.document_id)

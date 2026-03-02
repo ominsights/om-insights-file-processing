@@ -12,7 +12,7 @@ from constructs import Construct
 class ProcessingLambdasStack(Stack):
 	def __init__(self, scope: Construct, construct_id: str, vpc: ec2.Vpc, lambda_role: iam.Role, repository,
 				 image_tag: str, sqs_queues: dict, efs_file_system: efs.FileSystem, efs_access_point: efs.AccessPoint,
-				 lambda_security_group: ec2.SecurityGroup, # aoss_collections: dict,
+				 lambda_security_group: ec2.SecurityGroup,  # aoss_collections: dict,
 				 **kwargs) -> None:
 		super().__init__(scope, construct_id, **kwargs)
 		
@@ -41,18 +41,23 @@ class ProcessingLambdasStack(Stack):
 			
 			# ✅ Create the Docker-based Lambda function with EFS
 			lambda_function=lambda_.DockerImageFunction(self, f"{key.capitalize()}ProcessingLambda",
-				function_name=f"{project_name}-{lambda_config['function_name_suffix']}-{environment}",
-				code=lambda_.DockerImageCode.from_ecr(repository=repository, tag_or_digest=image_tag, cmd=handler_cmd),
-				timeout=Duration.seconds(lambda_config.get("timeout", 240)),
-				memory_size=lambda_config.get("memory", 1024),
-				ephemeral_storage_size=Size.mebibytes(lambda_config.get("ephemeral_storage", 4096)),
-				# ✅ 4GB Ephemeral Storage
-				role=lambda_role, log_retention=logs.RetentionDays.ONE_WEEK, environment=lambda_config["env_vars"],
-				vpc=vpc,  # ✅ Ensure Lambda is inside the VPC
-				security_groups=[lambda_security_group],  # ✅ Attach Lambda's EFS Security Group
-				filesystem=lambda_.FileSystem.from_efs_access_point(efs_access_point, "/mnt/efs"
-					# ✅ Mount EFS inside the Lambda
-				))
+														function_name=f"{project_name}-{lambda_config['function_name_suffix']}-{environment}",
+														code=lambda_.DockerImageCode.from_ecr(repository=repository,
+																							  tag_or_digest=image_tag,
+																							  cmd=handler_cmd),
+														timeout=Duration.seconds(lambda_config.get("timeout", 240)),
+														memory_size=lambda_config.get("memory", 1024),
+														ephemeral_storage_size=Size.mebibytes(
+															lambda_config.get("ephemeral_storage", 4096)),
+														# ✅ 4GB Ephemeral Storage
+														role=lambda_role, log_retention=logs.RetentionDays.ONE_WEEK,
+														environment=lambda_config["env_vars"], vpc=vpc,
+														# ✅ Ensure Lambda is inside the VPC
+														security_groups=[lambda_security_group],
+														# ✅ Attach Lambda's EFS Security Group
+														filesystem=lambda_.FileSystem.from_efs_access_point(
+															efs_access_point, "/mnt/efs"# ✅ Mount EFS inside the Lambda
+															))
 			
 			# ✅ Ensure Lambda waits for EFS
 			lambda_function.node.add_dependency(efs_file_system)

@@ -41,11 +41,11 @@ def mock_s3_event():
 		 'data_type': 'sales', 'event_time': '2025-03-02T18:49:33.944000+00:00', 'file_format': 'txt',
 		 'file_name': 'business_news_test.txt', 'file_size': 30010,
 		 's3_key': 'guntur/pro/grand_venkatesa/sales/business_news_test.txt', 'status': 'Received',
-		 'subscription': 'pro'}),
-		"attributes": {"ApproximateReceiveCount": "1", "SentTimestamp": "1649997287642", "SenderId": "some-sender-id",
-			"ApproximateFirstReceiveTimestamp": "1649997287645"}, "messageAttributes": {}, "md5OfBody": "md5checksum",
-		"eventSource": "aws:sqs", "eventSourceARN": "arn:aws:sqs:region:account-id:queue-name",
-		"awsRegion": "us-east-1"}]}
+		 'subscription': 'pro'}), "attributes": {"ApproximateReceiveCount": "1", "SentTimestamp": "1649997287642",
+												 "SenderId": "some-sender-id",
+												 "ApproximateFirstReceiveTimestamp": "1649997287645"},
+						 "messageAttributes": {}, "md5OfBody": "md5checksum", "eventSource": "aws:sqs",
+						 "eventSourceARN": "arn:aws:sqs:region:account-id:queue-name", "awsRegion": "us-east-1"}]}
 
 
 def test_sales_lambda_handler(mock_s3_event, caplog, mock_context):

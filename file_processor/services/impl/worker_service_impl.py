@@ -47,7 +47,7 @@ class WorkerServiceImpl(WorkerService):
 			logger.info(
 				f"📂 Processing {context.data_type.upper()} data from: s3://{context.bucket_name}/{context.file_key} (Format: {context.file_format})")
 			parsed_data=RetryHelper.retry(lambda: self.data_formatter.process_file(context),
-				"DataFormatter.process_file", max_attempts=2)
+										  "DataFormatter.process_file", max_attempts=2)
 			
 			if not parsed_data:
 				logger.warning("⚠️ No data returned after parsing.")
@@ -73,8 +73,10 @@ class WorkerServiceImpl(WorkerService):
 		
 		# TODO: change sales_builder to take name dynamically using factory pattern, so any data type can be processed
 		total_records, failed_records=self.BatchWriterHelper.write_batches(structured_data=structured_data,
-			table_name=table_name,
-			record_to_item_fn=lambda record: ItemBuilderHelper.sales_builder(record, context, status))
+																		   table_name=table_name,
+																		   record_to_item_fn=lambda
+																			   record: ItemBuilderHelper.sales_builder(
+																			   record, context, status))
 		
 		final_status="Processed" if failed_records==0 else "Partially Processed"
 		

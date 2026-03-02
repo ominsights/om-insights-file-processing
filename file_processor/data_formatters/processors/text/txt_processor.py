@@ -23,8 +23,8 @@ class TXTProcessor:
 	"""Processes text files efficiently and applies Spacy NLP, Sentiment Analysis & Keyword Extraction."""
 	
 	def __init__(self, bedrock_repository: BedrockEmbeddingAdapter, spacy_processor: SpacyProcessor,
-			s3_adapter: S3Adapter = Provide['s3_adapter'], use_custom_ner: bool = False,
-			hf_model_name: str = "bert-base-uncased"):
+				 s3_adapter: S3Adapter = Provide['s3_adapter'], use_custom_ner: bool = False,
+				 hf_model_name: str = "bert-base-uncased"):
 		"""
 		Initializes the TXTProcessor.
 

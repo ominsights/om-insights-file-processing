@@ -28,13 +28,14 @@ awsauth=AWS4Auth(credentials.access_key, credentials.secret_key, REGION, SERVICE
 # ---------------------------------------------
 INDEX_TEMPLATE={"settings": {
 	"index": {"knn": True, "number_of_shards": 1, "number_of_replicas": 1, "knn.algo_param.ef_search": 100,
-		"knn.algo_param.ef_construction": 128, "knn.algo_param.m": 24}}, "mappings": {
+			  "knn.algo_param.ef_construction": 128, "knn.algo_param.m": 24}}, "mappings": {
 	"properties": {"record_id": {"type": "keyword"}, "business_id": {"type": "keyword"}, "region": {"type": "keyword"},
-		"data_type": {"type": "keyword"}, "department": {"type": "keyword"}, "timestamp": {"type": "date"},
-		"title": {"type": "text", "analyzer": "standard"}, "description": {"type": "text", "analyzer": "standard"},
-		"amount": {"type": "float"}, "status": {"type": "keyword"}, "tags": {"type": "keyword"},
-		"embedding": {"type": "knn_vector", "dimension": 1536,
-			"method": {"name": "hnsw", "space_type": "cosinesimil", "engine": "faiss"}}}}}
+				   "data_type": {"type": "keyword"}, "department": {"type": "keyword"}, "timestamp": {"type": "date"},
+				   "title": {"type": "text", "analyzer": "standard"},
+				   "description": {"type": "text", "analyzer": "standard"}, "amount": {"type": "float"},
+				   "status": {"type": "keyword"}, "tags": {"type": "keyword"},
+				   "embedding": {"type": "knn_vector", "dimension": 1536,
+								 "method": {"name": "hnsw", "space_type": "cosinesimil", "engine": "faiss"}}}}}
 
 
 # ---------------------------------------------
@@ -81,10 +82,10 @@ def create_index():
 # ---------------------------------------------
 def index_sample_document():
 	sample_doc={"record_id": "doc-123", "business_id": "biz-001", "region": "amaravathi", "data_type": "sales",
-		"department": "retail", "timestamp": "2025-03-26T20:00:00Z", "title": "High Sales Day",
-		"description": "Achieved record sales for product X.", "amount": 12000.50, "status": "success",
-		"tags": ["record", "sales"], "embedding": {"values": [0.01] * 1536  # Dummy Titan-like vector
-		}}
+				"department": "retail", "timestamp": "2025-03-26T20:00:00Z", "title": "High Sales Day",
+				"description": "Achieved record sales for product X.", "amount": 12000.50, "status": "success",
+				"tags": ["record", "sales"], "embedding": {"values": [0.01] * 1536  # Dummy Titan-like vector
+														   }}
 	
 	url=f"{AOSS_ENDPOINT}/{INDEX_NAME}/_doc"
 	response=requests.post(url, headers=HEADERS, auth=awsauth, data=json.dumps(sample_doc))

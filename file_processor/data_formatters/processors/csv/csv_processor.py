@@ -130,11 +130,11 @@ class CSVProcessor:
 			
 			# ✅ Standardize & clean values
 			cleaned_row={"Product": row["Product"].strip(), "Customer ID": row["Customer ID"].strip(),
-				"Total Sales": CSVProcessor.validate_numeric(row["Total Sales"], logger),
-				"Price": CSVProcessor.validate_numeric(row["Price"], logger),
-				"Quantity": CSVProcessor.validate_numeric(row["Quantity"], logger),
-				"Date": CSVProcessor.standardize_date(row["Date"], logger),
-				"Payment Method": row["Payment Method"].strip(), }
+						 "Total Sales": CSVProcessor.validate_numeric(row["Total Sales"], logger),
+						 "Price": CSVProcessor.validate_numeric(row["Price"], logger),
+						 "Quantity": CSVProcessor.validate_numeric(row["Quantity"], logger),
+						 "Date": CSVProcessor.standardize_date(row["Date"], logger),
+						 "Payment Method": row["Payment Method"].strip(), }
 			
 			return cleaned_row
 		

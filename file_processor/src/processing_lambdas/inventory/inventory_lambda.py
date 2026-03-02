@@ -56,9 +56,9 @@ def lambda_handler(event, context):
 		logger.info(f"🔍 Extracted Entities: {entities}")
 		
 		return {"statusCode": 200,
-			"body": {"message": "Model successfully downloaded, extracted, and tested.", "entities": entities,
-				"extracted_files": extracted_files[:5]  # Show first 5 files for verification
-			}}
+				"body": {"message": "Model successfully downloaded, extracted, and tested.", "entities": entities,
+						 "extracted_files": extracted_files[:5]  # Show first 5 files for verification
+						 }}
 	
 	except ClientError as e:
 		logger.error(f"❌ S3 Download Error: {e}")

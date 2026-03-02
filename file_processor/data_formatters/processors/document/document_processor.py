@@ -42,7 +42,7 @@ class DocumentProcessor:
 	"""
 	
 	def __init__(self, parser: ParserInterface, chunker: DocumentChunker, bedrock_adapter: BedrockEmbeddingAdapter,
-			s3_adapter: S3Adapter, mongo_client, chunks_bucket: str = "ominsights-documents", ):
+				 s3_adapter: S3Adapter, mongo_client, chunks_bucket: str = "ominsights-documents", ):
 		self.parser=parser
 		self.chunker=chunker
 		self.bedrock_adapter=bedrock_adapter
@@ -91,7 +91,7 @@ class DocumentProcessor:
 			self._mark_completed(context, len(chunks))
 			
 			result=DocumentProcessingResult(document_id=context.document_id, user_id=context.user_id,
-				filename=context.filename, chunks_count=len(chunks), status="completed", )
+											filename=context.filename, chunks_count=len(chunks), status="completed", )
 			logger.info("Processing completed", component="DocumentProcessor", document_id=context.document_id,
 						chunks_count=result.chunks_count)
 			return result
@@ -101,7 +101,8 @@ class DocumentProcessor:
 						 error=str(e))
 			self._mark_failed(context, str(e))
 			return DocumentProcessingResult(document_id=context.document_id, user_id=context.user_id,
-				filename=context.filename, chunks_count=0, status="failed", error_message=str(e), )
+											filename=context.filename, chunks_count=0, status="failed",
+											error_message=str(e), )
 	
 	def _embed_chunks(self, chunks: List[DocumentChunk]) -> List[DocumentChunk]:
 		"""Generate Bedrock Titan v2 embeddings for each chunk."""
@@ -137,12 +138,14 @@ class DocumentProcessor:
 		chunk_docs=[]
 		for chunk in chunks:
 			chunk_doc={"_id": f"chunk_{context.document_id}_{chunk.chunk_index:03d}",
-				"document_id": context.document_id, "user_id": context.user_id, "business_id": context.business_id,
-				"chunk_index": chunk.chunk_index, "content": chunk.content, "content_length": chunk.content_length,
-				"start_char": chunk.start_char, "end_char": chunk.end_char, "page_number": chunk.page_number,
-				"heading": chunk.heading, "embedding": chunk.embedding,
-				"embedding_model": "amazon.titan-embed-text-v2:0", "document_filename": context.filename,
-				"document_type": (context.metadata or {}).get("document_type"), "created_at": datetime.utcnow(), }
+					   "document_id": context.document_id, "user_id": context.user_id,
+					   "business_id": context.business_id, "chunk_index": chunk.chunk_index, "content": chunk.content,
+					   "content_length": chunk.content_length, "start_char": chunk.start_char,
+					   "end_char": chunk.end_char, "page_number": chunk.page_number, "heading": chunk.heading,
+					   "embedding": chunk.embedding, "embedding_model": "amazon.titan-embed-text-v2:0",
+					   "document_filename": context.filename,
+					   "document_type": (context.metadata or {}).get("document_type"),
+					   "created_at": datetime.utcnow(), }
 			chunk_docs.append(chunk_doc)
 		
 		if chunk_docs:
@@ -158,10 +161,10 @@ class DocumentProcessor:
 		
 		# Save metadata
 		metadata={"document_id": context.document_id, "user_id": context.user_id, "business_id": context.business_id,
-			"filename": context.filename, "chunks_count": len(chunks),
-			"processed_at": datetime.utcnow().isoformat() + "Z", }
+				  "filename": context.filename, "chunks_count": len(chunks),
+				  "processed_at": datetime.utcnow().isoformat() + "Z", }
 		self.s3_adapter.put_object(self.chunks_bucket, f"{s3_prefix}metadata.json",
-			json.dumps(metadata).encode("utf-8"), )
+								   json.dumps(metadata).encode("utf-8"), )
 		
 		logger.info("Reference files written to S3", component="DocumentProcessor", s3_prefix=s3_prefix)
 	
@@ -170,13 +173,13 @@ class DocumentProcessor:
 		Uses 'status' field to match Business Service schema."""
 		self.documents_collection.update_one({"_id": context.document_id}, {
 			"$set": {"status": "completed", "chunks_count": chunks_count, "processed_at": datetime.utcnow(),
-				"updated_at": datetime.utcnow().isoformat(), "processing_error": None, }})
+					 "updated_at": datetime.utcnow().isoformat(), "processing_error": None, }})
 	
 	def _mark_failed(self, context: DocumentProcessingContext, error: str):
 		"""Update document status to 'failed' in MongoDB.
 		Uses 'status' field to match Business Service schema."""
-		self.documents_collection.update_one({"_id": context.document_id},
-			{"$set": {"status": "failed", "processing_error": error, "updated_at": datetime.utcnow().isoformat(), }})
+		self.documents_collection.update_one({"_id": context.document_id}, {
+			"$set": {"status": "failed", "processing_error": error, "updated_at": datetime.utcnow().isoformat(), }})
 	
 	def _fail(self, context: DocumentProcessingContext, reason: str) -> DocumentProcessingResult:
 		"""Helper for non-exception failures."""
@@ -184,4 +187,5 @@ class DocumentProcessor:
 					   reason=reason)
 		self._mark_failed(context, reason)
 		return DocumentProcessingResult(document_id=context.document_id, user_id=context.user_id,
-			filename=context.filename, chunks_count=0, status="failed", error_message=reason, )
+										filename=context.filename, chunks_count=0, status="failed",
+										error_message=reason, )

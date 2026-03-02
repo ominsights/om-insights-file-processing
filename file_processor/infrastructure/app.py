@@ -26,22 +26,30 @@ base_stack=BaseInfrastructureStack(app, "OmInsightsBaseInfraStack", env=env)
 
 # **Step 2: Deploy File Processing Stack (S3 Triggers, Event Routing)**
 file_processing_stack=FileProcessingStack(app, "OmInsightsFileProcessingStack", vpc=base_stack.vpc,
-	lambda_role=base_stack.lambda_role, sqs_queues=base_stack.sqs_queues,  # ✅ Pass SQS queues
-	file_bucket=base_stack.file_bucket, worker_sqs_queues=base_stack.worker_queues,
-	file_metadata_table=base_stack.file_metadata_table, efs_file_system=base_stack.efs_file_system,
-	# ✅ Pass EFS File System
-	efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
-	lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
-	env=env)
+										  lambda_role=base_stack.lambda_role, sqs_queues=base_stack.sqs_queues,
+										  # ✅ Pass SQS queues
+										  file_bucket=base_stack.file_bucket,
+										  worker_sqs_queues=base_stack.worker_queues,
+										  file_metadata_table=base_stack.file_metadata_table,
+										  efs_file_system=base_stack.efs_file_system, # ✅ Pass EFS File System
+										  efs_access_point=base_stack.efs_access_point,
+										  # ✅ Pass EFS Access Point for Lambda
+										  lambda_security_group=base_stack.lambda_security_group,
+										  # ✅ Pass Pre-Created Security Group
+										  env=env)
 
 # **Step 3: Deploy Processing Lambdas Stack (Ensures SQS & EFS are Available)**
 processing_lambdas_stack=ProcessingLambdasStack(app, "OmInsightsProcessingLambdasStack", vpc=base_stack.vpc,
-	lambda_role=base_stack.lambda_role, repository=file_processing_stack.repository, image_tag=image_tag,
-	sqs_queues=base_stack.worker_queues, efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
-	efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
-	lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
-	# aoss_collections=base_stack.aoss_collections,  # ✅ Pass AOSS collections to Lambdas
-	env=env)
+												lambda_role=base_stack.lambda_role,
+												repository=file_processing_stack.repository, image_tag=image_tag,
+												sqs_queues=base_stack.worker_queues,
+												efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
+												efs_access_point=base_stack.efs_access_point,
+												# ✅ Pass EFS Access Point for Lambda
+												lambda_security_group=base_stack.lambda_security_group,
+												# ✅ Pass Pre-Created Security Group
+												# aoss_collections=base_stack.aoss_collections,  # ✅ Pass AOSS collections to Lambdas
+												env=env)
 
 # ✅ Ensure ProcessingLambdasStack waits for BaseInfraStack (but avoid cyclic dependencies)
 processing_lambdas_stack.node.add_dependency(file_processing_stack)  # ✅ Ensure File Processing is deployed first

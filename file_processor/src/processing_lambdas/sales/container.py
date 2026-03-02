@@ -28,22 +28,24 @@ class SalesWorkerContainer(CoreContainer):
 	# ✅ Sales-Specific Dependencies
 	s3_adapter=providers.Singleton(S3Adapter, config=sales_config)
 	bedrock_adapter=providers.Singleton(BedrockEmbeddingAdapter,
-		bedrock_client=CoreContainer.aws_clients.provided.bedrock_client, config=sales_config, )
+										bedrock_client=CoreContainer.aws_clients.provided.bedrock_client,
+										config=sales_config, )
 	bedrock_repository=bedrock_adapter
 	# Add SpacyProcessor provider
 	spacy_processor=providers.Factory(SpacyProcessor, s3_adapter=s3_adapter)
 	data_formatter=providers.Factory(DataFormatter, s3_adapter=s3_adapter)
 	csv_formatter=providers.Factory(CSVProcessor, s3_adapter=s3_adapter)
 	txt_processor=providers.Factory(TXTProcessor, bedrock_repository=bedrock_repository,
-		spacy_processor=spacy_processor, s3_adapter=s3_adapter)
+									spacy_processor=spacy_processor, s3_adapter=s3_adapter)
 	
 	aoss_adapter=providers.Singleton(AOSSAdapter, aoss_client=CoreContainer.aws_clients.provided.aoss_client,
-		config=sales_config, )
+									 config=sales_config, )
 	# Bind the abstract AOSSRepository to the concrete AOSSAdapter
 	aoss_repository=aoss_adapter  # 👈 This replaces the previous instantiation
 	dynamo_repository=providers.Singleton(DynamoDBAdapter,
-		dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client, config=sales_config)
+										  dynamodb_client=CoreContainer.aws_clients.provided.dynamodb_client,
+										  config=sales_config)
 	
 	# ✅ Register the actual implementation
 	worker_service=providers.Singleton(WorkerServiceImpl, s3_adapter=s3_adapter, dynamo_repository=dynamo_repository,
-		aoss_repository=aoss_repository, config=sales_config)
+									   aoss_repository=aoss_repository, config=sales_config)

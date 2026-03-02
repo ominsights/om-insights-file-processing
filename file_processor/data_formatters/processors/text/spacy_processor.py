@@ -94,10 +94,10 @@ class SpacyProcessor:
 	
 	@staticmethod
 	def get_spacy_model(disable_components: Optional[List[str]] = None, use_sentencizer: bool = False,
-			enable_lemmatizer: bool = True, enable_custom_ner: bool = False,
-			custom_stopwords: Optional[Set[str]] = None, language_code: str = "en"
-			# placeholder for multi-lingual support
-	):
+						enable_lemmatizer: bool = True, enable_custom_ner: bool = False,
+						custom_stopwords: Optional[Set[str]] = None, language_code: str = "en"
+						# placeholder for multi-lingual support
+						):
 		"""
 		Loads the SpaCy model (from EFS in AWS Lambda or locally).
 
@@ -178,10 +178,11 @@ class SpacyProcessor:
 		"""
 		logger.info("🔧 Adding custom rule-based NER for BFSI & e-commerce patterns.")
 		ruler=nlp.add_pipe("entity_ruler", before="ner")
-		patterns=[# Example BFSI: IFSC code
+		patterns=[  # Example BFSI: IFSC code
 			{"label": "IFSC", "pattern": [{"REGEX": r"^[A-Z]{4}0[A-Z0-9]{6}$"}]},
 			# Example e-com or BFSI: Transaction ID
-			{"label": "TRANSACTION_ID", "pattern": [{"TEXT": {"REGEX": r"TXN\d{6,}"}}]}, # Add more domain patterns here
+			{"label": "TRANSACTION_ID", "pattern": [{"TEXT": {"REGEX": r"TXN\d{6,}"}}]},
+			# Add more domain patterns here
 		]
 		ruler.add_patterns(patterns)
 	
@@ -208,8 +209,8 @@ class SpacyProcessor:
 		"""
 		# Load the model with optional features
 		nlp=SpacyProcessor.get_spacy_model(disable_components=disable_components, use_sentencizer=use_sentencizer,
-			enable_lemmatizer=enable_lemmatizer, enable_custom_ner=enable_custom_ner, custom_stopwords=custom_stopwords,
-			language_code=language_code)
+										   enable_lemmatizer=enable_lemmatizer, enable_custom_ner=enable_custom_ner,
+										   custom_stopwords=custom_stopwords, language_code=language_code)
 		
 		batch_results=[]
 		token_freq_global=Counter()
@@ -227,19 +228,19 @@ class SpacyProcessor:
 			token_freq_global.update(token.text.lower() for token in doc if not token.is_punct and len(token.text) > 2)
 			
 			indexed_metadata=SpacyProcessor._extract_batch_metadata(pos_tags=pos_tags, named_entities=named_ents,
-				global_named_entities=named_entities_global)
+																	global_named_entities=named_entities_global)
 			
 			batch_results.append({"batch_id": batch_id, "sentences": sentences, "indexed_metadata": indexed_metadata,
-				"sentiment_analysis": sentiment_analysis})
+								  "sentiment_analysis": sentiment_analysis})
 		
 		# 🔁 Save global noise profile once (for use in embedding or filtering downstream)
 		if context.business_id:
 			auto_noise_words={word for word, _ in token_freq_global.most_common(50) if
-				word not in named_entities_global}
+							  word not in named_entities_global}
 			payload={"business_id": context.business_id, "last_updated": datetime.now().isoformat(),
-				"noise_words": sorted(auto_noise_words)}
+					 "noise_words": sorted(auto_noise_words)}
 			self.s3_adapter.save_json(bucket="noiseprofiles", key=f"{context.business_id}/noise_words.json",
-				data=payload)
+									  data=payload)
 		return batch_results
 	
 	@staticmethod
@@ -274,14 +275,15 @@ class SpacyProcessor:
 	@classmethod
 	@inject
 	def _extract_indexed_metadata_from_stats(cls, spacy_text_data: List[Dict[str, Any]], token_freq: Counter,
-			named_entities: Set[str], business_id: str = None, max_noise_words: int = 50, save_to_s3: bool = True,
-			s3_adapter: S3Adapter = Provide['s3_adapter']) -> Dict[str, Any]:
+											 named_entities: Set[str], business_id: str = None,
+											 max_noise_words: int = 50, save_to_s3: bool = True,
+											 s3_adapter: S3Adapter = Provide['s3_adapter']) -> Dict[str, Any]:
 		# Top-N frequent tokens not in named entities → noise
 		auto_noise={word for word, _ in token_freq.most_common(max_noise_words) if word not in named_entities}
 		
 		if save_to_s3 and business_id:
 			payload={"business_id": business_id, "last_updated": datetime.utcnow().isoformat(),
-				"noise_words": sorted(auto_noise)}
+					 "noise_words": sorted(auto_noise)}
 			# TODO: Instead of S3 we will use DynamoDB
 			s3_adapter.save_json(f"noise_profiles/{business_id}/noise_words.json", payload)
 		
@@ -292,7 +294,8 @@ class SpacyProcessor:
 			return (t in BASE_NOISE or len(t) < 3 or re.search(r"(.)\1{2,}", t) or re.fullmatch(r"\d+", t))
 		
 		useful_ner_labels={"ORG": ("entities", 0.9), "PERSON": ("entities", 0.9), "PRODUCT": ("entities", 0.9),
-			"GPE": ("locations", 0.85), "DATE": ("dates", 0.8), "CARDINAL": ("numbers", 0.6), "MONEY": ("numbers", 0.7)}
+						   "GPE": ("locations", 0.85), "DATE": ("dates", 0.8), "CARDINAL": ("numbers", 0.6),
+						   "MONEY": ("numbers", 0.7)}
 		
 		useful_pos_tags={"NOUN": ("keywords", 0.6), "PROPN": ("keywords", 0.7), "NUM": ("numbers", 0.5)}
 		
@@ -324,13 +327,13 @@ class SpacyProcessor:
 			all_keywords.add(word)
 		
 		return {"entities": sorted(merged["entities"]), "locations": sorted(merged["locations"]),
-			"dates": sorted(merged["dates"]), "numbers": sorted(merged["numbers"]),
-			"keywords": sorted(merged["keywords"]), "all": sorted(all_keywords),
-			"ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])}
+				"dates": sorted(merged["dates"]), "numbers": sorted(merged["numbers"]),
+				"keywords": sorted(merged["keywords"]), "all": sorted(all_keywords),
+				"ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])}
 	
 	@staticmethod
 	def _extract_batch_metadata(pos_tags: List[Dict[str, str]], named_entities: List[Dict[str, str]],
-			global_named_entities: Set[str], max_noise_words: int = 50) -> Dict[str, Any]:
+								global_named_entities: Set[str], max_noise_words: int = 50) -> Dict[str, Any]:
 		"""
 		Extracts indexed metadata for a single batch.
 		"""
@@ -341,7 +344,8 @@ class SpacyProcessor:
 			return (t in BASE_NOISE or len(t) < 3 or re.search(r"(.)\1{2,}", t) or re.fullmatch(r"\d+", t))
 		
 		useful_ner_labels={"ORG": ("entities", 0.9), "PERSON": ("entities", 0.9), "PRODUCT": ("entities", 0.9),
-			"GPE": ("locations", 0.85), "DATE": ("dates", 0.8), "CARDINAL": ("numbers", 0.6), "MONEY": ("numbers", 0.7)}
+						   "GPE": ("locations", 0.85), "DATE": ("dates", 0.8), "CARDINAL": ("numbers", 0.6),
+						   "MONEY": ("numbers", 0.7)}
 		
 		useful_pos_tags={"NOUN": ("keywords", 0.6), "PROPN": ("keywords", 0.7), "NUM": ("numbers", 0.5)}
 		
@@ -377,9 +381,9 @@ class SpacyProcessor:
 			seen.add(norm)
 		
 		return {"entities": sorted(merged["entities"]), "locations": sorted(merged["locations"]),
-			"dates": sorted(merged["dates"]), "numbers": sorted(merged["numbers"]),
-			"keywords": sorted(merged["keywords"]), "all": sorted(all_keywords),
-			"ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])}
+				"dates": sorted(merged["dates"]), "numbers": sorted(merged["numbers"]),
+				"keywords": sorted(merged["keywords"]), "all": sorted(all_keywords),
+				"ranked_keywords": sorted(ranked_keywords, key=lambda x: -x["score"])}
 
 
 # ✅ Preload models in AWS Lambda environment to reduce cold start time (optional)

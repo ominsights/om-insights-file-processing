@@ -37,22 +37,29 @@ class FileProcessingStack(Stack):
 		
 		# ✅ Reference ECR Repository
 		self.repository=ecr.Repository.from_repository_name(self, "OmInsightsBackendRepo",
-			repository_name=ecr_repo_name)
+															repository_name=ecr_repo_name)
 		
 		# ✅ Routing Lambda
 		self.routing_lambda=lambda_.DockerImageFunction(self, "RoutingLambda",
-			function_name=f"{project_name}-routing-{environment}",
-			code=lambda_.DockerImageCode.from_ecr(repository=self.repository, tag_or_digest=image_tag),
-			timeout=Duration.seconds(lambda_timeout), memory_size=lambda_memory, vpc=vpc,
-			vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS), role=lambda_role,
-			log_retention=logs.RetentionDays.ONE_WEEK,
-			environment={"DYNAMODB_TABLE": file_metadata_table.table_name, "S3_BUCKET_NAME": file_bucket.bucket_name,
-				**{f"{queue_name}_queue_url".upper(): queue.queue_url for queue_name, queue in
-				   worker_sqs_queues.items()},  # Uppercase keys
-				"LOG_LEVEL": "DEBUG"}, security_groups=[lambda_security_group],  # ✅ Attach Lambda's EFS Security Group
-			filesystem=lambda_.FileSystem.from_efs_access_point(efs_access_point, "/mnt/efs"
-				# ✅ Mount EFS inside the Lambda
-			))
+														function_name=f"{project_name}-routing-{environment}",
+														code=lambda_.DockerImageCode.from_ecr(
+															repository=self.repository, tag_or_digest=image_tag),
+														timeout=Duration.seconds(lambda_timeout),
+														memory_size=lambda_memory, vpc=vpc,
+														vpc_subnets=ec2.SubnetSelection(
+															subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
+														role=lambda_role, log_retention=logs.RetentionDays.ONE_WEEK,
+														environment={"DYNAMODB_TABLE": file_metadata_table.table_name,
+																	 "S3_BUCKET_NAME": file_bucket.bucket_name, **{
+																f"{queue_name}_queue_url".upper(): queue.queue_url for
+																queue_name, queue in worker_sqs_queues.items()},
+																	 # Uppercase keys
+																	 "LOG_LEVEL": "DEBUG"},
+														security_groups=[lambda_security_group],
+														# ✅ Attach Lambda's EFS Security Group
+														filesystem=lambda_.FileSystem.from_efs_access_point(
+															efs_access_point, "/mnt/efs"# ✅ Mount EFS inside the Lambda
+															))
 		# ✅ Ensure Lambda waits for EFS
 		self.routing_lambda.node.add_dependency(efs_file_system)
 		self.routing_lambda.node.add_dependency(efs_access_point)
@@ -69,7 +76,8 @@ class FileProcessingStack(Stack):
 			
 			# ✅ Attach SQS as an Event Source for Lambda
 			lambda_.EventSourceMapping(self, f"{queue.node.id}-EventSource", target=self.routing_lambda,
-				event_source_arn=queue.queue_arn, batch_size=5, max_batching_window=Duration.seconds(30))
+									   event_source_arn=queue.queue_arn, batch_size=5,
+									   max_batching_window=Duration.seconds(30))
 		
 		# ✅ Outputs
 		for queue_name, queue in worker_sqs_queues.items():

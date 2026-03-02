@@ -17,7 +17,7 @@ class BaseInfrastructureStack(Stack):
 		# 1) LOAD CONFIG
 		# --------------------------------------------------------------------------------
 		config_path=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'config', 'infra_config',
-			'infra_config.yaml')
+								 'infra_config.yaml')
 		with open(config_path, "r") as config_file:
 			self.config=yaml.safe_load(config_file)
 		self.tables={}  # Store created tables for reference
@@ -91,11 +91,11 @@ class BaseInfrastructureStack(Stack):
 		"""Create a cost-effective VPC with private subnets and VPC Endpoints (no NAT Gateway)."""
 		nat_gateway_enabled=self.node.try_get_context("nat_gateway_enabled")=="true"
 		vpc=ec2.Vpc(self, "OmInsightsVpc", max_azs=2, nat_gateways=1 if nat_gateway_enabled else 0,
-			subnet_configuration=[
-				ec2.SubnetConfiguration(name="PublicSubnet", subnet_type=ec2.SubnetType.PUBLIC, cidr_mask=24),
-				ec2.SubnetConfiguration(name="PrivateSubnet", subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
-					# ✅ Private subnet for Lambdas & EFS
-					cidr_mask=24), ])
+					subnet_configuration=[
+						ec2.SubnetConfiguration(name="PublicSubnet", subnet_type=ec2.SubnetType.PUBLIC, cidr_mask=24),
+						ec2.SubnetConfiguration(name="PrivateSubnet", subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS,
+												# ✅ Private subnet for Lambdas & EFS
+												cidr_mask=24), ])
 		
 		# ✅ Gateway Endpoints (Free, optimized for high-speed access)
 		vpc.add_gateway_endpoint("S3Endpoint", service=ec2.GatewayVpcEndpointAwsService.S3)
@@ -127,7 +127,7 @@ class BaseInfrastructureStack(Stack):
 		except Exception:
 			# Otherwise create a new one
 			return s3.Bucket(self, "FileUploadBucket", bucket_name=bucket_name, removal_policy=RemovalPolicy.RETAIN,
-				auto_delete_objects=False, versioned=True)
+							 auto_delete_objects=False, versioned=True)
 	
 	def _create_region_subscription_queues(self) -> dict:
 		"""
@@ -146,18 +146,18 @@ class BaseInfrastructureStack(Stack):
 				
 				# Create DLQ
 				dlq=sqs.Queue(self, dlq_name, queue_name=dlq_name, retention_period=Duration.days(7),
-					removal_policy=RemovalPolicy.RETAIN)
+							  removal_policy=RemovalPolicy.RETAIN)
 				
 				# Main queue with DLQ
 				sqs_queue=sqs.Queue(self, queue_name, queue_name=queue_name, retention_period=Duration.days(4),
-					visibility_timeout=Duration.seconds(30),
-					dead_letter_queue=sqs.DeadLetterQueue(max_receive_count=2, queue=dlq))
+									visibility_timeout=Duration.seconds(30),
+									dead_letter_queue=sqs.DeadLetterQueue(max_receive_count=2, queue=dlq))
 				
 				queue_dict[queue_name]=sqs_queue
 				
 				# Attach S3 event notification (prefix = region/tier)
 				self.file_bucket.add_event_notification(s3.EventType.OBJECT_CREATED, s3n.SqsDestination(sqs_queue),
-					s3.NotificationKeyFilter(prefix=f"{region}/{tier}/"))
+														s3.NotificationKeyFilter(prefix=f"{region}/{tier}/"))
 		
 		return queue_dict
 	
@@ -178,14 +178,14 @@ class BaseInfrastructureStack(Stack):
 			# ✅ Create a DLQ for every queue
 			dlq_name=f"{final_queue_name}-dlq"
 			dlq=sqs.Queue(self, f"{queue_id}DLQ", queue_name=dlq_name, retention_period=Duration.days(14),
-				# ✅ Store messages for 14 days
-				removal_policy=RemovalPolicy.RETAIN)
+						  # ✅ Store messages for 14 days
+						  removal_policy=RemovalPolicy.RETAIN)
 			
 			# ✅ Main queue with DLQ
 			queue=sqs.Queue(self, f"{queue_id}Queue", queue_name=final_queue_name,
-				visibility_timeout=Duration.seconds(300),
-				dead_letter_queue=sqs.DeadLetterQueue(max_receive_count=2,  # ✅ Move to DLQ after 5 failures
-					queue=dlq))
+							visibility_timeout=Duration.seconds(300),
+							dead_letter_queue=sqs.DeadLetterQueue(max_receive_count=2,  # ✅ Move to DLQ after 5 failures
+																  queue=dlq))
 			
 			worker_queues[normalized_name]=queue
 			
@@ -198,21 +198,22 @@ class BaseInfrastructureStack(Stack):
 	def _create_lambda_execution_role(self) -> iam.Role:
 		"""Create a Lambda execution role with various managed policies."""
 		lambda_role=iam.Role(self, "LambdaExecutionRole", assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
-			managed_policies=[
-				iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaBasicExecutionRole"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("service-role/AWSLambdaVPCAccessExecutionRole"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("AWSLambda_FullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("AmazonS3FullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("AmazonDynamoDBFullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchLogsFullAccess"),
-				iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"), ])
+							 managed_policies=[iam.ManagedPolicy.from_aws_managed_policy_name(
+								 "service-role/AWSLambdaBasicExecutionRole"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name(
+									 "service-role/AWSLambdaVPCAccessExecutionRole"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("AWSLambda_FullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMFullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("AmazonS3FullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("AmazonDynamoDBFullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSQSFullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchFullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("CloudWatchLogsFullAccess"),
+								 iam.ManagedPolicy.from_aws_managed_policy_name("AWSBatchFullAccess"), ])
 		
 		# ✅ Add Lambda Invoke permissions (in case other AWS services need to trigger Lambda)
-		lambda_role.add_to_policy(iam.PolicyStatement(actions=["lambda:InvokeFunction"],
-			resources=[f"arn:aws:lambda:{self.region}:{self.account}:function:*", ], effect=iam.Effect.ALLOW))
+		lambda_role.add_to_policy(iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[
+			f"arn:aws:lambda:{self.region}:{self.account}:function:*", ], effect=iam.Effect.ALLOW))
 		
 		# ✅ Add EFS permissions to Lambda Role
 		lambda_role.add_to_policy(iam.PolicyStatement(
@@ -226,15 +227,15 @@ class BaseInfrastructureStack(Stack):
 		# ✅ Allow full AOSS access for managing collections, indexes, templates, reindexing, search, etc.
 		lambda_role.add_to_policy(
 			iam.PolicyStatement(actions=["aoss:APIAccessAll",  # Full OpenSearch Serverless API access
-				"aoss:BatchGetCollection",  # Read collection metadata
-				"aoss:BatchGetIndex",  # Read index info
-				"aoss:CreateIndex",  # Create new index
-				"aoss:UpdateIndex",  # Update index settings
-				"aoss:DeleteIndex",  # Delete index
-				"aoss:IngestDocuments",  # Add/update documents
-				"aoss:Search",  # Perform search queries
-			], resources=["*"],  # You can later restrict this to specific collection ARNs
-				effect=iam.Effect.ALLOW))
+										 "aoss:BatchGetCollection",  # Read collection metadata
+										 "aoss:BatchGetIndex",  # Read index info
+										 "aoss:CreateIndex",  # Create new index
+										 "aoss:UpdateIndex",  # Update index settings
+										 "aoss:DeleteIndex",  # Delete index
+										 "aoss:IngestDocuments",  # Add/update documents
+										 "aoss:Search",  # Perform search queries
+										 ], resources=["*"],  # You can later restrict this to specific collection ARNs
+								effect=iam.Effect.ALLOW))
 		
 		return lambda_role
 	
@@ -256,10 +257,12 @@ class BaseInfrastructureStack(Stack):
 			max_cap=self.config["dynamodb_max_scaling"]
 			
 			new_table=dynamodb.Table(self, "FileProcessingMetadata", table_name=table_name,
-				partition_key=dynamodb.Attribute(name="business_id", type=dynamodb.AttributeType.STRING),
-				sort_key=dynamodb.Attribute(name="file_id", type=dynamodb.AttributeType.STRING),
-				billing_mode=dynamodb.BillingMode.PROVISIONED, read_capacity=read_capacity,
-				write_capacity=write_capacity, removal_policy=RemovalPolicy.RETAIN, time_to_live_attribute="ttl", )
+									 partition_key=dynamodb.Attribute(name="business_id",
+																	  type=dynamodb.AttributeType.STRING),
+									 sort_key=dynamodb.Attribute(name="file_id", type=dynamodb.AttributeType.STRING),
+									 billing_mode=dynamodb.BillingMode.PROVISIONED, read_capacity=read_capacity,
+									 write_capacity=write_capacity, removal_policy=RemovalPolicy.RETAIN,
+									 time_to_live_attribute="ttl", )
 			
 			# Enable Auto-Scaling
 			read_scaling=new_table.auto_scale_read_capacity(min_capacity=min_cap, max_capacity=max_cap)
@@ -270,14 +273,17 @@ class BaseInfrastructureStack(Stack):
 			
 			# GSI for region-based queries
 			new_table.add_global_secondary_index(index_name="RegionTierIndex",
-				partition_key=dynamodb.Attribute(name="region_tier", type=dynamodb.AttributeType.STRING),
-				sort_key=dynamodb.Attribute(name="upload_timestamp", type=dynamodb.AttributeType.NUMBER),
-				projection_type=dynamodb.ProjectionType.ALL, )
+												 partition_key=dynamodb.Attribute(name="region_tier",
+																				  type=dynamodb.AttributeType.STRING),
+												 sort_key=dynamodb.Attribute(name="upload_timestamp",
+																			 type=dynamodb.AttributeType.NUMBER),
+												 projection_type=dynamodb.ProjectionType.ALL, )
 			
 			# LSI for file type queries
 			new_table.add_local_secondary_index(index_name="FileTypeIndex",
-				sort_key=dynamodb.Attribute(name="file_type", type=dynamodb.AttributeType.STRING),
-				projection_type=dynamodb.ProjectionType.ALL, )
+												sort_key=dynamodb.Attribute(name="file_type",
+																			type=dynamodb.AttributeType.STRING),
+												projection_type=dynamodb.ProjectionType.ALL, )
 			
 			CfnOutput(self, "DynamoDBTableStatus", value=f"Created new table: {table_name}")
 			
@@ -294,23 +300,26 @@ class BaseInfrastructureStack(Stack):
 		
 		# ✅ Create EFS File System
 		file_system=efs.FileSystem(self, "OmInsightsEFS", vpc=self.vpc,
-			lifecycle_policy=efs.LifecyclePolicy.AFTER_7_DAYS, removal_policy=RemovalPolicy.RETAIN, )
+								   lifecycle_policy=efs.LifecyclePolicy.AFTER_7_DAYS,
+								   removal_policy=RemovalPolicy.RETAIN, )
 		
 		# ✅ Create an EFS Access Point for Lambda
 		access_point=file_system.add_access_point("OmInsightsEFSAccessPoint", path="/models",
-			create_acl=efs.Acl(owner_uid="1001", owner_gid="1001", permissions="755"),
-			posix_user=efs.PosixUser(uid="1001", gid="1001"), )
+												  create_acl=efs.Acl(owner_uid="1001", owner_gid="1001",
+																	 permissions="755"),
+												  posix_user=efs.PosixUser(uid="1001", gid="1001"), )
 		
 		# ✅ Create a Security Group for Lambda to access EFS (Move it here)
 		lambda_security_group=ec2.SecurityGroup(self, "LambdaEfsSecurityGroup", vpc=self.vpc,
-			description="Security group for Lambda functions accessing EFS", allow_all_outbound=True)
+												description="Security group for Lambda functions accessing EFS",
+												allow_all_outbound=True)
 		
 		# ✅ Allow Lambda Security Group to access EFS
 		file_system.connections.allow_default_port_from(lambda_security_group)
 		
 		# ✅ Allow Lambda to access OpenSearch via HTTPS (port 443)
 		lambda_security_group.add_ingress_rule(peer=lambda_security_group, connection=ec2.Port.tcp(443),
-			description="Allow Lambda to communicate with OpenSearch over HTTPS")
+											   description="Allow Lambda to communicate with OpenSearch over HTTPS")
 		
 		# ✅ Output everything
 		CfnOutput(self, "EFSFileSystemId", value=file_system.file_system_id)
@@ -324,7 +333,8 @@ class BaseInfrastructureStack(Stack):
 		Create an OpenSearch Serverless Encryption Security Policy required before creating a collection.
 		"""
 		encryption_policy=aoss.CfnSecurityPolicy(self, "AOSSEncryptionPolicy",
-			name=f"{self.project_name[:10]}-{self.env_name}-enc-policy", type="encryption", policy=json.dumps(
+												 name=f"{self.project_name[:10]}-{self.env_name}-enc-policy",
+												 type="encryption", policy=json.dumps(
 				{"Rules": [{"ResourceType": "collection", "Resource": ["collection/*"]}], "AWSOwnedKey": True}))
 		
 		CfnOutput(self, "AOSSEncryptionPolicyName", value=encryption_policy.name)
@@ -349,7 +359,7 @@ class BaseInfrastructureStack(Stack):
 			logical_id=f"AOSSCollection{region.capitalize()}"
 			
 			collection=aoss.CfnCollection(self, logical_id, name=collection_name, type="SEARCH",
-				description=f"AOSS collection for {region} region (MVP tier)")
+										  description=f"AOSS collection for {region} region (MVP tier)")
 			# ✅ Make collection wait for encryption policy to be created
 			collection.add_dependency(self.aoss_encryption_policy)
 			# Track collection
@@ -364,11 +374,14 @@ class BaseInfrastructureStack(Stack):
 		aoss_resource_names=[f"collection/{name}" for name in aoss_collection_names]
 		
 		aoss_access_policy=aoss.CfnAccessPolicy(self, "LambdaAOSSAccessPolicy",
-			name=f"{self.project_name}-{self.env_name}-aoss-access", type="data",
-			policy=json.dumps([{"Rules": [{"ResourceType": "collection",  # ✅ REQUIRED
-				"Resource": aoss_resource_names,  # ✅ Short resource names like "collection/..."
-				"Permission": ["aoss:*"]  # ✅ Use supported values or aoss:* for full access
-			}], "Principal": [self.lambda_role.role_arn]}]))
+												name=f"{self.project_name}-{self.env_name}-aoss-access", type="data",
+												policy=json.dumps(
+													[{"Rules": [{"ResourceType": "collection",  # ✅ REQUIRED
+																 "Resource": aoss_resource_names,
+																 # ✅ Short resource names like "collection/..."
+																 "Permission": ["aoss:*"]
+																 # ✅ Use supported values or aoss:* for full access
+																 }], "Principal": [self.lambda_role.role_arn]}]))
 		
 		CfnOutput(self, "AOSSAccessPolicyName", value=aoss_access_policy.name)
 		
@@ -383,7 +396,7 @@ class BaseInfrastructureStack(Stack):
 		try:
 			# Check if the table exists
 			existing_table=dynamodb.Table.from_table_name(self, f"Existing{table_name.capitalize()}Table",
-				full_table_name)
+														  full_table_name)
 			CfnOutput(self, f"{table_name.capitalize()}TableStatus", value=f"Reusing existing table: {full_table_name}")
 			return existing_table
 		
@@ -396,10 +409,12 @@ class BaseInfrastructureStack(Stack):
 			
 			# Create new table
 			new_table=dynamodb.Table(self, f"{table_name.capitalize()}Table", table_name=full_table_name,
-				partition_key=dynamodb.Attribute(name="business_id", type=dynamodb.AttributeType.STRING),
-				sort_key=dynamodb.Attribute(name="timestamp", type=dynamodb.AttributeType.STRING),
-				billing_mode=dynamodb.BillingMode.PROVISIONED, read_capacity=read_capacity,
-				write_capacity=write_capacity, removal_policy=RemovalPolicy.RETAIN, time_to_live_attribute="ttl", )
+									 partition_key=dynamodb.Attribute(name="business_id",
+																	  type=dynamodb.AttributeType.STRING),
+									 sort_key=dynamodb.Attribute(name="timestamp", type=dynamodb.AttributeType.STRING),
+									 billing_mode=dynamodb.BillingMode.PROVISIONED, read_capacity=read_capacity,
+									 write_capacity=write_capacity, removal_policy=RemovalPolicy.RETAIN,
+									 time_to_live_attribute="ttl", )
 			
 			# Enable Auto-Scaling
 			read_scaling=new_table.auto_scale_read_capacity(min_capacity=min_cap, max_capacity=max_cap)
@@ -410,14 +425,17 @@ class BaseInfrastructureStack(Stack):
 			
 			# Add GSI (Global Secondary Index) for region-based queries
 			new_table.add_global_secondary_index(index_name="RegionTierIndex",
-				partition_key=dynamodb.Attribute(name="region_tier", type=dynamodb.AttributeType.STRING),
-				sort_key=dynamodb.Attribute(name="upload_timestamp", type=dynamodb.AttributeType.NUMBER),
-				projection_type=dynamodb.ProjectionType.ALL, )
+												 partition_key=dynamodb.Attribute(name="region_tier",
+																				  type=dynamodb.AttributeType.STRING),
+												 sort_key=dynamodb.Attribute(name="upload_timestamp",
+																			 type=dynamodb.AttributeType.NUMBER),
+												 projection_type=dynamodb.ProjectionType.ALL, )
 			
 			# Add LSI (Local Secondary Index) for file type queries
 			new_table.add_local_secondary_index(index_name="FileTypeIndex",
-				sort_key=dynamodb.Attribute(name="file_type", type=dynamodb.AttributeType.STRING),
-				projection_type=dynamodb.ProjectionType.ALL, )
+												sort_key=dynamodb.Attribute(name="file_type",
+																			type=dynamodb.AttributeType.STRING),
+												projection_type=dynamodb.ProjectionType.ALL, )
 			
 			CfnOutput(self, f"{table_name.capitalize()}TableStatus", value=f"Created new table: {full_table_name}")
 			
