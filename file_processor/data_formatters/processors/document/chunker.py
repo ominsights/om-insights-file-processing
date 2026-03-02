@@ -12,9 +12,9 @@ import re
 from typing import List, Optional
 
 from file_processor.model.document_models import DocumentChunk
-from shared_layer.logging.logger import Logger
+from shared_layer.logging import StructuredLogger
 
-logger = Logger()
+logger = StructuredLogger.get_logger("document-chunker")
 
 
 class DocumentChunker:
@@ -44,19 +44,24 @@ class DocumentChunker:
             List of DocumentChunk objects with start_char/end_char positions.
         """
         if not text or not text.strip():
-            logger.warning("Empty text provided to chunker")
+            logger.warning("Empty text provided to chunker",
+                            component="DocumentChunker")
             return []
 
         if self.strategy == "header_based":
             chunks = self._chunk_by_headers(text)
             if chunks:
-                logger.info(f"Header-based chunking produced {len(chunks)} chunk(s)")
+                logger.info("Header-based chunking complete",
+                             component="DocumentChunker",
+                             chunks_count=len(chunks))
                 return chunks
-            # Fallback if no headers found
-            logger.info("No headers found, falling back to recursive chunking")
+            logger.info("No headers found, falling back to recursive",
+                         component="DocumentChunker")
 
         chunks = self._chunk_recursive(text)
-        logger.info(f"Recursive chunking produced {len(chunks)} chunk(s)")
+        logger.info("Recursive chunking complete",
+                     component="DocumentChunker",
+                     chunks_count=len(chunks))
         return chunks
 
     def _chunk_by_headers(self, text: str) -> List[DocumentChunk]:
@@ -73,15 +78,12 @@ class DocumentChunker:
         sections = [s for s in sections if s.strip()]
 
         if len(sections) <= 1 and not text.strip().startswith("##"):
-            # No headers found — return empty to trigger fallback
             return []
 
         chunks = []
-        # Track character position in original text
         search_from = 0
 
         for section in sections:
-            # Find this section's position in the original text
             section_stripped = section.strip()
             start_pos = text.find(section_stripped, search_from)
             if start_pos == -1:
@@ -89,13 +91,11 @@ class DocumentChunker:
             end_pos = start_pos + len(section_stripped)
             search_from = end_pos
 
-            # Extract heading from section
             heading = None
             lines = section_stripped.split("\n", 1)
             if lines[0].strip().startswith("##"):
                 heading = lines[0].strip().lstrip("#").strip()
 
-            # If section is too long, sub-chunk it
             approx_tokens = len(section_stripped.split())
             if approx_tokens > self.max_chunk_tokens * 1.5:
                 sub_chunks = self._chunk_recursive(section_stripped, base_offset=start_pos)
@@ -104,7 +104,7 @@ class DocumentChunker:
                 chunks.extend(sub_chunks)
             else:
                 chunks.append(DocumentChunk(
-                    chunk_index=0,  # Re-indexed below
+                    chunk_index=0,
                     content=section_stripped,
                     content_length=len(section_stripped),
                     heading=heading,
@@ -112,7 +112,6 @@ class DocumentChunker:
                     end_char=end_pos,
                 ))
 
-        # Re-index all chunks sequentially
         for i, chunk in enumerate(chunks):
             chunk.chunk_index = i
 
@@ -120,13 +119,7 @@ class DocumentChunker:
 
     def _chunk_recursive(self, text: str, base_offset: int = 0) -> List[DocumentChunk]:
         """Split text by approximate token count with overlap.
-        Uses whitespace splitting as a token approximation (good enough for chunking).
-        Tracks start_char/end_char relative to base_offset.
-
-        Args:
-            text: Text to chunk.
-            base_offset: Character offset in the original document (for sub-chunking).
-        """
+        Tracks start_char/end_char relative to base_offset."""
 
         words = text.split()
         if not words:
@@ -136,7 +129,7 @@ class DocumentChunker:
         word_idx = 0
         chunk_index = 0
 
-        # Build a word→char_position mapping for accurate start/end tracking
+        # Build word→char_position mapping
         word_positions = []
         pos = 0
         for word in words:
@@ -147,13 +140,11 @@ class DocumentChunker:
             pos = word_start + len(word)
 
         while word_idx < len(words):
-            # Take up to max_chunk_tokens words
             end_word_idx = min(word_idx + self.max_chunk_tokens, len(words))
             chunk_words = words[word_idx:end_word_idx]
             chunk_text = " ".join(chunk_words).strip()
 
             if chunk_text:
-                # Calculate character positions
                 start_char = base_offset + word_positions[word_idx]
                 last_word_pos = word_positions[end_word_idx - 1]
                 end_char = base_offset + last_word_pos + len(words[end_word_idx - 1])
@@ -167,7 +158,6 @@ class DocumentChunker:
                 ))
                 chunk_index += 1
 
-            # Move forward by (max - overlap)
             word_idx += max(1, self.max_chunk_tokens - self.overlap_tokens)
 
         return chunks

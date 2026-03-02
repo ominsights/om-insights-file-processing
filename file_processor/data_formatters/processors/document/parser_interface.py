@@ -5,16 +5,14 @@ Pluggable document parser interface.
 Primary: LlamaParseParser (SaaS — high quality Markdown from PDFs)
 Fallback: BasicTextParser (simple text extraction when LlamaParse is unavailable)
 
-Switch between them via the PARSER_FALLBACK_ENABLED env var or config.
+Switch between them via the LLAMAPARSE_API_KEY env var or container config.
 """
 import os
-import json
 from abc import ABC, abstractmethod
-from typing import Optional
 
-from shared_layer.logging.logger import Logger
+from shared_layer.logging import StructuredLogger
 
-logger = Logger()
+logger = StructuredLogger.get_logger("document-parser")
 
 
 class ParserInterface(ABC):
@@ -52,9 +50,11 @@ class LlamaParseParser(ParserInterface):
             from llama_parse import LlamaParse
             import tempfile
 
-            logger.info(f"📄 Parsing {filename} via LlamaParse API (result_type={self.result_type})")
+            logger.info("Parsing via LlamaParse",
+                         component="LlamaParseParser",
+                         filename=filename,
+                         result_type=self.result_type)
 
-            # LlamaParse requires a file path, so write to temp file
             suffix = os.path.splitext(filename)[1]
             with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                 tmp.write(file_bytes)
@@ -70,20 +70,26 @@ class LlamaParseParser(ParserInterface):
                 if not documents:
                     raise ValueError(f"LlamaParse returned no documents for {filename}")
 
-                # Combine all pages into single Markdown string
                 combined_text = "\n\n".join(doc.text for doc in documents)
-                logger.info(f"✅ LlamaParse returned {len(documents)} page(s), "
-                            f"{len(combined_text)} chars for {filename}")
+                logger.info("LlamaParse complete",
+                             component="LlamaParseParser",
+                             filename=filename,
+                             pages=len(documents),
+                             chars=len(combined_text))
                 return combined_text
 
             finally:
                 os.unlink(tmp_path)
 
         except ImportError:
-            logger.error("❌ llama-parse package not installed. Run: pip install llama-parse")
+            logger.error("llama-parse package not installed",
+                          component="LlamaParseParser")
             raise
         except Exception as e:
-            logger.error(f"❌ LlamaParse failed for {filename}: {str(e)}")
+            logger.error("LlamaParse failed",
+                          component="LlamaParseParser",
+                          filename=filename,
+                          error=str(e))
             raise
 
 
@@ -98,7 +104,10 @@ class BasicTextParser(ParserInterface):
 
     def parse(self, file_bytes: bytes, filename: str) -> str:
         ext = os.path.splitext(filename)[1].lower()
-        logger.info(f"📄 Parsing {filename} via BasicTextParser (format={ext})")
+        logger.info("Parsing via BasicTextParser",
+                     component="BasicTextParser",
+                     filename=filename,
+                     format=ext)
 
         if ext == ".txt":
             return self._parse_txt(file_bytes)
@@ -131,7 +140,8 @@ class BasicTextParser(ParserInterface):
             doc.close()
             return "\n\n".join(pages)
         except ImportError:
-            logger.error("❌ PyMuPDF not installed. Run: pip install PyMuPDF")
+            logger.error("PyMuPDF not installed",
+                          component="BasicTextParser")
             raise
 
     @staticmethod
@@ -144,5 +154,6 @@ class BasicTextParser(ParserInterface):
             paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
             return "\n\n".join(paragraphs)
         except ImportError:
-            logger.error("❌ python-docx not installed. Run: pip install python-docx")
+            logger.error("python-docx not installed",
+                          component="BasicTextParser")
             raise

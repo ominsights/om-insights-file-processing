@@ -5,17 +5,17 @@ from typing import Dict
 
 
 class WorkerService(ABC):
-    """
-    Abstract base class for processing sales data.
-    """
-
-    @abstractmethod
-    def process_data(self, event: dict) -> Dict:
-        """
-        Processes sales data from parsed file event.
-        Args:
-            event (dict): File metadata and pointer.
-        Returns:
-            Dict: Processing result.
-        """
-        pass
+	"""
+	Abstract base class for processing sales data.
+	"""
+	
+	@abstractmethod
+	def process_data(self, event: dict) -> Dict:
+		"""
+		Processes sales data from parsed file event.
+		Args:
+			event (dict): File metadata and pointer.
+		Returns:
+			Dict: Processing result.
+		"""
+		pass

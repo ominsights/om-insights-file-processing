@@ -27,13 +27,13 @@ from file_processor.services.impl.document_worker_service_impl import DocumentWo
 from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.core_container import CoreContainer
-from shared_layer.logging.logger import Logger
+from shared_layer.logging import StructuredLogger
 
-logger = Logger()
+logger = StructuredLogger.get_logger("document-container")
 
 
 def _create_mongo_client():
-    """Create MongoDB client from environment variable or default."""
+    """Create MongoDB client from environment variable or SSM parameter."""
     import pymongo
     uri = os.environ.get("MONGODB_URI", "mongodb://localhost:27017/ominsights")
     return pymongo.MongoClient(uri)
@@ -66,7 +66,6 @@ class DocumentContainer(CoreContainer):
     )
 
     # ── Bedrock Adapter (same wiring as SalesWorkerContainer) ───────────────
-    # Uses CoreContainer.aws_clients.provided.bedrock_client
 
     bedrock_adapter = providers.Singleton(
         BedrockEmbeddingAdapter,

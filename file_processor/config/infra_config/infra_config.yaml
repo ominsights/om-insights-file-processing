@@ -14,7 +14,7 @@ regions:
   - hyderabad
   - vizag
 
-aoss_region :
+aoss_region:
   - amaravathi
   - hyderabad
 
