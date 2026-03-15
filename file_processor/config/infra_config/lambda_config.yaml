@@ -1,8 +1,8 @@
 project_name: om-insights
 default_environment: dev
 
-
 lambda_functions:
+  # Sales worker — kept as reference example for structured data processing
   sales:
     function_name_suffix: worker-processing
     env_vars:
@@ -11,30 +11,21 @@ lambda_functions:
     memory: 3000
     ephemeral_storage: 4096
     timeout: 300
-    sqs_queue_name: worker  # ✅ matches key exactly
-    handler: "file_processor.src.worker_lambdas.worker.sales_lambda.lambda_handler"
+    sqs_queue_name: worker
+    handler: "file_processor.src.processing_lambdas.sales.sales_lambda.lambda_handler"
     provisioned_concurrency: 0
-  inventory:
-    function_name_suffix: inventory-processing
+
+  # Document processing — primary worker for the workbench architecture
+  document:
+    function_name_suffix: document-processing
     env_vars:
-      PROCESS_TYPE: INVENTORY
+      PROCESS_TYPE: DOCUMENT
       LOG_LEVEL: DEBUG
     memory: 3000
     ephemeral_storage: 4096
-    timeout: 300
-    sqs_queue_name: inventory  # ✅ match exactly
-    handler: "file_processor.src.worker_lambdas.inventory.inventory_lambda.lambda_handler"
-    provisioned_concurrency: 0
-  marketing: # ✅ Changed from 'general' to 'marketing' to match queue
-    function_name_suffix: marketing-processing
-    env_vars:
-      PROCESS_TYPE: MARKETING
-      LOG_LEVEL: DEBUG
-    memory: 3000
-    ephemeral_storage: 4096
-    timeout: 300
-    sqs_queue_name: marketing  # ✅ exactly matches routing_config.yaml keys
-    handler: "file_processor.src.worker_lambdas.marketing.marketing_lambda.lambda_handler"
+    timeout: 900
+    sqs_queue_name: document-processing
+    handler: "file_processor.src.processing_lambdas.document.document_lambda.lambda_handler"
     provisioned_concurrency: 0
 
 dynamodb:

@@ -5,8 +5,8 @@ from datetime import datetime
 from typing import Optional, Generator, List, Dict, Any
 
 from dependency_injector.wiring import Provide
-
 from file_processor.model.workers_model import ProcessingContext
+
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.logging.logger import Logger
 

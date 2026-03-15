@@ -1,10 +1,10 @@
 import json
 
 from dependency_injector.wiring import inject
-from pydantic import ValidationError
-
 from file_processor.model.workers_model import SQSMessage
 from file_processor.src.processing_lambdas.container_factory import create_container
+from pydantic import ValidationError
+
 from file_processor.src.processing_lambdas.sales.container import SalesWorkerContainer
 from shared_layer.logging.logger import Logger
 

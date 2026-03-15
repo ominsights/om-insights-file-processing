@@ -98,7 +98,7 @@ class DocumentChunker:
 			else:
 				chunks.append(
 					DocumentChunk(chunk_index=0, content=section_stripped, content_length=len(section_stripped),
-						heading=heading, start_char=start_pos, end_char=end_pos, ))
+								  heading=heading, start_char=start_pos, end_char=end_pos, ))
 		
 		for i, chunk in enumerate(chunks):
 			chunk.chunk_index=i
@@ -138,7 +138,7 @@ class DocumentChunker:
 				end_char=base_offset + last_word_pos + len(words[end_word_idx - 1])
 				
 				chunks.append(DocumentChunk(chunk_index=chunk_index, content=chunk_text, content_length=len(chunk_text),
-					start_char=start_char, end_char=end_char, ))
+											start_char=start_char, end_char=end_char, ))
 				chunk_index+=1
 			
 			word_idx+=max(1, self.max_chunk_tokens - self.overlap_tokens)

@@ -8,7 +8,6 @@ dynamodb:
 # AOSS Indexes
 aoss_indexes:
   - "sales_template_v1.json"
-  - "inventory_template_v1.json"
 
 # AOSS Configuration
 aoss:

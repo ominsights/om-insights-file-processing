@@ -31,7 +31,7 @@ file_processing_stack=FileProcessingStack(app, "OmInsightsFileProcessingStack", 
 										  file_bucket=base_stack.file_bucket,
 										  worker_sqs_queues=base_stack.worker_queues,
 										  file_metadata_table=base_stack.file_metadata_table,
-										  efs_file_system=base_stack.efs_file_system, # ✅ Pass EFS File System
+										  efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
 										  efs_access_point=base_stack.efs_access_point,
 										  # ✅ Pass EFS Access Point for Lambda
 										  lambda_security_group=base_stack.lambda_security_group,

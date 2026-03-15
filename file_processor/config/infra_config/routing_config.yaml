@@ -3,25 +3,23 @@ environment: dev
 ecr_repo:
   name: om-insights-backend
   image_tag: latest
+
 queues:
+  # Sales — kept as reference example
   sales:
     name: om-insights-worker-queue-dev
     url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-sales-queue-dev
 
-  inventory:
-    name: om-insights-inventory-queue-dev
-    url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-inventory-queue-dev
-
-  marketing:
-    name: om-insights-marketing-queue-dev
-    url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-marketing-queue-dev
+  # Document processing — primary queue for the workbench architecture
+  document-processing:
+    name: om-insights-document-processing-dev
+    url: https://sqs.us-east-1.amazonaws.com/476114134948/om-insights-document-processing-dev
 
 dynamodb:
   routing_metadata:
     table_name: routing-metadata
   processing_results:
     table_name: processing-results
-
 
 lambda:
   memory_size: 512

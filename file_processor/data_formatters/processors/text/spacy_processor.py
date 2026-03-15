@@ -9,11 +9,11 @@ from typing import List, Dict, Any, Optional, Set
 import boto3
 import spacy
 from botocore.exceptions import ClientError
+from file_processor.model.workers_model import ProcessingContext
 # ✅ Keyword Metadata Extraction
 from spacy.lang.en.stop_words import STOP_WORDS as SPACY_STOPWORDS
 
 from file_processor.data_formatters.processors.text.sentiment_processor import SentimentProcessor
-from file_processor.model.workers_model import ProcessingContext
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.logging.logger import Logger
 
@@ -181,8 +181,7 @@ class SpacyProcessor:
 		patterns=[  # Example BFSI: IFSC code
 			{"label": "IFSC", "pattern": [{"REGEX": r"^[A-Z]{4}0[A-Z0-9]{6}$"}]},
 			# Example e-com or BFSI: Transaction ID
-			{"label": "TRANSACTION_ID", "pattern": [{"TEXT": {"REGEX": r"TXN\d{6,}"}}]},
-			# Add more domain patterns here
+			{"label": "TRANSACTION_ID", "pattern": [{"TEXT": {"REGEX": r"TXN\d{6,}"}}]}, # Add more domain patterns here
 		]
 		ruler.add_patterns(patterns)
 	

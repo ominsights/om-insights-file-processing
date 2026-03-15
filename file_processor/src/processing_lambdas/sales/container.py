@@ -1,12 +1,12 @@
 import os
 
 from dependency_injector import providers
-
 from file_processor.data_formatters.data_formatter import DataFormatter
+from file_processor.services.impl.worker_service_impl import WorkerServiceImpl
+
 from file_processor.data_formatters.processors.csv.csv_processor import CSVProcessor
 from file_processor.data_formatters.processors.text.spacy_processor import SpacyProcessor
 from file_processor.data_formatters.processors.text.txt_processor import TXTProcessor
-from file_processor.services.impl.worker_service_impl import WorkerServiceImpl
 from shared_layer.aws.adapters.aoss_adapter import AOSSAdapter
 from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 from shared_layer.aws.adapters.dynamodb_adapter import DynamoDBAdapter

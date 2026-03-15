@@ -34,7 +34,7 @@ class DocumentProcessingMessage(BaseModel):
 	business_id: str=Field(..., description="Business ID (used by MCP Server for search isolation)")
 	filename: str=Field(..., description="Original filename")
 	mime_type: str=Field(..., description="MIME type (application/pdf, etc.)")
-	s3_bucket: str=Field("ominsights-documents", description="S3 bucket")
+	s3_bucket: str=Field(..., description="S3 bucket (from Business Service config)")
 	s3_key: str=Field(..., description="S3 object key (from Business Service storage_key)")
 	file_size: int=Field(..., gt=0, description="File size in bytes")
 	vertical: str=Field("legal", description="User vertical: legal | ca | consulting")

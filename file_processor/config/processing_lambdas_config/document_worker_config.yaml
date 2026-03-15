@@ -1,31 +1,45 @@
-# Document Worker configuration
-# Used by DocumentContainer for document processing Lambda
+# Document Worker Configuration
+# Used by DocumentContainer — ALL values read from here, nothing hardcoded in code.
+# Follows Lesson 7: Always use YAML config as primary configuration source.
 
+# ── S3 Standard (raw files, extracted text) ──────────────────────────────────
 s3:
-  chunks_bucket: ominsights-documents
+  documents_bucket: ominsights-documents
+  region: us-east-1
 
-# LlamaParse
+# ── S3 Vectors (embeddings — Phase 1: dual-write prep) ──────────────────────
+s3_vectors:
+  bucket: ominsights-vectors
+  region: us-east-1
+  index_prefix: indexes
+  enabled: false  # Flip to true when S3 Vectors SDK is GA
+
+# ── LlamaParse (document parsing) ────────────────────────────────────────────
 llamaparse:
   api_key_param: /om-insights/llamaparse/api-key
   result_type: markdown
 
-# Bedrock Embedding
+# ── Bedrock (embeddings) ─────────────────────────────────────────────────────
 bedrock:
   model_id: amazon.titan-embed-text-v2:0
   dimensions: 1024
+  region: us-east-1
 
-# Chunking
+# ── Chunking ─────────────────────────────────────────────────────────────────
 chunking:
   strategy: header_based
   max_chunk_tokens: 500
   overlap_tokens: 50
 
-# MongoDB
+# ── MongoDB ──────────────────────────────────────────────────────────────────
 mongodb:
   uri_param: /om-insights/mongodb/uri
+  default_uri: mongodb://localhost:27017  # Override with MONGODB_URI env var
   database: ominsights
 
-# Processing limits
+# ── Processing Limits (used by Gate Service) ─────────────────────────────────
 limits:
   max_concurrent_per_user: 5
   max_file_size_mb: 50
+  storage_limit_mb: 500
+  document_limit: 100

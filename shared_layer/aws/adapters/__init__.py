@@ -19,4 +19,9 @@ try:
 except ImportError:
 	S3Adapter=None
 
-__all__=["SSMAdapter", "SQSAdapter", "DynamoDBAdapter", "S3Adapter", ]
+try:
+	from shared_layer.aws.adapters.s3_vectors_adapter import S3VectorsAdapter
+except ImportError:
+	S3VectorsAdapter=None
+
+__all__=["SSMAdapter", "SQSAdapter", "DynamoDBAdapter", "S3Adapter", "S3VectorsAdapter"]
