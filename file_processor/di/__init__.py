@@ -25,18 +25,9 @@ Architecture:
 └─────────────────────────────────────────────────────────────────────┘
 """
 
-from file_processor.di.core_infra_container import (
-    CoreInfraContainer,
-    validate_core_configuration,
-)
-from file_processor.di.document_processing_container import (
-    DocumentProcessingContainer,
-    validate_container_configuration,
-)
+from file_processor.di.core_infra_container import (CoreInfraContainer, validate_core_configuration, )
+from file_processor.di.document_processing_container import (DocumentProcessingContainer,
+															 validate_container_configuration, )
 
-__all__ = [
-    "CoreInfraContainer",
-    "DocumentProcessingContainer",
-    "validate_core_configuration",
-    "validate_container_configuration",
-]
+__all__=["CoreInfraContainer", "DocumentProcessingContainer", "validate_core_configuration",
+	"validate_container_configuration", ]

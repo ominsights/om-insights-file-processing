@@ -1,0 +1,205 @@
+# Verticals Configuration
+# ========================
+# Defines vertical-specific settings for file processing.
+# Add new verticals here - no code changes needed.
+#
+# Usage:
+#   1. Business Service sends message with `vertical` field
+#   2. Router/Worker load vertical-specific config from here
+#   3. Limits, parsing, chunking applied per vertical
+#
+# To add a new vertical:
+#   1. Add entry under `verticals:` section
+#   2. Set `enabled: true` when ready to launch
+#   3. Deploy - no code changes required
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# VERTICALS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+verticals:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # LEGAL (Primary vertical - launched)
+  # ─────────────────────────────────────────────────────────────────────────────
+  legal:
+    enabled: true
+    display_name: "Law Firms"
+    description: "Legal document processing for law firms and legal professionals"
+    
+    # Processing limits
+    limits:
+      max_file_size_mb: 100        # Legal docs can be large (contracts, briefs)
+      storage_limit_mb: 10000      # 10 GB for Pro tier
+      document_limit: 1000         # Up to 1000 documents
+      max_concurrent_per_user: 10  # Higher concurrency for bulk uploads
+    
+    # Parsing configuration
+    parsing:
+      llamaparse_mode: premium     # Best quality for legal docs
+      result_type: markdown
+      supported_formats:
+        - pdf
+        - docx
+        - doc
+        - txt
+        - rtf
+    
+    # Chunking configuration
+    chunking:
+      strategy: header_based       # Legal docs have clear sections
+      max_chunk_tokens: 500
+      overlap_tokens: 50
+    
+    # Vector storage
+    vectors:
+      index_prefix: legal          # indexes.legal.{business_id}.documents
+    
+    # Lambda overrides (optional)
+    lambda:
+      worker_memory_mb: 1024
+      worker_timeout_seconds: 300
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # CA/ACCOUNTING (Future vertical - not launched)
+  # ─────────────────────────────────────────────────────────────────────────────
+  ca:
+    enabled: false                 # Set to true when launching
+    display_name: "CA/Accounting"
+    description: "Document processing for chartered accountants and accounting firms"
+    
+    limits:
+      max_file_size_mb: 50
+      storage_limit_mb: 5000       # 5 GB
+      document_limit: 500
+      max_concurrent_per_user: 5
+    
+    parsing:
+      llamaparse_mode: standard
+      result_type: markdown
+      supported_formats:
+        - pdf
+        - xlsx
+        - xls
+        - csv
+        - docx
+    
+    chunking:
+      strategy: recursive          # Better for spreadsheet-heavy content
+      max_chunk_tokens: 300
+      overlap_tokens: 30
+    
+    vectors:
+      index_prefix: ca
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # HEALTHCARE (Future vertical - not launched)
+  # ─────────────────────────────────────────────────────────────────────────────
+  healthcare:
+    enabled: false
+    display_name: "Healthcare"
+    description: "Document processing for healthcare providers and medical practices"
+    
+    limits:
+      max_file_size_mb: 75
+      storage_limit_mb: 8000
+      document_limit: 800
+      max_concurrent_per_user: 8
+    
+    parsing:
+      llamaparse_mode: premium     # Medical docs need high accuracy
+      result_type: markdown
+      supported_formats:
+        - pdf
+        - docx
+        - txt
+    
+    chunking:
+      strategy: header_based
+      max_chunk_tokens: 400
+      overlap_tokens: 40
+    
+    vectors:
+      index_prefix: healthcare
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # CONSULTING (Future vertical - not launched)
+  # ─────────────────────────────────────────────────────────────────────────────
+  consulting:
+    enabled: false
+    display_name: "Consulting"
+    description: "Document processing for consulting firms and business advisors"
+    
+    limits:
+      max_file_size_mb: 50
+      storage_limit_mb: 5000
+      document_limit: 500
+      max_concurrent_per_user: 5
+    
+    parsing:
+      llamaparse_mode: standard
+      result_type: markdown
+      supported_formats:
+        - pdf
+        - docx
+        - pptx
+        - txt
+    
+    chunking:
+      strategy: header_based
+      max_chunk_tokens: 500
+      overlap_tokens: 50
+    
+    vectors:
+      index_prefix: consulting
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DEFAULTS
+# ═══════════════════════════════════════════════════════════════════════════════
+# Used when:
+#   - vertical field is missing from message
+#   - vertical is not found in config
+#   - vertical is disabled
+
+defaults:
+  limits:
+    max_file_size_mb: 50
+    storage_limit_mb: 500          # Free tier default
+    document_limit: 100
+    max_concurrent_per_user: 5
+  
+  parsing:
+    llamaparse_mode: standard
+    result_type: markdown
+    supported_formats:
+      - pdf
+      - docx
+      - txt
+  
+  chunking:
+    strategy: header_based
+    max_chunk_tokens: 500
+    overlap_tokens: 50
+  
+  vectors:
+    index_prefix: default
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# SUBSCRIPTION TIERS (Cross-vertical limits)
+# ═══════════════════════════════════════════════════════════════════════════════
+# These override vertical limits based on subscription tier
+
+subscription_tiers:
+  free:
+    storage_limit_mb: 500
+    document_limit: 50
+    max_concurrent_per_user: 2
+  
+  pro:
+    storage_limit_mb: 10000        # 10 GB
+    document_limit: 1000
+    max_concurrent_per_user: 10
+  
+  enterprise:
+    storage_limit_mb: 100000       # 100 GB
+    document_limit: 10000
+    max_concurrent_per_user: 50

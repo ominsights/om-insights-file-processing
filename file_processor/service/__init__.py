@@ -8,4 +8,4 @@ the document processing pipeline.
 
 from file_processor.service.document_processing_service import DocumentProcessingService
 
-__all__ = ["DocumentProcessingService"]
+__all__=["DocumentProcessingService"]

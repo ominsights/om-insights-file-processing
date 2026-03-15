@@ -1,5 +1,9 @@
 # file_processor/services/vector_store/__init__.py
-"""Vector store abstraction layer for embedding storage backends."""
-from file_processor.services.vector_store.vector_store_interface import VectorStoreInterface
+"""Vector store implementations for embedding storage backends."""
+from file_processor.services.vector_store.mongodb_vector_store import MongoDBVectorStore
 
-__all__=["VectorStoreInterface"]
+# VectorStoreProtocol and S3VectorsStore are in shared_layer
+# from shared_layer.repository import VectorStoreProtocol
+# from shared_layer.aws.adapters import S3VectorsStore
+
+__all__ = ["MongoDBVectorStore"]

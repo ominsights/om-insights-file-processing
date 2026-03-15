@@ -41,8 +41,8 @@ class DocumentProcessor:
 	"""
 	
 	def __init__(self, parser: ParserInterface, chunker: DocumentChunker, bedrock_adapter: BedrockEmbeddingAdapter,
-			s3_adapter: S3Adapter, mongo_client, vector_stores: Optional[List[VectorStoreInterface]] = None,
-			config: Optional[dict] = None, ):
+				 s3_adapter: S3Adapter, mongo_client, vector_stores: Optional[List[VectorStoreInterface]] = None,
+				 config: Optional[dict] = None, ):
 		self.parser=parser
 		self.chunker=chunker
 		self.bedrock_adapter=bedrock_adapter
@@ -103,13 +103,13 @@ class DocumentProcessor:
 						chunks_count=len(chunks))
 			
 			return DocumentProcessingResult(document_id=doc_id, user_id=context.user_id, filename=context.filename,
-				chunks_count=len(chunks), status="completed", )
+											chunks_count=len(chunks), status="completed", )
 		
 		except Exception as e:
 			logger.error("Pipeline failed", component="DocumentProcessor", document_id=doc_id, error=str(e))
 			self._update_status(context, "failed", error=str(e))
 			return DocumentProcessingResult(document_id=doc_id, user_id=context.user_id, filename=context.filename,
-				chunks_count=0, status="failed", error_message=str(e), )
+											chunks_count=0, status="failed", error_message=str(e), )
 	
 	# ── Pipeline Steps ──────────────────────────────────────────────────────
 	
@@ -167,11 +167,14 @@ class DocumentProcessor:
 		vectors=[]
 		for chunk in chunks:
 			vectors.append({"id": f"chunk_{ctx.document_id}_{chunk.chunk_index:04d}", "vector": chunk.embedding or [],
-				"metadata": {"document_id": ctx.document_id, "user_id": ctx.user_id, "business_id": ctx.business_id,
-					"chunk_index": chunk.chunk_index, "content": chunk.content, "content_length": chunk.content_length,
-					"start_char": chunk.start_char, "end_char": chunk.end_char, "page_number": chunk.page_number,
-					"heading": chunk.heading, "embedding_model": self.embedding_model_id, "filename": ctx.filename,
-					"document_type": (ctx.metadata or {}).get("document_type"), "vertical": ctx.vertical, }, })
+							"metadata": {"document_id": ctx.document_id, "user_id": ctx.user_id,
+										 "business_id": ctx.business_id, "chunk_index": chunk.chunk_index,
+										 "content": chunk.content, "content_length": chunk.content_length,
+										 "start_char": chunk.start_char, "end_char": chunk.end_char,
+										 "page_number": chunk.page_number, "heading": chunk.heading,
+										 "embedding_model": self.embedding_model_id, "filename": ctx.filename,
+										 "document_type": (ctx.metadata or {}).get("document_type"),
+										 "vertical": ctx.vertical, }, })
 		
 		# Index name: {business_id}/documents (per ARCHITECTURE.md)
 		index_name=f"{ctx.business_id}/documents"
@@ -198,10 +201,10 @@ class DocumentProcessor:
 		
 		# Processing metadata
 		metadata={"document_id": ctx.document_id, "user_id": ctx.user_id, "business_id": ctx.business_id,
-			"filename": ctx.filename, "vertical": ctx.vertical, "chunks_count": len(chunks),
-			"embedding_model": self.embedding_model_id, "processed_at": datetime.utcnow().isoformat() + "Z", }
+				  "filename": ctx.filename, "vertical": ctx.vertical, "chunks_count": len(chunks),
+				  "embedding_model": self.embedding_model_id, "processed_at": datetime.utcnow().isoformat() + "Z", }
 		self.s3_adapter.put_object(self.documents_bucket, f"{s3_prefix}metadata.json",
-			json.dumps(metadata).encode("utf-8"), )
+								   json.dumps(metadata).encode("utf-8"), )
 		
 		logger.info("[Step 6/7] Reference files written to S3", component="DocumentProcessor",
 					document_id=ctx.document_id, s3_prefix=s3_prefix)
@@ -209,7 +212,7 @@ class DocumentProcessor:
 	# ── Status Updates ──────────────────────────────────────────────────────
 	
 	def _update_status(self, ctx: DocumentProcessingContext, status: str, chunks_count: int = 0,
-			error: Optional[str] = None, ):
+					   error: Optional[str] = None, ):
 		"""Update document status in MongoDB (matches Business Service 'status' field)."""
 		update_fields: dict[str, Any]={"status": status, "updated_at": datetime.utcnow().isoformat(), }
 		if status=="completed":
@@ -226,7 +229,7 @@ class DocumentProcessor:
 		logger.warning("Pipeline issue", component="DocumentProcessor", document_id=ctx.document_id, reason=reason)
 		self._update_status(ctx, "failed", error=reason)
 		return DocumentProcessingResult(document_id=ctx.document_id, user_id=ctx.user_id, filename=ctx.filename,
-			chunks_count=0, status="failed", error_message=reason, )
+										chunks_count=0, status="failed", error_message=reason, )
 	
 	# ── Config Helper ───────────────────────────────────────────────────────
 	

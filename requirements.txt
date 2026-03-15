@@ -6,14 +6,11 @@ constructs>=10.0.0,<11.0.0
 boto3>=1.24.0
 botocore>=1.29.0
 aws-lambda-powertools~=3.7.0
-requests-aws4auth==1.1.1
 
 # ---------------------------
 # Core Utilities
 # ---------------------------
-requests>=2.32.0
 pydantic~=2.11.3
-pytest~=8.3.4
 PyYAML~=6.0.2
 dependency-injector~=4.46.0
 fastapi~=0.115.12
@@ -21,43 +18,23 @@ mangum~=0.19.0
 starlette~=0.46.2
 certifi>=2024.0.0
 urllib3~=2.6.3
+requests>=2.32.0
 
 # ---------------------------
-# Data Processing & Fuzzy Matching
-# ---------------------------
-numpy>=1.23.2,<1.27
-pandas~=2.2.3
-scikit-learn~=1.6.1
-sentence-transformers~=3.4.1
-fuzzywuzzy~=0.18.0
-python-Levenshtein~=0.25.1
-
-# ---------------------------
-# NLP and Text Preprocessing
-# ---------------------------
-beautifulsoup4~=4.12.3
-lxml~=5.4.0
-html5lib~=1.1
-langdetect~=1.0.9
-textblob~=0.17.1
-symspellpy~=6.7.7
-inflect~=6.0.2
-regex~=2024.4.28
-chardet~=5.2.0
-word2number==1.1
-
-# ---------------------------
-# Spacy for Named Entity Recognition (NER)
-# ---------------------------
-spacy~=3.7.2
-spacy-lookups-data~=1.0.5
-
-# ---------------------------
-# Document Parsing (PDF, DOCX, etc.)
+# Document Parsing
 # ---------------------------
 llama-parse~=0.6.4
 PyMuPDF~=1.25.5
 python-docx~=1.1.2
+beautifulsoup4~=4.12.3
+lxml~=5.4.0
+
+# ---------------------------
+# LlamaIndex (RAG Framework)
+# ---------------------------
+llama-index-core~=0.12.0
+llama-index-embeddings-bedrock~=0.4.0
+tiktoken~=0.9.0
 
 # ---------------------------
 # Database & Caching
@@ -66,11 +43,6 @@ pymongo~=4.16.0
 redis~=5.3.0
 
 # ---------------------------
-# Observability
+# Testing (dev only)
 # ---------------------------
-langfuse~=2.60.4
-
-# ---------------------------
-# ML / Transformers (inference only)
-# ---------------------------
-transformers~=4.57.6
+pytest~=8.3.4

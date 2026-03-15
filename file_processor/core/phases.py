@@ -1,219 +1,184 @@
 # file_processor/core/phases.py
 """
-Pipeline Phase Protocols for Document Processing.
+Processing Phase Protocols for Document Pipeline.
 
-The document processing pipeline is organized into discrete phases:
+Follows Context Engine's PRE-LLM / LLM / POST-LLM pattern.
+For File Processing, we have:
+  - GatePhase: Validation before processing
+  - ProcessPhase: Parse → Chunk → Embed → Store
+  - PostProcessPhase: Status updates, notifications
 
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         DOCUMENT PROCESSING PHASES                           │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                              │
-│  GATE PHASE          PARSE PHASE         CHUNK PHASE                        │
-│  ┌─────────────┐     ┌─────────────┐     ┌─────────────┐                   │
-│  │ Validate    │────▶│ Download S3 │────▶│ Split text  │                   │
-│  │ Dedupe      │     │ Parse doc   │     │ into chunks │                   │
-│  │ Rate limit  │     │ → Markdown  │     │             │                   │
-│  └─────────────┘     └─────────────┘     └──────┬──────┘                   │
-│                                                 │                           │
-│  UPDATE PHASE        STORE PHASE         EMBED PHASE                        │
-│  ┌─────────────┐     ┌─────────────┐     ┌──────▼──────┐                   │
-│  │ MongoDB     │◀────│ MongoDB     │◀────│ Bedrock     │                   │
-│  │ status=done │     │ S3 Vectors  │     │ Titan v2    │                   │
-│  └─────────────┘     └─────────────┘     └─────────────┘                   │
-│                                                                              │
-└─────────────────────────────────────────────────────────────────────────────┘
-
-Each phase:
-- Has a single responsibility
-- Returns a typed result
-- Can be tested independently
-- Logs its own metrics
+Architecture:
+┌─────────────────────────────────────────────────────────────────────┐
+│  GATE PHASE (Router Lambda)                                         │
+│  ├── Validate message format                                        │
+│  ├── Check duplicates (MongoDB)                                     │
+│  ├── Check storage/document limits                                  │
+│  ├── Verify S3 file exists                                          │
+│  └── Check rate limits                                              │
+├─────────────────────────────────────────────────────────────────────┤
+│  PROCESS PHASE (Worker Lambda)                                      │
+│  ├── Download from S3                                               │
+│  ├── Parse (LlamaParse → BasicText fallback)                        │
+│  ├── Chunk (LlamaIndex header-based → recursive fallback)           │
+│  ├── Embed (Bedrock Titan v2)                                       │
+│  └── Store (MongoDB + S3 Vectors dual-write)                        │
+├─────────────────────────────────────────────────────────────────────┤
+│  POST-PROCESS PHASE (async, non-blocking)                           │
+│  ├── Update document status in MongoDB                              │
+│  ├── Write reference files to S3                                    │
+│  └── (Future) Send notifications                                    │
+└─────────────────────────────────────────────────────────────────────┘
 """
 
-from typing import Protocol, List, Dict, Any, Optional, runtime_checkable
 from dataclasses import dataclass
+from typing import Protocol, runtime_checkable, List
 
-from file_processor.model.document_models import (
-    DocumentProcessingContext,
-    DocumentProcessingMessage,
-    DocumentChunk,
-    GateResult,
-)
+from file_processor.model.document_models import (DocumentProcessingMessage, DocumentProcessingContext,
+												  DocumentProcessingResult, DocumentChunk, GateResult, )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# PHASE RESULT MODELS
+# PHASE RESULT DATACLASSES
 # ═══════════════════════════════════════════════════════════════════════════
 
 @dataclass
 class ParsePhaseResult:
-    """Result from the parse phase."""
-    document_id: str
-    parsed_text: str
-    char_count: int
-    parse_time_ms: float
-    parser_used: str  # "llamaparse" or "basic"
+	"""Result of the parse phase."""
+	document_id: str
+	parsed_text: str
+	char_count: int
+	parse_time_ms: float
+	parser_used: str
 
 
 @dataclass
 class ChunkPhaseResult:
-    """Result from the chunk phase."""
-    document_id: str
-    chunks: List[DocumentChunk]
-    chunk_count: int
-    chunk_time_ms: float
-    strategy_used: str  # "header_based" or "recursive"
+	"""Result of the chunk phase."""
+	document_id: str
+	chunks: List[DocumentChunk]
+	chunk_count: int
+	chunk_time_ms: float
+	strategy_used: str
 
 
 @dataclass
 class EmbedPhaseResult:
-    """Result from the embed phase."""
-    document_id: str
-    chunks: List[DocumentChunk]  # Now with embeddings
-    embed_time_ms: float
-    model_used: str
-    dimensions: int
+	"""Result of the embed phase."""
+	document_id: str
+	chunks: List[DocumentChunk]  # Chunks with embeddings attached
+	embed_time_ms: float
+	model_used: str
+	dimensions: int
 
 
 @dataclass
 class StorePhaseResult:
-    """Result from the store phase."""
-    document_id: str
-    vectors_stored: int
-    stores_written: List[str]  # ["mongodb", "s3_vectors"]
-    store_time_ms: float
+	"""Result of the store phase."""
+	document_id: str
+	vectors_stored: int
+	stores_written: List[str]  # Names of stores that succeeded
+	store_time_ms: float
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# PHASE PROTOCOLS
+# GATE PHASE PROTOCOL
 # ═══════════════════════════════════════════════════════════════════════════
 
 @runtime_checkable
 class GatePhaseProtocol(Protocol):
-    """Gate phase - validates requests before processing."""
+	"""
+	Gate phase validates requests before processing.
+	
+	Runs in Router Lambda (fast, cheap, stateless).
+	Returns GateResult with action: process | skip | reject | requeue
+	"""
+	
+	def execute(self, message: DocumentProcessingMessage) -> GateResult:
+		"""
+		Validate a document processing request.
+		
+		Args:
+			message: SQS message from Business Service
+			
+		Returns:
+			GateResult with action and reason
+		"""
+		...
 
-    def execute(self, message: DocumentProcessingMessage) -> GateResult:
-        """Execute gate validation.
-        
-        Checks:
-        - Duplicate detection (already processing/completed)
-        - Storage limits (user quota)
-        - File existence (S3)
-        - Rate limiting (concurrent processing cap)
-        
-        Args:
-            message: SQS message from Business Service.
-            
-        Returns:
-            GateResult with action and reason.
-        """
-        ...
 
-
-@runtime_checkable
-class ParsePhaseProtocol(Protocol):
-    """Parse phase - downloads and parses document."""
-
-    def execute(self, context: DocumentProcessingContext) -> ParsePhaseResult:
-        """Execute parse phase.
-        
-        Steps:
-        1. Download raw file from S3
-        2. Parse to clean Markdown (LlamaParse or fallback)
-        
-        Args:
-            context: Document processing context.
-            
-        Returns:
-            ParsePhaseResult with parsed text.
-            
-        Raises:
-            ParsingError: If parsing fails.
-        """
-        ...
-
+# ═══════════════════════════════════════════════════════════════════════════
+# PROCESS PHASE PROTOCOL
+# ═══════════════════════════════════════════════════════════════════════════
 
 @runtime_checkable
-class ChunkPhaseProtocol(Protocol):
-    """Chunk phase - splits text into chunks."""
+class ProcessPhaseProtocol(Protocol):
+	"""
+	Process phase runs the main pipeline.
+	
+	Runs in Worker Lambda (heavy processing).
+	Steps: Download → Parse → Chunk → Embed → Store
+	"""
+	
+	def execute(self, context: DocumentProcessingContext) -> DocumentProcessingResult:
+		"""
+		Run the full document processing pipeline.
+		
+		Args:
+			context: Processing context with all metadata
+			
+		Returns:
+			DocumentProcessingResult with status and chunks_count
+		"""
+		...
 
-    def execute(
-        self,
-        context: DocumentProcessingContext,
-        parsed_text: str,
-    ) -> ChunkPhaseResult:
-        """Execute chunk phase.
-        
-        Steps:
-        1. Try header-based chunking (## splits)
-        2. Fall back to recursive if no headers
-        
-        Args:
-            context: Document processing context.
-            parsed_text: Clean text from parse phase.
-            
-        Returns:
-            ChunkPhaseResult with chunks.
-            
-        Raises:
-            ChunkingError: If chunking fails.
-        """
-        ...
 
+# ═══════════════════════════════════════════════════════════════════════════
+# POST-PROCESS PHASE PROTOCOL
+# ═══════════════════════════════════════════════════════════════════════════
 
 @runtime_checkable
-class EmbedPhaseProtocol(Protocol):
-    """Embed phase - generates embeddings for chunks."""
+class PostProcessPhaseProtocol(Protocol):
+	"""
+	Post-process phase handles cleanup and notifications.
+	
+	Runs async (fire-and-forget) after main processing.
+	"""
+	
+	def execute(self, context: DocumentProcessingContext, result: DocumentProcessingResult, chunks: List[DocumentChunk],
+			parsed_text: str, ) -> None:
+		"""
+		Run post-processing tasks.
+		
+		Args:
+			context: Processing context
+			result: Processing result
+			chunks: Generated chunks
+			parsed_text: Extracted text
+		"""
+		...
 
-    def execute(
-        self,
-        context: DocumentProcessingContext,
-        chunks: List[DocumentChunk],
-    ) -> EmbedPhaseResult:
-        """Execute embed phase.
-        
-        Steps:
-        1. Batch chunks for efficiency
-        2. Call Bedrock Titan v2 for embeddings
-        3. Attach embeddings to chunks
-        
-        Args:
-            context: Document processing context.
-            chunks: Chunks from chunk phase.
-            
-        Returns:
-            EmbedPhaseResult with embedded chunks.
-            
-        Raises:
-            EmbeddingError: If embedding fails.
-        """
-        ...
 
+# ═══════════════════════════════════════════════════════════════════════════
+# PIPELINE ORCHESTRATOR PROTOCOL
+# ═══════════════════════════════════════════════════════════════════════════
 
 @runtime_checkable
-class StorePhaseProtocol(Protocol):
-    """Store phase - writes to vector stores."""
-
-    def execute(
-        self,
-        context: DocumentProcessingContext,
-        chunks: List[DocumentChunk],
-    ) -> StorePhaseResult:
-        """Execute store phase.
-        
-        Steps:
-        1. Build vector documents
-        2. Write to all configured stores (dual-write)
-        3. Write reference files to S3
-        
-        Args:
-            context: Document processing context.
-            chunks: Embedded chunks from embed phase.
-            
-        Returns:
-            StorePhaseResult with storage info.
-            
-        Raises:
-            VectorStoreError: If storage fails.
-        """
-        ...
+class PipelineOrchestratorProtocol(Protocol):
+	"""
+	Orchestrates the full pipeline across phases.
+	
+	Coordinates Gate → Process → PostProcess flow.
+	"""
+	
+	def run(self, message: DocumentProcessingMessage) -> DocumentProcessingResult:
+		"""
+		Run the complete pipeline.
+		
+		Args:
+			message: SQS message from Business Service
+			
+		Returns:
+			DocumentProcessingResult
+		"""
+		...

@@ -7,35 +7,13 @@ Contains:
 - phases.py: Pipeline phase protocols (Gate, Parse, Chunk, Embed, Store)
 """
 
-from file_processor.core.interfaces import (
-    ParserProtocol,
-    ChunkerProtocol,
-    EmbedderProtocol,
-    VectorStoreProtocol,
-    GateProtocol,
-    DocumentProcessorProtocol,
-)
+from file_processor.core.interfaces import (ParserProtocol, ChunkerProtocol, EmbedderProtocol, VectorStoreProtocol,
+											GateProtocol, DocumentProcessorProtocol, )
 
-from file_processor.core.phases import (
-    GatePhaseProtocol,
-    ParsePhaseProtocol,
-    ChunkPhaseProtocol,
-    EmbedPhaseProtocol,
-    StorePhaseProtocol,
-)
+from file_processor.core.phases import (GatePhaseProtocol, ParsePhaseProtocol, ChunkPhaseProtocol, EmbedPhaseProtocol,
+										StorePhaseProtocol, )
 
-__all__ = [
-    # Interfaces
-    "ParserProtocol",
-    "ChunkerProtocol",
-    "EmbedderProtocol",
-    "VectorStoreProtocol",
-    "GateProtocol",
-    "DocumentProcessorProtocol",
-    # Phases
-    "GatePhaseProtocol",
-    "ParsePhaseProtocol",
-    "ChunkPhaseProtocol",
-    "EmbedPhaseProtocol",
-    "StorePhaseProtocol",
-]
+__all__=[# Interfaces
+	"ParserProtocol", "ChunkerProtocol", "EmbedderProtocol", "VectorStoreProtocol", "GateProtocol",
+	"DocumentProcessorProtocol", # Phases
+	"GatePhaseProtocol", "ParsePhaseProtocol", "ChunkPhaseProtocol", "EmbedPhaseProtocol", "StorePhaseProtocol", ]

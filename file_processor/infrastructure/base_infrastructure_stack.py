@@ -237,6 +237,17 @@ class BaseInfrastructureStack(Stack):
 										 ], resources=["*"],  # You can later restrict this to specific collection ARNs
 								effect=iam.Effect.ALLOW))
 		
+		# ✅ S3 Vectors permissions for vector storage (Phase 1 dual-write)
+		# S3 Vectors uses a separate service namespace: s3vectors
+		lambda_role.add_to_policy(iam.PolicyStatement(actions=[# Vector bucket operations
+			"s3vectors:CreateVectorBucket", "s3vectors:DeleteVectorBucket", "s3vectors:GetVectorBucket",
+			"s3vectors:ListVectorBuckets", # Vector index operations
+			"s3vectors:CreateVectorIndex", "s3vectors:DeleteVectorIndex", "s3vectors:GetVectorIndex",
+			"s3vectors:ListVectorIndexes", # Vector operations
+			"s3vectors:PutVectors", "s3vectors:GetVectors", "s3vectors:DeleteVectors", "s3vectors:ListVectors",
+			"s3vectors:QueryVectors", ], resources=["*"],  # Can be restricted to specific vector bucket ARNs
+			effect=iam.Effect.ALLOW))
+		
 		return lambda_role
 	
 	def _create_or_reuse_dynamodb_table(self) -> dynamodb.ITable:

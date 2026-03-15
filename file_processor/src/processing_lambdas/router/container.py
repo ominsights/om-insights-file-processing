@@ -1,0 +1,110 @@
+# file_processor/src/processing_lambdas/router/container.py
+"""
+Router Lambda DI Container.
+
+Lightweight container for gate validation only.
+Does NOT include heavy processing components (parser, chunker, embedder).
+
+Responsibilities:
+  - Gate Service (validates requests — duplicates, limits, rate)
+  - SQS Client (sends validated messages to Worker queue)
+  - MongoDB Client (for duplicate/limit checks)
+  - S3 Adapter (for file existence checks)
+
+ALL values come from document_router_config.yaml — nothing hardcoded (Lesson 7).
+Follows Context Engine DI patterns (Lesson 3).
+"""
+import os
+
+from dependency_injector import containers, providers
+
+from file_processor.exceptions import ConfigurationError
+from file_processor.services.impl.document_gate_service import DocumentGateService
+from shared_layer.aws.adapters.s3_adapter import S3Adapter
+from shared_layer.core_container import CoreContainer
+from shared_layer.logging import StructuredLogger
+
+logger=StructuredLogger.get_logger("router-container")
+
+# ── Config path ────────────────────────────────────────────────────────────
+_CONFIG_PATH=os.path.join(os.path.dirname(__file__), '..', '..', '..', 'config', 'processing_lambdas_config',
+	'document_router_config.yaml')
+
+
+def _create_mongo_client(config):
+	"""Create MongoDB client from config.
+	
+	Priority:
+	  1. MONGODB_URI environment variable
+	  2. config mongodb.default_uri
+	"""
+	import pymongo
+	uri=os.environ.get("MONGODB_URI", config.get("mongodb", {}).get("default_uri", "mongodb://localhost:27017"), )
+	logger.info("Connecting to MongoDB", component="RouterContainer",
+		uri_source="env" if os.environ.get("MONGODB_URI") else "config")
+	return pymongo.MongoClient(uri)
+
+
+def _create_sqs_client():
+	"""Create SQS client for sending messages to Worker queue."""
+	import boto3
+	return boto3.client("sqs", region_name=os.environ.get("AWS_REGION", "us-east-1"))
+
+
+class RouterContainer(CoreContainer):
+	"""
+	Router Lambda DI Container.
+	
+	Lightweight container for gate validation:
+	- MongoDB client (duplicate/limit checks)
+	- S3 adapter (file existence)
+	- Gate service (validation logic)
+	- SQS client (forward to Worker queue)
+	
+	Does NOT include:
+	- Parser (heavy, not needed for validation)
+	- Chunker (heavy, not needed for validation)
+	- Embedder (heavy, not needed for validation)
+	- Vector stores (not needed for validation)
+	"""
+	
+	wiring_config=containers.WiringConfiguration(modules=["file_processor.src.processing_lambdas.router.handler"])
+	
+	# ── Config ──────────────────────────────────────────────────────────────
+	
+	router_config=providers.Configuration()
+	router_config.from_yaml(_CONFIG_PATH)
+	
+	# ── S3 Adapter (for file existence checks) ──────────────────────────────
+	
+	s3_adapter=providers.Singleton(S3Adapter, config=router_config, )
+	
+	# ── MongoDB Client ──────────────────────────────────────────────────────
+	
+	mongo_client=providers.Singleton(_create_mongo_client, config=router_config, )
+	
+	# ── SQS Client (for forwarding to Worker queue) ─────────────────────────
+	
+	sqs_client=providers.Singleton(_create_sqs_client)
+	
+	# ── Gate Service ────────────────────────────────────────────────────────
+	
+	gate_service=providers.Factory(DocumentGateService, mongo_client=mongo_client, s3_adapter=s3_adapter,
+		config=router_config, )
+
+
+def validate_router_configuration(container: RouterContainer) -> None:
+	"""Validate Router container configuration."""
+	try:
+		# Check required config values
+		worker_queue_url=container.router_config.sqs.worker_queue_url()
+		if not worker_queue_url:
+			raise ConfigurationError(message="Worker queue URL is required",
+				details={"config_key": "sqs.worker_queue_url"}, )
+		
+		logger.info("Router configuration validated successfully")
+	except ConfigurationError:
+		raise
+	except Exception as e:
+		raise ConfigurationError(message=f"Router configuration validation failed: {e}", details={"error": str(e)},
+			cause=e, )
