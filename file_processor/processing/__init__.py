@@ -1,16 +1,17 @@
 # file_processor/processing/__init__.py
 """
-Processing Domain - Worker pipeline components.
+Processing Domain — Pipeline orchestrator.
 
-This module contains the heavy processing pipeline:
-- Parser: Extract text from documents (LlamaParse, BasicText)
-- Chunker: Split text into semantic chunks
-- Pipeline: DocumentProcessor (orchestrates full pipeline)
+The DocumentProcessor orchestrates the full RAG pipeline:
+  Download → Parse → Chunk → Embed → Store → Update
 
-Note: Lambda handler moved to file_processor/src/worker_handler.py
+Parser and chunker implementations live in their own domain folders:
+  - file_processor.parsing   → LlamaParseParser, BasicTextParser
+  - file_processor.chunking  → DocumentChunker
+  - file_processor.embedding → BedrockEmbeddingAdapter
+
+Lambda handler lives in file_processor/src/worker_handler.py
 """
-from file_processor.processing.chunker import DocumentChunker
-from file_processor.processing.parser import ParserInterface, LlamaParseParser, BasicTextParser
 from file_processor.processing.pipeline import DocumentProcessor
 
-__all__=["ParserInterface", "LlamaParseParser", "BasicTextParser", "DocumentChunker", "DocumentProcessor", ]
+__all__=["DocumentProcessor", ]

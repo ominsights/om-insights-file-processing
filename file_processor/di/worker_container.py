@@ -23,8 +23,8 @@ from dependency_injector import containers, providers
 
 from file_processor.config.vertical_loader import VerticalConfigLoader
 from file_processor.exceptions import ConfigurationError
-from file_processor.processing.chunker import DocumentChunker
-from file_processor.processing.parser import LlamaParseParser, BasicTextParser
+from file_processor.chunking import DocumentChunker
+from file_processor.parsing import LlamaParseParser, BasicTextParser
 from file_processor.processing.pipeline import DocumentProcessor
 from file_processor.services.worker_service import WorkerService
 from file_processor.storage.mongodb_store import MongoDBVectorStore

@@ -1,6 +1,6 @@
 # file_processor/ingestion/gate.py
 """
-Document Gate - validates and gates document processing requests.
+Document Gate — validates and gates document processing requests.
 
 Every document processing message goes through this gate before reaching the worker.
 
@@ -11,10 +11,12 @@ Checks:
 4. Rate limiting — too many concurrent processing tasks?
 
 Limits are loaded from verticals_config.yaml based on the message's vertical field.
+Implements GateProtocol from core/interfaces.py.
 """
 from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 
+from file_processor.core.gate_protocol import GateProtocol
 from file_processor.models.document import DocumentProcessingMessage, GateResult
 from shared_layer.logging import StructuredLogger
 
@@ -24,7 +26,7 @@ if TYPE_CHECKING:
 logger=StructuredLogger.get_logger("document-gate")
 
 
-class DocumentGate:
+class DocumentGate(GateProtocol):
 	"""
 	Validation gate for document processing requests.
 	

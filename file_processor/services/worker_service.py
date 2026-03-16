@@ -17,7 +17,7 @@ from typing import Any, Dict
 
 from pydantic import ValidationError
 
-from file_processor.core.interfaces import DocumentProcessorProtocol
+from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.exceptions import (ParsingError, ChunkingError, EmbeddingError, VectorStoreError,
 									   FileProcessorException, )
 from file_processor.models.document import (DocumentProcessingMessage, DocumentProcessingContext, )

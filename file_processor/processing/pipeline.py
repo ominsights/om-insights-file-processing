@@ -2,31 +2,19 @@
 """
 Document Processor — Core RAG Pipeline.
 
-This is the heart of the file processor. It takes a raw document from S3
-and produces embedded chunks stored via VectorStoreProtocol backends.
-
-Pipeline:
-  Step 1: Download raw file from S3 (uploaded by Business Service)
-  Step 2: Parse → clean Markdown text (LlamaParse or BasicText fallback)
-  Step 3: Chunk into sections (header-based with recursive fallback)
-  Step 4: Embed each chunk with Bedrock Titan v2 (1024-dim vectors)
-  Step 5: Write to all vector stores (MongoDB primary, S3 Vectors Phase 1 stub)
-  Step 6: Write extracted text + metadata to S3 (reference copy)
-  Step 7: Update MongoDB document status to "completed"
-
-All config values (DB name, S3 bucket, embedding model) come from
-document_worker_config.yaml — nothing is hardcoded (Lesson 7).
-
-Vertical-specific settings (vector index prefix) come from verticals_config.yaml.
+Pipeline: Download → Parse → Chunk → Embed → Store → Update.
+Implements DocumentProcessorProtocol from core/interfaces.py.
+Uses protocol type hints for all dependencies (dependency inversion).
 """
 import json
 from datetime import datetime
 from typing import List, Any, Optional, TYPE_CHECKING
 
+from file_processor.core.parser_protocol import ParserProtocol
+from file_processor.core.chunker_protocol import ChunkerProtocol
+from file_processor.core.embedder_protocol import EmbedderProtocol
+from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
-from file_processor.processing.chunker import DocumentChunker
-from file_processor.processing.parser import ParserInterface
-from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.logging import StructuredLogger
 from shared_layer.repository import VectorStoreProtocol
@@ -37,17 +25,14 @@ if TYPE_CHECKING:
 logger=StructuredLogger.get_logger("document-processor")
 
 
-class DocumentProcessor:
-	"""
-	Processes uploaded documents into embedded chunks for RAG.
+class DocumentProcessor(DocumentProcessorProtocol):
+	"""Processes uploaded documents into embedded chunks for RAG.
 
 	Writes to all configured vector stores (dual-write for migration).
-	Per ARCHITECTURE.md Phase 1: MongoDB primary + S3 Vectors stub.
-
 	Uses vertical-specific vector index prefix from verticals_config.yaml.
 	"""
 	
-	def __init__(self, parser: ParserInterface, chunker: DocumentChunker, bedrock_adapter: BedrockEmbeddingAdapter,
+	def __init__(self, parser: ParserProtocol, chunker: ChunkerProtocol, bedrock_adapter: EmbedderProtocol,
 				 s3_adapter: S3Adapter, mongo_client, vector_stores: Optional[List[VectorStoreProtocol]] = None,
 				 config: Optional[dict] = None, vertical_loader: "VerticalConfigLoader" = None, ):
 		self.parser=parser

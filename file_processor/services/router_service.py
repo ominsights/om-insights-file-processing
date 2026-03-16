@@ -17,7 +17,7 @@ from typing import Any, Dict
 
 from pydantic import ValidationError
 
-from file_processor.core.interfaces import GateProtocol
+from file_processor.core.gate_protocol import GateProtocol
 from file_processor.exceptions import GateValidationError
 from file_processor.models.document import DocumentProcessingMessage, GateResult
 from shared_layer.logging import StructuredLogger

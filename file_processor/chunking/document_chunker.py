@@ -1,23 +1,21 @@
-# file_processor/processing/chunker.py
+# file_processor/chunking/document_chunker.py
 """
-Document Chunker - Split text into RAG-ready chunks.
+Document Chunker — Split text into RAG-ready chunks.
 
 Primary: Header-based chunking (splits Markdown by ## headers)
 Fallback: Recursive character splitting (for headerless documents)
-
-Each chunk tracks start_char/end_char positions to match
-Business Service's DocumentChunk model schema.
 """
 import re
 from typing import List
 
+from file_processor.core.chunker_protocol import ChunkerProtocol
 from file_processor.models.document import DocumentChunk
 from shared_layer.logging import StructuredLogger
 
 logger=StructuredLogger.get_logger("document-chunker")
 
 
-class DocumentChunker:
+class DocumentChunker(ChunkerProtocol):
 	"""Chunks parsed document text into RAG-ready pieces."""
 	
 	def __init__(self, max_chunk_tokens: int = 500, overlap_tokens: int = 50, strategy: str = "header_based", ):
@@ -32,15 +30,8 @@ class DocumentChunker:
 		self.strategy=strategy
 	
 	def chunk(self, text: str) -> List[DocumentChunk]:
-		"""
-		Chunk document text into DocumentChunk objects.
+		"""Chunk document text into DocumentChunk objects.
 		Uses header-based splitting first; falls back to recursive if no headers found.
-
-		Args:
-			text: Clean text/Markdown from parser.
-
-		Returns:
-			List of DocumentChunk objects with start_char/end_char positions.
 		"""
 		if not text or not text.strip():
 			logger.warning("Empty text provided to chunker", component="DocumentChunker")
