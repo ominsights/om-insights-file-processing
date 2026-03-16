@@ -123,7 +123,8 @@ class RouterService:
 		"""Forward validated message to Worker SQS queue."""
 		try:
 			self.sqs_client.send_message(QueueUrl=self.worker_queue_url, MessageBody=message.model_dump_json(),
-				MessageGroupId=message.business_id, MessageDeduplicationId=f"{message.document_id}_{message.action}", )
+										 MessageGroupId=message.business_id,
+										 MessageDeduplicationId=f"{message.document_id}_{message.action}", )
 			logger.info("Forwarded to Worker queue", component="RouterService", document_id=message.document_id)
 			return {"document_id": message.document_id, "status": "forwarded"}
 		

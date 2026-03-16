@@ -37,6 +37,15 @@ verticals:
     parsing:
       llamaparse_mode: premium     # Best quality for legal docs
       result_type: markdown
+      parsing_instruction: >
+        This is a legal document such as a contract, court filing, legal brief,
+        or corporate agreement. Follow these rules strictly:
+        1. Preserve all section and clause numbering exactly (e.g. Section 3.2(a)).
+        2. Keep party names, defined terms, and capitalized legal terms unchanged.
+        3. Extract tables of contents as structured Markdown lists.
+        4. Preserve signature blocks, exhibit references, and schedules as sections.
+        5. Do not summarize or omit any clauses — extract the complete text.
+        6. Format headings using Markdown ## headers for major sections.
       supported_formats:
         - pdf
         - docx

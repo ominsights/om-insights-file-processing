@@ -21,9 +21,9 @@ import os
 
 from dependency_injector import containers, providers
 
+from file_processor.chunking import DocumentChunker
 from file_processor.config.vertical_loader import VerticalConfigLoader
 from file_processor.exceptions import ConfigurationError
-from file_processor.chunking import DocumentChunker
 from file_processor.parsing import LlamaParseParser, BasicTextParser
 from file_processor.processing.pipeline import DocumentProcessor
 from file_processor.services.worker_service import WorkerService
@@ -99,13 +99,26 @@ class WorkerContainer(CoreContainer):
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	llamaparse_parser=providers.Factory(LlamaParseParser, api_key=os.environ.get("LLAMAPARSE_API_KEY", ""),
-										result_type=worker_config.llamaparse.result_type, )
+										result_type=worker_config.llamaparse.result_type,
+										language=worker_config.llamaparse.language,
+										num_workers=worker_config.llamaparse.num_workers,
+										skip_diagonal_text=worker_config.llamaparse.skip_diagonal_text,
+										page_separator=worker_config.llamaparse.page_separator,
+										verbose=worker_config.llamaparse.verbose, )
 	
 	basic_text_parser=providers.Factory(BasicTextParser)
 	
-	# Auto-select: LlamaParse if API key is set, otherwise BasicText
-	document_parser=providers.Selector(lambda: "llamaparse" if os.environ.get("LLAMAPARSE_API_KEY") else "basic",
-									   llamaparse=llamaparse_parser, basic=basic_text_parser, )
+	# Auto-select: LlamaParse if API key is set, otherwise BasicText (with logging)
+	def _select_parser():
+		if os.environ.get("LLAMAPARSE_API_KEY"):
+			logger.info("Using LlamaParseParser (LLAMAPARSE_API_KEY is set)", component="WorkerContainer")
+			return llamaparse_parser()
+		logger.warning("Using BasicTextParser fallback — LLAMAPARSE_API_KEY not set. "
+					   "Parsing quality will be reduced (no Markdown structure, no table extraction). "
+					   "Set LLAMAPARSE_API_KEY environment variable to enable LlamaParse.", component="WorkerContainer")
+		return basic_text_parser()
+	
+	document_parser=providers.Singleton(_select_parser)
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# CHUNKER

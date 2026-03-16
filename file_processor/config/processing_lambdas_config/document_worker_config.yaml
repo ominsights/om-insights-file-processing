@@ -27,8 +27,13 @@ s3_vectors:
 # Mode can be overridden per vertical in verticals_config.yaml
 llamaparse:
   api_key_param: /ominsights/llamaparse/api-key
-  result_type: markdown
-  default_mode: standard  # premium | standard | fast
+  result_type: markdown          # → mapped to ResultType.MD enum
+  default_mode: standard         # premium | standard | fast
+  language: en                   # OCR language (comma-separated for multi, e.g. "en,fr")
+  num_workers: 4                 # parallel page processing for large docs
+  skip_diagonal_text: true       # ignore watermarks and diagonal stamps
+  page_separator: "---PAGE_BREAK---"  # page delimiter for page-aware chunking
+  verbose: false                 # disable SDK printouts in Lambda logs
 
 # ── Bedrock (embeddings) ─────────────────────────────────────────────────────
 bedrock:

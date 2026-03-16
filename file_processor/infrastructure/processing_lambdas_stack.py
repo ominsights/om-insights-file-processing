@@ -56,8 +56,7 @@ class ProcessingLambdasStack(Stack):
 														security_groups=[lambda_security_group],
 														# ✅ Attach Lambda's EFS Security Group
 														filesystem=lambda_.FileSystem.from_efs_access_point(
-															efs_access_point, "/mnt/efs"
-															# ✅ Mount EFS inside the Lambda
+															efs_access_point, "/mnt/efs"# ✅ Mount EFS inside the Lambda
 														))
 			
 			# ✅ Ensure Lambda waits for EFS

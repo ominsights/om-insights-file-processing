@@ -112,9 +112,12 @@ class WorkerService:
 		
 		# ── Step 3: Build context ───────────────────────────────────────
 		context=DocumentProcessingContext(document_id=message.document_id, user_id=message.user_id,
-			business_id=message.business_id, filename=message.filename, mime_type=message.mime_type,
-			file_format=extract_file_format(message.filename), s3_bucket=message.s3_bucket, s3_key=message.s3_key,
-			file_size=message.file_size, vertical=message.vertical, metadata=message.metadata, )
+										  business_id=message.business_id, filename=message.filename,
+										  mime_type=message.mime_type,
+										  file_format=extract_file_format(message.filename),
+										  s3_bucket=message.s3_bucket, s3_key=message.s3_key,
+										  file_size=message.file_size, vertical=message.vertical,
+										  metadata=message.metadata, )
 		
 		# ── Step 4: Run pipeline ────────────────────────────────────────
 		return self._run_pipeline(context, document_id)

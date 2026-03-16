@@ -10,9 +10,9 @@ import json
 from datetime import datetime
 from typing import List, Any, Optional, TYPE_CHECKING
 
-from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.chunker_protocol import ChunkerProtocol
 from file_processor.core.embedder_protocol import EmbedderProtocol
+from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
 from shared_layer.aws.adapters.s3_adapter import S3Adapter

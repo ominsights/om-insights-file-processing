@@ -12,10 +12,10 @@ Each protocol lives in its own file for modularity:
 VectorStoreProtocol is defined in shared_layer.repository.
 """
 
-from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.chunker_protocol import ChunkerProtocol
 from file_processor.core.embedder_protocol import EmbedderProtocol
 from file_processor.core.gate_protocol import GateProtocol
+from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from shared_layer.repository import VectorStoreProtocol
 

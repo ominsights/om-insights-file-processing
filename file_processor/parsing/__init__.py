@@ -10,7 +10,7 @@ To add a new parser: create a new file here, implement ParserProtocol,
 and register it in the WorkerContainer DI config.
 """
 
-from file_processor.parsing.llamaparse_parser import LlamaParseParser
 from file_processor.parsing.basic_text_parser import BasicTextParser
+from file_processor.parsing.llamaparse_parser import LlamaParseParser
 
 __all__=["LlamaParseParser", "BasicTextParser", ]
