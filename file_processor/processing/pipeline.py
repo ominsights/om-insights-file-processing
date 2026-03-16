@@ -139,12 +139,33 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		return chunks
 	
 	def _embed_chunks(self, chunks: List[DocumentChunk], ctx: DocumentProcessingContext) -> List[DocumentChunk]:
-		"""Step 4: Generate Bedrock Titan v2 embeddings for each chunk."""
+		"""Step 4: Generate Bedrock Titan v2 embeddings for each chunk.
+		Uses Contextual Embeddings: prepends document metadata (filename, vertical) 
+		to the chunk text before embedding to preserve global context in vector space.
+		"""
 		logger.info(f"[Step 4/7] Embedding {len(chunks)} chunks", component="DocumentProcessor",
 					document_id=ctx.document_id, )
 		
-		texts=[chunk.content for chunk in chunks]
-		embeddings=self.bedrock_adapter.embed_batch(texts)
+		embed_texts=[]
+		for chunk in chunks:
+			# 1. Build a rich document context header
+			context_header=f"DOCUMENT TITLE: {ctx.filename}\n"
+			context_header+=f"VERTICAL/DOMAIN: {ctx.vertical or 'general'}\n"
+			
+			if ctx.metadata:
+				context_header+="TAGS:\n"
+				for k, v in ctx.metadata.items():
+					context_header+=f"- {k}: {v}\n"
+			
+			if chunk.heading:
+				context_header+=f"SECTION: {chunk.heading}\n"
+			
+			# 2. Prepend context to raw chunk text for embedding ONLY
+			rich_text=f"{context_header}\nCONTENT:\n{chunk.content}"
+			embed_texts.append(rich_text)
+		
+		# 3. Embed the enriched contextual text
+		embeddings=self.bedrock_adapter.embed_batch(embed_texts)
 		
 		for chunk, embedding in zip(chunks, embeddings):
 			chunk.embedding=embedding
