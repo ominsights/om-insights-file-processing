@@ -104,7 +104,7 @@ class WorkerLambdaStack(Stack):
 													   code=lambda_.DockerImageCode.from_ecr(repository=repository,
 																							 tag_or_digest=image_tag,
 																							 cmd=[
-																								 "file_processor.processing.handler.lambda_handler"], ),
+																								 "file_processor.src.worker_handler.lambda_handler"], ),
 													   timeout=Duration.seconds(timeout_seconds), memory_size=memory_mb,
 													   ephemeral_storage_size=Size.mebibytes(ephemeral_storage_mb),
 													   reserved_concurrent_executions=reserved_concurrency,

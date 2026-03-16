@@ -11,4 +11,4 @@ from file_processor.models.document import (DocumentProcessingMessage, DocumentP
 											DocumentProcessingResult, GateResult, )
 
 __all__=["DocumentProcessingMessage", "DocumentProcessingContext", "DocumentChunk", "DocumentProcessingResult",
-	"GateResult", ]
+		 "GateResult", ]

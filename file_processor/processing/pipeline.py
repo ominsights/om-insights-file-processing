@@ -48,8 +48,8 @@ class DocumentProcessor:
 	"""
 	
 	def __init__(self, parser: ParserInterface, chunker: DocumentChunker, bedrock_adapter: BedrockEmbeddingAdapter,
-			s3_adapter: S3Adapter, mongo_client, vector_stores: Optional[List[VectorStoreProtocol]] = None,
-			config: Optional[dict] = None, vertical_loader: "VerticalConfigLoader" = None, ):
+				 s3_adapter: S3Adapter, mongo_client, vector_stores: Optional[List[VectorStoreProtocol]] = None,
+				 config: Optional[dict] = None, vertical_loader: "VerticalConfigLoader" = None, ):
 		self.parser=parser
 		self.chunker=chunker
 		self.bedrock_adapter=bedrock_adapter
@@ -90,7 +90,7 @@ class DocumentProcessor:
 		"""
 		doc_id=context.document_id
 		logger.info("[Step 0/7] Starting pipeline", component="DocumentProcessor", document_id=doc_id,
-			filename=context.filename, business_id=context.business_id, )
+					filename=context.filename, business_id=context.business_id, )
 		
 		try:
 			# Step 1: Download from S3
@@ -119,16 +119,16 @@ class DocumentProcessor:
 			self._update_status(context, "completed", chunks_count=len(chunks))
 			
 			logger.info("[Step 7/7] Pipeline complete", component="DocumentProcessor", document_id=doc_id,
-				chunks_count=len(chunks), )
+						chunks_count=len(chunks), )
 			
 			return DocumentProcessingResult(document_id=doc_id, user_id=context.user_id, filename=context.filename,
-				chunks_count=len(chunks), status="completed", )
+											chunks_count=len(chunks), status="completed", )
 		
 		except Exception as e:
 			logger.error("Pipeline failed", component="DocumentProcessor", document_id=doc_id, error=str(e), )
 			self._update_status(context, "failed", error=str(e))
 			return DocumentProcessingResult(document_id=doc_id, user_id=context.user_id, filename=context.filename,
-				chunks_count=0, status="failed", error_message=str(e), )
+											chunks_count=0, status="failed", error_message=str(e), )
 	
 	# ── Pipeline Steps ──────────────────────────────────────────────────────
 	
@@ -136,27 +136,27 @@ class DocumentProcessor:
 		"""Step 1: Download the raw file from S3."""
 		file_bytes=self.s3_adapter.get_object(ctx.s3_bucket, ctx.s3_key)
 		logger.info("[Step 1/7] Downloaded from S3", component="DocumentProcessor", document_id=ctx.document_id,
-			size_bytes=len(file_bytes), s3_key=ctx.s3_key, )
+					size_bytes=len(file_bytes), s3_key=ctx.s3_key, )
 		return file_bytes
 	
 	def _parse_document(self, file_bytes: bytes, ctx: DocumentProcessingContext) -> str:
 		"""Step 2: Parse raw bytes → clean Markdown text."""
 		parsed_text=self.parser.parse(file_bytes, ctx.filename)
 		logger.info("[Step 2/7] Parsed document", component="DocumentProcessor", document_id=ctx.document_id,
-			chars=len(parsed_text), )
+					chars=len(parsed_text), )
 		return parsed_text
 	
 	def _chunk_text(self, text: str, ctx: DocumentProcessingContext) -> List[DocumentChunk]:
 		"""Step 3: Split text into chunks."""
 		chunks=self.chunker.chunk(text)
 		logger.info("[Step 3/7] Chunked document", component="DocumentProcessor", document_id=ctx.document_id,
-			chunks_count=len(chunks), )
+					chunks_count=len(chunks), )
 		return chunks
 	
 	def _embed_chunks(self, chunks: List[DocumentChunk], ctx: DocumentProcessingContext) -> List[DocumentChunk]:
 		"""Step 4: Generate Bedrock Titan v2 embeddings for each chunk."""
 		logger.info(f"[Step 4/7] Embedding {len(chunks)} chunks", component="DocumentProcessor",
-			document_id=ctx.document_id, )
+					document_id=ctx.document_id, )
 		
 		texts=[chunk.content for chunk in chunks]
 		embeddings=self.bedrock_adapter.embed_batch(texts)
@@ -166,7 +166,7 @@ class DocumentProcessor:
 		
 		dim=len(embeddings[0]) if embeddings else 0
 		logger.info("[Step 4/7] Embedding complete", component="DocumentProcessor", document_id=ctx.document_id,
-			dimensions=dim, )
+					dimensions=dim, )
 		return chunks
 	
 	def _write_to_vector_stores(self, chunks: List[DocumentChunk], ctx: DocumentProcessingContext):
@@ -182,7 +182,7 @@ class DocumentProcessor:
 		Example: legal/biz_123/documents
 		"""
 		logger.info(f"[Step 5/7] Writing {len(chunks)} chunks to {len(self.vector_stores)} vector store(s)",
-			component="DocumentProcessor", document_id=ctx.document_id, )
+					component="DocumentProcessor", document_id=ctx.document_id, )
 		
 		# Get vertical-specific index prefix
 		vertical=ctx.vertical or "legal"
@@ -192,18 +192,21 @@ class DocumentProcessor:
 		vectors=[]
 		for chunk in chunks:
 			vectors.append({"id": f"chunk_{ctx.document_id}_{chunk.chunk_index:04d}", "vector": chunk.embedding or [],
-				"metadata": {"document_id": ctx.document_id, "user_id": ctx.user_id, "business_id": ctx.business_id,
-					"chunk_index": chunk.chunk_index, "content": chunk.content, "content_length": chunk.content_length,
-					"start_char": chunk.start_char, "end_char": chunk.end_char, "page_number": chunk.page_number,
-					"heading": chunk.heading, "embedding_model": self.embedding_model_id, "filename": ctx.filename,
-					"document_type": (ctx.metadata or {}).get("document_type"), "vertical": vertical, }, })
+							"metadata": {"document_id": ctx.document_id, "user_id": ctx.user_id,
+										 "business_id": ctx.business_id, "chunk_index": chunk.chunk_index,
+										 "content": chunk.content, "content_length": chunk.content_length,
+										 "start_char": chunk.start_char, "end_char": chunk.end_char,
+										 "page_number": chunk.page_number, "heading": chunk.heading,
+										 "embedding_model": self.embedding_model_id, "filename": ctx.filename,
+										 "document_type": (ctx.metadata or {}).get("document_type"),
+										 "vertical": vertical, }, })
 		
 		# Index name: {vertical_prefix}/{business_id}/documents
 		# Example: legal/biz_123/documents
 		index_name=f"{index_prefix}/{ctx.business_id}/documents"
 		
 		logger.info("Vector index name", component="DocumentProcessor", document_id=ctx.document_id, vertical=vertical,
-			index_name=index_name, )
+					index_name=index_name, )
 		
 		# Write to all stores (dual-write)
 		for store in self.vector_stores:
@@ -212,7 +215,7 @@ class DocumentProcessor:
 			except Exception as e:
 				# Log but don't fail pipeline on secondary store failure
 				logger.error("Vector store write failed", component="DocumentProcessor", store=store.__class__.__name__,
-					document_id=ctx.document_id, error=str(e), )
+							 document_id=ctx.document_id, error=str(e), )
 	
 	def _write_reference_to_s3(self, parsed_text: str, chunks: List[DocumentChunk], ctx: DocumentProcessingContext, ):
 		"""Step 6: Write extracted text + metadata to S3 for reference.
@@ -227,18 +230,18 @@ class DocumentProcessor:
 		
 		# Processing metadata
 		metadata={"document_id": ctx.document_id, "user_id": ctx.user_id, "business_id": ctx.business_id,
-			"filename": ctx.filename, "vertical": ctx.vertical, "chunks_count": len(chunks),
-			"embedding_model": self.embedding_model_id, "processed_at": datetime.utcnow().isoformat() + "Z", }
+				  "filename": ctx.filename, "vertical": ctx.vertical, "chunks_count": len(chunks),
+				  "embedding_model": self.embedding_model_id, "processed_at": datetime.utcnow().isoformat() + "Z", }
 		self.s3_adapter.put_object(self.documents_bucket, f"{s3_prefix}metadata.json",
-			json.dumps(metadata).encode("utf-8"), )
+								   json.dumps(metadata).encode("utf-8"), )
 		
 		logger.info("[Step 6/7] Reference files written to S3", component="DocumentProcessor",
-			document_id=ctx.document_id, s3_prefix=s3_prefix, )
+					document_id=ctx.document_id, s3_prefix=s3_prefix, )
 	
 	# ── Status Updates ──────────────────────────────────────────────────────
 	
 	def _update_status(self, ctx: DocumentProcessingContext, status: str, chunks_count: int = 0,
-			error: Optional[str] = None, ):
+					   error: Optional[str] = None, ):
 		"""Update document status in MongoDB (matches Business Service 'status' field)."""
 		update_fields: dict[str, Any]={"status": status, "updated_at": datetime.utcnow().isoformat(), }
 		if status=="completed":
@@ -255,7 +258,7 @@ class DocumentProcessor:
 		logger.warning("Pipeline issue", component="DocumentProcessor", document_id=ctx.document_id, reason=reason, )
 		self._update_status(ctx, "failed", error=reason)
 		return DocumentProcessingResult(document_id=ctx.document_id, user_id=ctx.user_id, filename=ctx.filename,
-			chunks_count=0, status="failed", error_message=reason, )
+										chunks_count=0, status="failed", error_message=reason, )
 	
 	# ── Config Helper ───────────────────────────────────────────────────────
 	

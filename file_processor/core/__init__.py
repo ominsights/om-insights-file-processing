@@ -13,4 +13,4 @@ from file_processor.core.interfaces import (ParserProtocol, ChunkerProtocol, Emb
 from shared_layer.repository import VectorStoreProtocol
 
 __all__=["ParserProtocol", "ChunkerProtocol", "EmbedderProtocol", "VectorStoreProtocol", "GateProtocol",
-	"DocumentProcessorProtocol", ]
+		 "DocumentProcessorProtocol", ]

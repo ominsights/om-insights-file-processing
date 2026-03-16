@@ -40,4 +40,4 @@ COPY shared_layer/ /var/task/shared_layer/
 # 6) Set environment & entrypoint
 ENV PYTHONPATH=/var/task
 ENTRYPOINT ["python", "-m", "awslambdaric"]
-CMD ["file_processor.src.processing_lambdas.document.document_lambda.lambda_handler"]
+CMD ["file_processor.src.worker_handler.lambda_handler"]

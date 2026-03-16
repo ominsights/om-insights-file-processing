@@ -23,7 +23,7 @@ Architecture follows Context Engine pattern:
 from typing import Protocol, List, runtime_checkable
 
 from file_processor.models.document import (DocumentProcessingContext, DocumentProcessingMessage, DocumentChunk,
-                                            DocumentProcessingResult, GateResult, )
+											DocumentProcessingResult, GateResult, )
 
 
 # ═══════════════════════════════════════════════════════════════════════════

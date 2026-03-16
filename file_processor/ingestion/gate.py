@@ -45,9 +45,9 @@ class DocumentGate:
 		
 		# Default limits (fallback if vertical_loader not available)
 		self.default_limits={"max_concurrent_per_user": int(self._cfg("default_limits.max_concurrent_per_user", 5)),
-			"storage_limit_mb": int(self._cfg("default_limits.storage_limit_mb", 500)),
-			"document_limit": int(self._cfg("default_limits.document_limit", 100)),
-			"max_file_size_mb": int(self._cfg("default_limits.max_file_size_mb", 50)), }
+							 "storage_limit_mb": int(self._cfg("default_limits.storage_limit_mb", 500)),
+							 "document_limit": int(self._cfg("default_limits.document_limit", 100)),
+							 "max_file_size_mb": int(self._cfg("default_limits.max_file_size_mb", 50)), }
 	
 	def validate_and_route(self, message: DocumentProcessingMessage) -> GateResult:
 		"""
@@ -63,7 +63,7 @@ class DocumentGate:
 		limits=self._get_limits(vertical)
 		
 		logger.info("Gate check starting", component="DocumentGate", document_id=message.document_id,
-			business_id=message.business_id, vertical=vertical, )
+					business_id=message.business_id, vertical=vertical, )
 		
 		try:
 			# 1. Duplicate check
@@ -100,7 +100,8 @@ class DocumentGate:
 		if self.vertical_loader:
 			limits=self.vertical_loader.get_limits_for_vertical(vertical)
 			return {"max_file_size_mb": limits.max_file_size_mb, "storage_limit_mb": limits.storage_limit_mb,
-				"document_limit": limits.document_limit, "max_concurrent_per_user": limits.max_concurrent_per_user, }
+					"document_limit": limits.document_limit,
+					"max_concurrent_per_user": limits.max_concurrent_per_user, }
 		return self.default_limits
 	
 	def _check_duplicate(self, message: DocumentProcessingMessage) -> Optional[GateResult]:
@@ -133,7 +134,7 @@ class DocumentGate:
 	def _check_storage_limits(self, message: DocumentProcessingMessage, limits: dict) -> Optional[GateResult]:
 		"""Check storage and document count limits."""
 		pipeline=[{"$match": {"business_id": message.business_id}},
-			{"$group": {"_id": None, "total_bytes": {"$sum": "$size_bytes"}, "count": {"$sum": 1}}}, ]
+				  {"$group": {"_id": None, "total_bytes": {"$sum": "$size_bytes"}, "count": {"$sum": 1}}}, ]
 		result=list(self.documents.aggregate(pipeline))
 		
 		total_mb=result[0].get("total_bytes", 0) / (1024 * 1024) if result else 0
@@ -166,7 +167,7 @@ class DocumentGate:
 	def _mark_processing(self, message: DocumentProcessingMessage):
 		"""Update document status to processing."""
 		self.documents.update_one({"_id": message.document_id},
-			{"$set": {"status": "processing", "updated_at": datetime.utcnow().isoformat()}}, )
+								  {"$set": {"status": "processing", "updated_at": datetime.utcnow().isoformat()}}, )
 	
 	def _cfg(self, key: str, default=None):
 		"""Read dotted config key."""

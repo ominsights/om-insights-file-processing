@@ -26,6 +26,7 @@ from file_processor.exceptions import ConfigurationError
 from file_processor.processing.chunker import DocumentChunker
 from file_processor.processing.parser import LlamaParseParser, BasicTextParser
 from file_processor.processing.pipeline import DocumentProcessor
+from file_processor.services.worker_service import WorkerService
 from file_processor.storage.mongodb_store import MongoDBVectorStore
 from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
@@ -37,7 +38,7 @@ logger=StructuredLogger.get_logger("worker-container")
 
 # ── Config path ────────────────────────────────────────────────────────────
 _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing_lambdas_config",
-	"document_worker_config.yaml", )
+						  "document_worker_config.yaml", )
 
 
 def _create_mongo_client(config):
@@ -51,7 +52,7 @@ def _create_mongo_client(config):
 	
 	uri=os.environ.get("MONGODB_URI", config.get("mongodb", {}).get("default_uri", "mongodb://localhost:27017"), )
 	logger.info("Connecting to MongoDB", component="WorkerContainer",
-		uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
+				uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
 	return pymongo.MongoClient(uri)
 
 
@@ -72,7 +73,7 @@ class WorkerContainer(CoreContainer):
 	  - Concurrency: 20
 	"""
 	
-	wiring_config=containers.WiringConfiguration(modules=["file_processor.processing.handler"])
+	wiring_config=containers.WiringConfiguration(modules=["file_processor.src.worker_handler"])
 	
 	# ── Config ──────────────────────────────────────────────────────────────
 	
@@ -86,7 +87,8 @@ class WorkerContainer(CoreContainer):
 	# ── Bedrock Adapter (embeddings) ────────────────────────────────────────
 	
 	bedrock_adapter=providers.Singleton(BedrockEmbeddingAdapter,
-		bedrock_client=CoreContainer.aws_clients.provided.bedrock_client, config=worker_config, )
+										bedrock_client=CoreContainer.aws_clients.provided.bedrock_client,
+										config=worker_config, )
 	
 	# ── MongoDB Client ──────────────────────────────────────────────────────
 	
@@ -97,20 +99,21 @@ class WorkerContainer(CoreContainer):
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	llamaparse_parser=providers.Factory(LlamaParseParser, api_key=os.environ.get("LLAMAPARSE_API_KEY", ""),
-		result_type=worker_config.llamaparse.result_type, )
+										result_type=worker_config.llamaparse.result_type, )
 	
 	basic_text_parser=providers.Factory(BasicTextParser)
 	
 	# Auto-select: LlamaParse if API key is set, otherwise BasicText
 	document_parser=providers.Selector(lambda: "llamaparse" if os.environ.get("LLAMAPARSE_API_KEY") else "basic",
-		llamaparse=llamaparse_parser, basic=basic_text_parser, )
+									   llamaparse=llamaparse_parser, basic=basic_text_parser, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# CHUNKER
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	document_chunker=providers.Factory(DocumentChunker, max_chunk_tokens=worker_config.chunking.max_chunk_tokens,
-		overlap_tokens=worker_config.chunking.overlap_tokens, strategy=worker_config.chunking.strategy, )
+									   overlap_tokens=worker_config.chunking.overlap_tokens,
+									   strategy=worker_config.chunking.strategy, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# VECTOR STORES (dual-write: MongoDB + S3 Vectors)
@@ -131,9 +134,16 @@ class WorkerContainer(CoreContainer):
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	document_processor=providers.Factory(DocumentProcessor, parser=document_parser, chunker=document_chunker,
-		bedrock_adapter=bedrock_adapter, s3_adapter=s3_adapter, mongo_client=mongo_client,
-		vector_stores=providers.List(mongodb_vector_store, s3_vectors_store), config=worker_config,
-		vertical_loader=vertical_config_loader, )
+										 bedrock_adapter=bedrock_adapter, s3_adapter=s3_adapter,
+										 mongo_client=mongo_client,
+										 vector_stores=providers.List(mongodb_vector_store, s3_vectors_store),
+										 config=worker_config, vertical_loader=vertical_config_loader, )
+	
+	# ═══════════════════════════════════════════════════════════════════════
+	# WORKER SERVICE (business logic — injected into handler)
+	# ═══════════════════════════════════════════════════════════════════════
+	
+	worker_service=providers.Factory(WorkerService, document_processor=document_processor, )
 
 
 def validate_worker_configuration(container: WorkerContainer) -> None:
@@ -143,16 +153,16 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 		s3_bucket=container.worker_config.s3.documents_bucket()
 		if not s3_bucket:
 			raise ConfigurationError(message="S3 documents bucket is required",
-				details={"config_key": "s3.documents_bucket"}, )
+									 details={"config_key": "s3.documents_bucket"}, )
 		
 		bedrock_model=container.worker_config.bedrock.model_id()
 		if not bedrock_model:
 			raise ConfigurationError(message="Bedrock model ID is required",
-				details={"config_key": "bedrock.model_id"}, )
+									 details={"config_key": "bedrock.model_id"}, )
 		
 		logger.info("Worker configuration validated successfully")
 	except ConfigurationError:
 		raise
 	except Exception as e:
 		raise ConfigurationError(message=f"Worker configuration validation failed: {e}", details={"error": str(e)},
-			cause=e, )
+								 cause=e, )

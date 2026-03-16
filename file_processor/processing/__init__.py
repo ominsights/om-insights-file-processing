@@ -1,12 +1,13 @@
 # file_processor/processing/__init__.py
 """
-Processing Domain - Worker Lambda components.
+Processing Domain - Worker pipeline components.
 
 This module contains the heavy processing pipeline:
 - Parser: Extract text from documents (LlamaParse, BasicText)
 - Chunker: Split text into semantic chunks
 - Pipeline: DocumentProcessor (orchestrates full pipeline)
-- Handler: Worker Lambda entry point
+
+Note: Lambda handler moved to file_processor/src/worker_handler.py
 """
 from file_processor.processing.chunker import DocumentChunker
 from file_processor.processing.parser import ParserInterface, LlamaParseParser, BasicTextParser

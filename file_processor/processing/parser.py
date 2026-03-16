@@ -51,7 +51,7 @@ class LlamaParseParser(ParserInterface):
 			import tempfile
 			
 			logger.info("Parsing via LlamaParse", component="LlamaParseParser", filename=filename,
-				result_type=self.result_type, )
+						result_type=self.result_type, )
 			
 			suffix=os.path.splitext(filename)[1]
 			with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -67,7 +67,7 @@ class LlamaParseParser(ParserInterface):
 				
 				combined_text="\n\n".join(doc.text for doc in documents)
 				logger.info("LlamaParse complete", component="LlamaParseParser", filename=filename,
-					pages=len(documents), chars=len(combined_text), )
+							pages=len(documents), chars=len(combined_text), )
 				return combined_text
 			
 			finally:

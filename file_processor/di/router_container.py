@@ -23,6 +23,7 @@ from dependency_injector import containers, providers
 from file_processor.config.vertical_loader import VerticalConfigLoader
 from file_processor.exceptions import ConfigurationError
 from file_processor.ingestion.gate import DocumentGate
+from file_processor.services.router_service import RouterService
 from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.core_container import CoreContainer
 from shared_layer.logging import StructuredLogger
@@ -31,7 +32,7 @@ logger=StructuredLogger.get_logger("router-container")
 
 # ── Config path ────────────────────────────────────────────────────────────
 _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing_lambdas_config",
-	"document_router_config.yaml", )
+						  "document_router_config.yaml", )
 
 
 def _create_mongo_client(config):
@@ -45,7 +46,7 @@ def _create_mongo_client(config):
 	
 	uri=os.environ.get("MONGODB_URI", config.get("mongodb", {}).get("default_uri", "mongodb://localhost:27017"), )
 	logger.info("Connecting to MongoDB", component="RouterContainer",
-		uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
+				uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
 	return pymongo.MongoClient(uri)
 
 
@@ -73,7 +74,7 @@ class RouterContainer(CoreContainer):
 	- Vector stores (not needed for validation)
 	"""
 	
-	wiring_config=containers.WiringConfiguration(modules=["file_processor.ingestion.handler"])
+	wiring_config=containers.WiringConfiguration(modules=["file_processor.src.router_handler"])
 	
 	# ── Config ──────────────────────────────────────────────────────────────
 	
@@ -99,7 +100,12 @@ class RouterContainer(CoreContainer):
 	# ── Gate Service ────────────────────────────────────────────────────────
 	
 	gate_service=providers.Factory(DocumentGate, mongo_client=mongo_client, s3_adapter=s3_adapter, config=router_config,
-		vertical_loader=vertical_config_loader, )
+								   vertical_loader=vertical_config_loader, )
+	
+	# ── Router Service (business logic — injected into handler) ──────────
+	
+	router_service=providers.Factory(RouterService, gate_service=gate_service, sqs_client=sqs_client,
+									 worker_queue_url=router_config.sqs.worker_queue_url, )
 
 
 def validate_router_configuration(container: RouterContainer) -> None:
@@ -109,11 +115,11 @@ def validate_router_configuration(container: RouterContainer) -> None:
 		worker_queue_url=container.router_config.sqs.worker_queue_url()
 		if not worker_queue_url:
 			raise ConfigurationError(message="Worker queue URL is required",
-				details={"config_key": "sqs.worker_queue_url"}, )
+									 details={"config_key": "sqs.worker_queue_url"}, )
 		
 		logger.info("Router configuration validated successfully")
 	except ConfigurationError:
 		raise
 	except Exception as e:
 		raise ConfigurationError(message=f"Router configuration validation failed: {e}", details={"error": str(e)},
-			cause=e, )
+								 cause=e, )

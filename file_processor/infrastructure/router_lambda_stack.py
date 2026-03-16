@@ -111,7 +111,7 @@ class RouterLambdaStack(Stack):
 													   code=lambda_.DockerImageCode.from_ecr(repository=repository,
 																							 tag_or_digest=image_tag,
 																							 cmd=[
-																								 "file_processor.ingestion.handler.lambda_handler"], ),
+																								 "file_processor.src.router_handler.lambda_handler"], ),
 													   timeout=Duration.seconds(timeout_seconds), memory_size=memory_mb,
 													   reserved_concurrent_executions=reserved_concurrency,
 													   role=lambda_role, log_retention=logs.RetentionDays.ONE_WEEK,
