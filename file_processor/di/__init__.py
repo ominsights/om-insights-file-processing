@@ -1,33 +1,12 @@
 # file_processor/di/__init__.py
 """
-Dependency Injection containers for File Processor.
+Dependency Injection Containers for File Processing.
 
-Architecture:
-┌─────────────────────────────────────────────────────────────────────┐
-│  CoreInfraContainer (Base Infrastructure)                           │
-│  ├── config (YAML)                                                  │
-│  ├── core (SharedLayer AWS clients)                                 │
-│  ├── mongo_client                                                   │
-│  ├── s3_adapter                                                     │
-│  ├── bedrock_adapter                                                │
-│  └── telemetry_coordinator                                          │
-└─────────────────────────────────────────────────────────────────────┘
-                              │
-                              │ extends
-                              ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  DocumentProcessingContainer (Feature Container)                    │
-│  ├── parsers (LlamaParse, BasicText)                                │
-│  ├── chunker                                                        │
-│  ├── vector_stores (MongoDB, S3 Vectors)                            │
-│  ├── gate_service                                                   │
-│  └── document_processing_service                                    │
-└─────────────────────────────────────────────────────────────────────┘
+Two containers for two Lambda entry points:
+- RouterContainer: Lightweight, for gate validation only
+- WorkerContainer: Heavy, for full processing pipeline
 """
+from file_processor.di.router_container import RouterContainer
+from file_processor.di.worker_container import WorkerContainer
 
-from file_processor.di.core_infra_container import (CoreInfraContainer, validate_core_configuration, )
-from file_processor.di.document_processing_container import (DocumentProcessingContainer,
-															 validate_container_configuration, )
-
-__all__=["CoreInfraContainer", "DocumentProcessingContainer", "validate_core_configuration",
-	"validate_container_configuration", ]
+__all__=["RouterContainer", "WorkerContainer", ]

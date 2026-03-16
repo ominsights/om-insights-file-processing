@@ -4,16 +4,13 @@ Core module for File Processor.
 
 Contains:
 - interfaces.py: Protocol definitions for all components
-- phases.py: Pipeline phase protocols (Gate, Parse, Chunk, Embed, Store)
 """
 
-from file_processor.core.interfaces import (ParserProtocol, ChunkerProtocol, EmbedderProtocol, VectorStoreProtocol,
-											GateProtocol, DocumentProcessorProtocol, )
+from file_processor.core.interfaces import (ParserProtocol, ChunkerProtocol, EmbedderProtocol, GateProtocol,
+											DocumentProcessorProtocol, )
 
-from file_processor.core.phases import (GatePhaseProtocol, ParsePhaseProtocol, ChunkPhaseProtocol, EmbedPhaseProtocol,
-										StorePhaseProtocol, )
+# VectorStoreProtocol is imported from shared_layer.repository
+from shared_layer.repository import VectorStoreProtocol
 
-__all__=[# Interfaces
-	"ParserProtocol", "ChunkerProtocol", "EmbedderProtocol", "VectorStoreProtocol", "GateProtocol",
-	"DocumentProcessorProtocol", # Phases
-	"GatePhaseProtocol", "ParsePhaseProtocol", "ChunkPhaseProtocol", "EmbedPhaseProtocol", "StorePhaseProtocol", ]
+__all__=["ParserProtocol", "ChunkerProtocol", "EmbedderProtocol", "VectorStoreProtocol", "GateProtocol",
+	"DocumentProcessorProtocol", ]

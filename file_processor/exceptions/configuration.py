@@ -21,10 +21,10 @@ class ConfigurationError(FileProcessorException):
 	"""
 	
 	def __init__(self, message: str, config_key: Optional[str] = None, details: Optional[Dict[str, Any]] = None,
-			cause: Optional[Exception] = None, ):
+				 cause: Optional[Exception] = None, ):
 		details=details or {}
 		if config_key:
 			details["config_key"]=config_key
 		
 		super().__init__(message=message, details=details, stage="initialization", component="ConfigValidator",
-			cause=cause, )
+						 cause=cause, )

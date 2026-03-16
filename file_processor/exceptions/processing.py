@@ -25,8 +25,8 @@ class ParsingError(FileProcessorException):
 	"""
 	
 	def __init__(self, message: str, filename: Optional[str] = None, parser: Optional[str] = None,
-			details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
-			document_id: Optional[str] = None, ):
+				 details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
+				 document_id: Optional[str] = None, ):
 		details=details or {}
 		if filename:
 			details["filename"]=filename
@@ -34,7 +34,7 @@ class ParsingError(FileProcessorException):
 			details["parser"]=parser
 		
 		super().__init__(message=message, details=details, stage="parsing", component=parser or "DocumentParser",
-			cause=cause, document_id=document_id, )
+						 cause=cause, document_id=document_id, )
 
 
 class ChunkingError(FileProcessorException):
@@ -47,13 +47,13 @@ class ChunkingError(FileProcessorException):
 	"""
 	
 	def __init__(self, message: str, strategy: Optional[str] = None, details: Optional[Dict[str, Any]] = None,
-			cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
+				 cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
 		details=details or {}
 		if strategy:
 			details["strategy"]=strategy
 		
 		super().__init__(message=message, details=details, stage="chunking", component="DocumentChunker", cause=cause,
-			document_id=document_id, )
+						 document_id=document_id, )
 
 
 class EmbeddingError(FileProcessorException):
@@ -67,8 +67,8 @@ class EmbeddingError(FileProcessorException):
 	"""
 	
 	def __init__(self, message: str, model_id: Optional[str] = None, chunk_index: Optional[int] = None,
-			details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
-			document_id: Optional[str] = None, ):
+				 details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
+				 document_id: Optional[str] = None, ):
 		details=details or {}
 		if model_id:
 			details["model_id"]=model_id
@@ -76,7 +76,7 @@ class EmbeddingError(FileProcessorException):
 			details["chunk_index"]=chunk_index
 		
 		super().__init__(message=message, details=details, stage="embedding", component="BedrockEmbeddingAdapter",
-			cause=cause, document_id=document_id, )
+						 cause=cause, document_id=document_id, )
 
 
 class VectorStoreError(FileProcessorException):
@@ -90,9 +90,9 @@ class VectorStoreError(FileProcessorException):
 	"""
 	
 	def __init__(self, message: str, store_type: Optional[str] = None, operation: Optional[str] = None,
-			index_name: Optional[str] = None, error_code: Optional[str] = None,
-			details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
-			document_id: Optional[str] = None, ):
+				 index_name: Optional[str] = None, error_code: Optional[str] = None,
+				 details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
+				 document_id: Optional[str] = None, ):
 		details=details or {}
 		if store_type:
 			details["store_type"]=store_type
@@ -104,4 +104,4 @@ class VectorStoreError(FileProcessorException):
 			details["error_code"]=error_code
 		
 		super().__init__(message=message, details=details, stage="storage", component=store_type or "VectorStore",
-			cause=cause, document_id=document_id, )
+						 cause=cause, document_id=document_id, )

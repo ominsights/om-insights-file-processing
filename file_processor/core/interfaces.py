@@ -20,23 +20,21 @@ Architecture follows Context Engine pattern:
 └─────────────────────────────────────────────────────────────────────┘
 """
 
-from typing import Protocol, List, Dict, Any, Optional, runtime_checkable
+from typing import Protocol, List, runtime_checkable
 
-from file_processor.model.document_models import (DocumentProcessingContext, DocumentProcessingMessage, DocumentChunk,
-												  DocumentProcessingResult, GateResult, )
-
-# Import VectorStoreProtocol from shared_layer (used by all OmInsights services)
-from shared_layer.repository import VectorStoreProtocol
+from file_processor.models.document import (DocumentProcessingContext, DocumentProcessingMessage, DocumentChunk,
+                                            DocumentProcessingResult, GateResult, )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # PARSING PROTOCOLS
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 @runtime_checkable
 class ParserProtocol(Protocol):
 	"""Protocol for document parsing implementations.
-	
+
 	Implementations:
 	- LlamaParseParser: High-quality Markdown from PDFs (primary)
 	- BasicTextParser: PyMuPDF/python-docx fallback
@@ -44,14 +42,14 @@ class ParserProtocol(Protocol):
 	
 	def parse(self, file_bytes: bytes, filename: str) -> str:
 		"""Parse document bytes into clean text/Markdown.
-		
+
 		Args:
 			file_bytes: Raw file content from S3.
 			filename: Original filename (for format detection).
-			
+
 		Returns:
 			Clean text or Markdown representation.
-			
+
 		Raises:
 			ParsingError: If parsing fails.
 		"""
@@ -62,10 +60,11 @@ class ParserProtocol(Protocol):
 # CHUNKING PROTOCOLS
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 @runtime_checkable
 class ChunkerProtocol(Protocol):
 	"""Protocol for text chunking implementations.
-	
+
 	Implementations:
 	- HeaderBasedChunker: Splits on ## headers (primary)
 	- RecursiveChunker: Token-based splitting (fallback)
@@ -73,13 +72,13 @@ class ChunkerProtocol(Protocol):
 	
 	def chunk(self, text: str) -> List[DocumentChunk]:
 		"""Split text into chunks for embedding.
-		
+
 		Args:
 			text: Clean text/Markdown from parser.
-			
+
 		Returns:
 			List of DocumentChunk with positions and metadata.
-			
+
 		Raises:
 			ChunkingError: If chunking fails.
 		"""
@@ -90,23 +89,24 @@ class ChunkerProtocol(Protocol):
 # EMBEDDING PROTOCOLS
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 @runtime_checkable
 class EmbedderProtocol(Protocol):
 	"""Protocol for embedding generation.
-	
+
 	Implementations:
 	- BedrockEmbeddingAdapter: Amazon Titan v2 (1024-dim)
 	"""
 	
 	def embed_batch(self, texts: List[str]) -> List[List[float]]:
 		"""Generate embeddings for a batch of texts.
-		
+
 		Args:
 			texts: List of text chunks to embed.
-			
+
 		Returns:
 			List of embedding vectors (1024-dim for Titan v2).
-			
+
 		Raises:
 			EmbeddingError: If embedding generation fails.
 		"""
@@ -137,10 +137,11 @@ class EmbedderProtocol(Protocol):
 # GATE PROTOCOLS
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 @runtime_checkable
 class GateProtocol(Protocol):
 	"""Protocol for request validation gate.
-	
+
 	Validates requests before processing:
 	- Duplicate detection
 	- Storage/document limits
@@ -150,10 +151,10 @@ class GateProtocol(Protocol):
 	
 	def validate_and_route(self, message: DocumentProcessingMessage) -> GateResult:
 		"""Validate a document processing request.
-		
+
 		Args:
 			message: SQS message from Business Service.
-			
+
 		Returns:
 			GateResult with action (process/skip/reject/requeue) and reason.
 		"""
@@ -167,16 +168,16 @@ class GateProtocol(Protocol):
 @runtime_checkable
 class DocumentProcessorProtocol(Protocol):
 	"""Protocol for the main document processing pipeline.
-	
+
 	Orchestrates: Download → Parse → Chunk → Embed → Store → Update
 	"""
 	
 	def process(self, context: DocumentProcessingContext) -> DocumentProcessingResult:
 		"""Run the full document processing pipeline.
-		
+
 		Args:
 			context: All metadata about the document being processed.
-			
+
 		Returns:
 			DocumentProcessingResult with status, chunks_count, errors.
 		"""

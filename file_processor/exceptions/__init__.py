@@ -13,9 +13,9 @@ from file_processor.exceptions.validation import (GateValidationError, Duplicate
 												  StorageLimitExceededError, RateLimitExceededError,
 												  FileNotFoundError, )
 
-__all__=[# Base
-	"FileProcessorException", # Configuration
-	"ConfigurationError", # Processing
-	"ParsingError", "ChunkingError", "EmbeddingError", "VectorStoreError", # Validation
+__all__=[  # Base
+	"FileProcessorException",  # Configuration
+	"ConfigurationError",  # Processing
+	"ParsingError", "ChunkingError", "EmbeddingError", "VectorStoreError",  # Validation
 	"GateValidationError", "DuplicateDocumentError", "StorageLimitExceededError", "RateLimitExceededError",
 	"FileNotFoundError", ]

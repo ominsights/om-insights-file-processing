@@ -36,7 +36,8 @@ class FileProcessorException(OmInsightsException):
 	"""
 	
 	def __init__(self, message: str, details: Optional[Dict[str, Any]] = None, stage: Optional[str] = None,
-			component: Optional[str] = None, cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
+				 component: Optional[str] = None, cause: Optional[Exception] = None,
+				 document_id: Optional[str] = None, ):
 		# Add document_id to details if provided
 		if document_id:
 			details=details or {}

@@ -21,12 +21,12 @@ class GateValidationError(FileProcessorException):
 	"""
 	
 	def __init__(self, message: str, action: str = "reject", details: Optional[Dict[str, Any]] = None,
-			cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
+				 cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
 		details=details or {}
 		details["action"]=action
 		
 		super().__init__(message=message, details=details, stage="gate", component="GateService", cause=cause,
-			document_id=document_id, )
+						 document_id=document_id, )
 		self.action=action
 
 
@@ -40,7 +40,7 @@ class DuplicateDocumentError(GateValidationError):
 	"""
 	
 	def __init__(self, message: str, document_id: Optional[str] = None, existing_status: Optional[str] = None,
-			details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None, ):
+				 details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None, ):
 		details=details or {}
 		if existing_status:
 			details["existing_status"]=existing_status
@@ -58,8 +58,8 @@ class StorageLimitExceededError(GateValidationError):
 	"""
 	
 	def __init__(self, message: str, limit_type: str, current_value: Optional[float] = None,
-			limit_value: Optional[float] = None, details: Optional[Dict[str, Any]] = None,
-			cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
+				 limit_value: Optional[float] = None, details: Optional[Dict[str, Any]] = None,
+				 cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
 		details=details or {}
 		details["limit_type"]=limit_type
 		if current_value is not None:
@@ -79,8 +79,8 @@ class RateLimitExceededError(GateValidationError):
 	"""
 	
 	def __init__(self, message: str, current_count: Optional[int] = None, max_count: Optional[int] = None,
-			retry_after_seconds: Optional[int] = None, details: Optional[Dict[str, Any]] = None,
-			cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
+				 retry_after_seconds: Optional[int] = None, details: Optional[Dict[str, Any]] = None,
+				 cause: Optional[Exception] = None, document_id: Optional[str] = None, ):
 		details=details or {}
 		if current_count is not None:
 			details["current_count"]=current_count
@@ -102,8 +102,8 @@ class FileNotFoundError(GateValidationError):
 	"""
 	
 	def __init__(self, message: str, bucket: Optional[str] = None, key: Optional[str] = None,
-			details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
-			document_id: Optional[str] = None, ):
+				 details: Optional[Dict[str, Any]] = None, cause: Optional[Exception] = None,
+				 document_id: Optional[str] = None, ):
 		details=details or {}
 		if bucket:
 			details["bucket"]=bucket
