@@ -34,8 +34,8 @@ class LlamaParseParser(ParserProtocol):
 	"""
 	
 	def __init__(self, api_key: str, result_type: str = "markdown", parsing_instruction: str = "", language: str = "en",
-			num_workers: int = 4, skip_diagonal_text: bool = True, verbose: bool = False,
-			page_separator: str = "\n\n---PAGE_BREAK---\n\n", page_prefix: str = "", ):
+				 num_workers: int = 4, skip_diagonal_text: bool = True, verbose: bool = False,
+				 page_separator: str = "\n\n---PAGE_BREAK---\n\n", page_prefix: str = "", ):
 		self.api_key=api_key
 		self.result_type_str=result_type
 		self.parsing_instruction=parsing_instruction
@@ -72,8 +72,8 @@ class LlamaParseParser(ParserProtocol):
 			try:
 				# Build parser with all SDK options
 				parser_kwargs={"api_key": self.api_key, "result_type": result_type, "language": self.language,
-					"num_workers": self.num_workers, "skip_diagonal_text": self.skip_diagonal_text,
-					"verbose": self.verbose, "page_separator": self.page_separator, }
+							   "num_workers": self.num_workers, "skip_diagonal_text": self.skip_diagonal_text,
+							   "verbose": self.verbose, "page_separator": self.page_separator, }
 				
 				if self.page_prefix:
 					parser_kwargs["page_prefix"]=self.page_prefix

@@ -15,7 +15,7 @@ Quality features:
   - Format auto-detection: picks best strategy based on content structure
 """
 import re
-from typing import List, Optional
+from typing import List
 
 from file_processor.core.chunker_protocol import ChunkerProtocol
 from file_processor.models.document import DocumentChunk
@@ -40,7 +40,7 @@ class DocumentChunker(ChunkerProtocol):
 	"""
 	
 	def __init__(self, max_chunk_tokens: int = 500, overlap_tokens: int = 50, strategy: str = "header_based",
-			page_separator: str = PAGE_BREAK_MARKER, ):
+				 page_separator: str = PAGE_BREAK_MARKER, ):
 		self.max_chunk_tokens=max_chunk_tokens
 		self.overlap_tokens=overlap_tokens
 		self.strategy=strategy
@@ -70,7 +70,7 @@ class DocumentChunker(ChunkerProtocol):
 		clean_text=clean_text.replace(self.page_separator, "")
 		
 		# Resolve strategy
-		effective_strategy=self._detect_strategy(clean_text) if self.strategy == "auto" else self.strategy
+		effective_strategy=self._detect_strategy(clean_text) if self.strategy=="auto" else self.strategy
 		
 		chunks=self._execute_strategy(clean_text, effective_strategy)
 		
@@ -83,14 +83,14 @@ class DocumentChunker(ChunkerProtocol):
 	
 	def _execute_strategy(self, text: str, strategy: str) -> List[DocumentChunk]:
 		"""Execute the chunking strategy with cascading fallback."""
-		if strategy == "header_based":
+		if strategy=="header_based":
 			chunks=self._chunk_by_headers(text)
 			if chunks:
 				return chunks
 			logger.info("No headers found, trying paragraph splitting", component="DocumentChunker")
 			strategy="paragraph"  # cascade
 		
-		if strategy == "paragraph":
+		if strategy=="paragraph":
 			chunks=self._chunk_by_paragraphs(text)
 			if chunks:
 				return chunks
@@ -127,7 +127,7 @@ class DocumentChunker(ChunkerProtocol):
 		running_clean_pos=0
 		for i, part in enumerate(parts[:-1]):
 			running_clean_pos+=len(part)
-			if sep == full_sep:
+			if sep==full_sep:
 				running_clean_pos+=2  # "\n\n" replacement
 			positions.append(running_clean_pos)
 		
@@ -174,7 +174,7 @@ class DocumentChunker(ChunkerProtocol):
 		for idx, section in enumerate(sections):
 			section_stripped=section.strip()
 			start_pos=text.find(section_stripped, search_from)
-			if start_pos == -1:
+			if start_pos==-1:
 				start_pos=search_from
 			end_pos=start_pos + len(section_stripped)
 			search_from=end_pos
@@ -210,8 +210,7 @@ class DocumentChunker(ChunkerProtocol):
 				chunks.extend(sub_chunks)
 			else:
 				chunks.append(
-					DocumentChunk(chunk_index=0, content=content_with_overlap,
-								  content_length=len(content_with_overlap),
+					DocumentChunk(chunk_index=0, content=content_with_overlap, content_length=len(content_with_overlap),
 								  heading=heading, start_char=start_pos, end_char=end_pos, ))
 		
 		for i, chunk in enumerate(chunks):
@@ -248,17 +247,17 @@ class DocumentChunker(ChunkerProtocol):
 				if current_paragraphs:
 					chunk_text="\n\n".join(current_paragraphs)
 					pos=text.find(chunk_text.split("\n\n")[0], chunk_start_char)
-					if pos == -1:
+					if pos==-1:
 						pos=chunk_start_char
-					chunks.append(DocumentChunk(
-						chunk_index=len(chunks), content=chunk_text, content_length=len(chunk_text),
-						start_char=pos, end_char=pos + len(chunk_text), ))
+					chunks.append(
+						DocumentChunk(chunk_index=len(chunks), content=chunk_text, content_length=len(chunk_text),
+									  start_char=pos, end_char=pos + len(chunk_text), ))
 					current_paragraphs=[]
 					current_tokens=0
 				
 				# Sub-chunk the oversized paragraph
 				para_pos=text.find(para, chunk_start_char)
-				if para_pos == -1:
+				if para_pos==-1:
 					para_pos=chunk_start_char
 				sub_chunks=self._chunk_recursive(para, base_offset=para_pos)
 				chunks.extend(sub_chunks)
@@ -269,11 +268,10 @@ class DocumentChunker(ChunkerProtocol):
 			if current_tokens + para_tokens > self.max_chunk_tokens and current_paragraphs:
 				chunk_text="\n\n".join(current_paragraphs)
 				pos=text.find(current_paragraphs[0], chunk_start_char)
-				if pos == -1:
+				if pos==-1:
 					pos=chunk_start_char
-				chunks.append(DocumentChunk(
-					chunk_index=len(chunks), content=chunk_text, content_length=len(chunk_text),
-					start_char=pos, end_char=pos + len(chunk_text), ))
+				chunks.append(DocumentChunk(chunk_index=len(chunks), content=chunk_text, content_length=len(chunk_text),
+											start_char=pos, end_char=pos + len(chunk_text), ))
 				
 				# Overlap: keep last paragraph for context continuity
 				if self.overlap_tokens > 0 and current_paragraphs:
@@ -299,11 +297,10 @@ class DocumentChunker(ChunkerProtocol):
 		if current_paragraphs:
 			chunk_text="\n\n".join(current_paragraphs)
 			pos=text.find(current_paragraphs[0], chunk_start_char)
-			if pos == -1:
+			if pos==-1:
 				pos=chunk_start_char
-			chunks.append(DocumentChunk(
-				chunk_index=len(chunks), content=chunk_text, content_length=len(chunk_text),
-				start_char=pos, end_char=pos + len(chunk_text), ))
+			chunks.append(DocumentChunk(chunk_index=len(chunks), content=chunk_text, content_length=len(chunk_text),
+										start_char=pos, end_char=pos + len(chunk_text), ))
 		
 		# Re-index
 		for i, chunk in enumerate(chunks):
@@ -329,7 +326,7 @@ class DocumentChunker(ChunkerProtocol):
 		pos=0
 		for word in words:
 			word_start=text.find(word, pos)
-			if word_start == -1:
+			if word_start==-1:
 				word_start=pos
 			word_positions.append(word_start)
 			pos=word_start + len(word)
@@ -344,8 +341,7 @@ class DocumentChunker(ChunkerProtocol):
 				last_word_pos=word_positions[end_word_idx - 1]
 				end_char=base_offset + last_word_pos + len(words[end_word_idx - 1])
 				
-				chunks.append(DocumentChunk(chunk_index=chunk_index, content=chunk_text,
-											content_length=len(chunk_text),
+				chunks.append(DocumentChunk(chunk_index=chunk_index, content=chunk_text, content_length=len(chunk_text),
 											start_char=start_char, end_char=end_char, ))
 				chunk_index+=1
 			
