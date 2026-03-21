@@ -1,4 +1,11 @@
 # ---------------------------
+# Shared Layer (OmInsights common utilities)
+# Local dev: pip install -e ../ominsights-shared
+# Lambda deploy: pip install ../ominsights-shared -t layer/python/
+# ---------------------------
+-e ../ominsights-shared
+
+# ---------------------------
 # AWS & Infrastructure
 # ---------------------------
 aws-cdk-lib==2.87.0
