@@ -15,8 +15,8 @@ from file_processor.core.embedder_protocol import EmbedderProtocol
 from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
-from shared_layer.aws.adapters.s3_adapter import S3Adapter
 from shared_layer.logging import StructuredLogger
+from shared_layer.repository import VectorStoreProtocol
 from shared_layer.repository import VectorStoreProtocol
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 	"""
 	
 	def __init__(self, parser: ParserProtocol, chunker: ChunkerProtocol, bedrock_adapter: EmbedderProtocol,
-				 s3_adapter: S3Adapter, mongo_client, vector_stores: Optional[List[VectorStoreProtocol]] = None,
+				 s3_adapter: Any, mongo_client, vector_stores: Optional[List[VectorStoreProtocol]] = None,
 				 config: Optional[dict] = None, vertical_loader: "VerticalConfigLoader" = None, ):
 		self.parser=parser
 		self.chunker=chunker
@@ -269,14 +269,28 @@ class DocumentProcessor(DocumentProcessorProtocol):
 	# ── Config Helper ───────────────────────────────────────────────────────
 	
 	def _cfg(self, dotted_key: str, default=None):
-		"""Read a dotted key from config (e.g. 'mongodb.database')."""
+		"""Read a dotted key from config (e.g. 'mongodb.database').
+		
+		Handles both plain dicts and dependency-injector Configuration objects.
+		Configuration objects use attribute access + callable to resolve values.
+		"""
 		keys=dotted_key.split(".")
 		value=self.config
 		for key in keys:
 			if isinstance(value, dict):
 				value=value.get(key)
+			elif hasattr(value, key):
+				# dependency-injector Configuration: access via attribute
+				value=getattr(value, key)
 			else:
 				return default
 			if value is None:
+				return default
+		# dependency-injector ConfigurationOption is callable — resolve it
+		if callable(value) and not isinstance(value, (str, bytes)):
+			try:
+				resolved=value()
+				return resolved if resolved is not None else default
+			except Exception:
 				return default
 		return value
