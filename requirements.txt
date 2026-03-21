@@ -50,6 +50,12 @@ pymongo~=4.16.0
 redis~=5.3.0
 
 # ---------------------------
+# Local Development (Lesson 21)
+# ---------------------------
+openai>=1.0.0              # OpenAI embeddings (local alternative to Bedrock)
+python-dotenv>=1.0.0       # .env file loading
+
+# ---------------------------
 # Testing (dev only)
 # ---------------------------
 pytest~=8.3.4

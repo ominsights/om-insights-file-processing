@@ -8,7 +8,8 @@ Includes all processing components (parser, chunker, embedder, vector stores).
 Responsibilities:
   - Parser (LlamaParse primary, BasicText fallback)
   - Chunker (header-based + recursive)
-  - Embedder (Bedrock Titan v2)
+  - Embedder (Bedrock Titan v2 in prod, OpenAI in local — Lesson 21)
+  - Storage (S3 in prod, LocalStorageAdapter in local — Lesson 21)
   - Vector Stores (MongoDB + S3 Vectors dual-write)
   - Document Processor (orchestrates pipeline)
   - Vertical Config Loader (for vertical-specific settings)
@@ -16,6 +17,10 @@ Responsibilities:
 ALL values come from document_worker_config.yaml — nothing hardcoded (Lesson 7).
 Vertical-specific settings (parsing, chunking, vectors) from verticals_config.yaml.
 Follows Context Engine DI patterns (Lesson 3).
+
+Environment-based adapter selection (Lesson 21):
+  ENVIRONMENT=local → OpenAIEmbedder + LocalStorageAdapter
+  ENVIRONMENT=dev/prod → BedrockEmbeddingAdapter + S3Adapter
 """
 import os
 
@@ -28,17 +33,15 @@ from file_processor.parsing import LlamaParseParser, BasicTextParser
 from file_processor.processing.pipeline import DocumentProcessor
 from file_processor.services.worker_service import WorkerService
 from file_processor.storage.mongodb_store import MongoDBVectorStore
-from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
-from shared_layer.aws.adapters.s3_adapter import S3Adapter
-from shared_layer.aws.adapters.s3_vectors_store import S3VectorsStore
-from shared_layer.core_container import CoreContainer
 from shared_layer.logging import StructuredLogger
 
 logger=StructuredLogger.get_logger("worker-container")
 
 # ── Config path ────────────────────────────────────────────────────────────
 _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing_lambdas_config",
-						  "document_worker_config.yaml", )
+	"document_worker_config.yaml", )
+
+_IS_LOCAL=os.environ.get("ENVIRONMENT", "dev").lower()=="local"
 
 
 def _create_mongo_client(config):
@@ -48,23 +51,88 @@ def _create_mongo_client(config):
 	  1. MONGODB_URI environment variable
 	  2. config mongodb.default_uri
 	"""
+	import certifi
 	import pymongo
 	
 	uri=os.environ.get("MONGODB_URI", config.get("mongodb", {}).get("default_uri", "mongodb://localhost:27017"), )
 	logger.info("Connecting to MongoDB", component="WorkerContainer",
-				uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
-	return pymongo.MongoClient(uri)
+		uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
+	return pymongo.MongoClient(uri, tlsCAFile=certifi.where())
 
 
-class WorkerContainer(CoreContainer):
+def _create_storage_adapter(config):
+	"""Create storage adapter based on environment.
+
+	Local: LocalStorageAdapter (reads/writes local disk)
+	Prod:  S3Adapter (reads/writes AWS S3)
+	"""
+	if _IS_LOCAL:
+		from file_processor.storage.local_storage_adapter import LocalStorageAdapter
+		base_dir=os.environ.get("LOCAL_UPLOAD_DIR", "../om-insights-business-service/uploads/documents")
+		logger.info("Using LocalStorageAdapter", component="WorkerContainer", base_dir=base_dir)
+		return LocalStorageAdapter(base_dir=base_dir, config=config)
+	else:
+		from shared_layer.aws.adapters.s3_adapter import S3Adapter
+		logger.info("Using S3Adapter", component="WorkerContainer")
+		return S3Adapter(config=config)
+
+
+def _create_embedder(config):
+	"""Create embedder based on environment.
+
+	Local: OpenAIEmbedder (text-embedding-3-small, ~$0.02/1M tokens)
+	Prod:  BedrockEmbeddingAdapter (Titan v2, 1024-dim)
+	"""
+	if _IS_LOCAL:
+		from file_processor.processing.openai_embedder import OpenAIEmbedder
+		logger.info("Using OpenAIEmbedder (local mode)", component="WorkerContainer")
+		return OpenAIEmbedder()
+	else:
+		from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
+		from shared_layer.core_container import CoreContainer
+		logger.info("Using BedrockEmbeddingAdapter (prod mode)", component="WorkerContainer")
+		# In prod, CoreContainer provides the bedrock client
+		core=CoreContainer()
+		return BedrockEmbeddingAdapter(bedrock_client=core.aws_clients().bedrock_client, config=config, )
+
+
+def _create_vector_stores(mongo_client, config):
+	"""Create vector stores list.
+
+	Local: MongoDB only (no S3 Vectors)
+	Prod:  MongoDB + S3 Vectors (dual-write)
+	"""
+	stores=[MongoDBVectorStore(mongo_client=mongo_client, config=config)]
+	
+	if not _IS_LOCAL:
+		from shared_layer.aws.adapters.s3_vectors_store import S3VectorsStore
+		stores.append(S3VectorsStore(config=config))
+		logger.info("Vector stores: MongoDB + S3Vectors", component="WorkerContainer")
+	else:
+		logger.info("Vector stores: MongoDB only (local mode)", component="WorkerContainer")
+	
+	return stores
+
+
+def _select_parser(llamaparse, basic_text):
+	"""Auto-select parser: LlamaParse if API key is set, otherwise BasicText."""
+	if os.environ.get("LLAMAPARSE_API_KEY"):
+		logger.info("Using LlamaParseParser (LLAMAPARSE_API_KEY is set)", component="WorkerContainer")
+		return llamaparse
+	logger.warning("Using BasicTextParser fallback — LLAMAPARSE_API_KEY not set.", component="WorkerContainer", )
+	return basic_text
+
+
+class WorkerContainer(containers.DeclarativeContainer):
 	"""
 	Worker Lambda DI Container.
 
 	Heavy container for document processing:
 	- Parser (LlamaParse + BasicText fallback)
 	- Chunker (header-based + recursive)
-	- Embedder (Bedrock Titan v2)
-	- Vector Stores (MongoDB + S3 Vectors)
+	- Embedder (Bedrock in prod, OpenAI in local)
+	- Storage (S3 in prod, local disk in local)
+	- Vector Stores (MongoDB + S3 Vectors in prod, MongoDB only in local)
 	- Document Processor (pipeline orchestrator)
 
 	Lambda Specs (from design doc):
@@ -80,15 +148,13 @@ class WorkerContainer(CoreContainer):
 	worker_config=providers.Configuration()
 	worker_config.from_yaml(_CONFIG_PATH)
 	
-	# ── S3 Adapter ──────────────────────────────────────────────────────────
+	# ── Storage Adapter (S3 or Local) ───────────────────────────────────────
 	
-	s3_adapter=providers.Singleton(S3Adapter, config=worker_config)
+	storage_adapter=providers.Singleton(_create_storage_adapter, config=worker_config)
 	
-	# ── Bedrock Adapter (embeddings) ────────────────────────────────────────
+	# ── Embedder (Bedrock or OpenAI) ────────────────────────────────────────
 	
-	bedrock_adapter=providers.Singleton(BedrockEmbeddingAdapter,
-										bedrock_client=CoreContainer.aws_clients.provided.bedrock_client,
-										config=worker_config, )
+	embedder=providers.Singleton(_create_embedder, config=worker_config)
 	
 	# ── MongoDB Client ──────────────────────────────────────────────────────
 	
@@ -99,42 +165,27 @@ class WorkerContainer(CoreContainer):
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	llamaparse_parser=providers.Factory(LlamaParseParser, api_key=os.environ.get("LLAMAPARSE_API_KEY", ""),
-										result_type=worker_config.llamaparse.result_type,
-										language=worker_config.llamaparse.language,
-										num_workers=worker_config.llamaparse.num_workers,
-										skip_diagonal_text=worker_config.llamaparse.skip_diagonal_text,
-										page_separator=worker_config.llamaparse.page_separator,
-										verbose=worker_config.llamaparse.verbose, )
+		result_type=worker_config.llamaparse.result_type, language=worker_config.llamaparse.language,
+		num_workers=worker_config.llamaparse.num_workers,
+		skip_diagonal_text=worker_config.llamaparse.skip_diagonal_text,
+		page_separator=worker_config.llamaparse.page_separator, verbose=worker_config.llamaparse.verbose, )
 	
 	basic_text_parser=providers.Factory(BasicTextParser)
 	
-	# Auto-select: LlamaParse if API key is set, otherwise BasicText (with logging)
-	def _select_parser():
-		if os.environ.get("LLAMAPARSE_API_KEY"):
-			logger.info("Using LlamaParseParser (LLAMAPARSE_API_KEY is set)", component="WorkerContainer")
-			return llamaparse_parser()
-		logger.warning("Using BasicTextParser fallback — LLAMAPARSE_API_KEY not set. "
-					   "Parsing quality will be reduced (no Markdown structure, no table extraction). "
-					   "Set LLAMAPARSE_API_KEY environment variable to enable LlamaParse.", component="WorkerContainer")
-		return basic_text_parser()
-	
-	document_parser=providers.Singleton(_select_parser)
+	document_parser=providers.Singleton(_select_parser, llamaparse=llamaparse_parser, basic_text=basic_text_parser, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# CHUNKER
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	document_chunker=providers.Factory(DocumentChunker, max_chunk_tokens=worker_config.chunking.max_chunk_tokens,
-									   overlap_tokens=worker_config.chunking.overlap_tokens,
-									   strategy=worker_config.chunking.strategy, )
+		overlap_tokens=worker_config.chunking.overlap_tokens, strategy=worker_config.chunking.strategy, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
-	# VECTOR STORES (dual-write: MongoDB + S3 Vectors)
+	# VECTOR STORES
 	# ═══════════════════════════════════════════════════════════════════════
 	
-	mongodb_vector_store=providers.Singleton(MongoDBVectorStore, mongo_client=mongo_client, config=worker_config, )
-	
-	s3_vectors_store=providers.Singleton(S3VectorsStore, config=worker_config)
+	vector_stores=providers.Singleton(_create_vector_stores, mongo_client=mongo_client, config=worker_config, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# VERTICAL CONFIG LOADER
@@ -147,10 +198,8 @@ class WorkerContainer(CoreContainer):
 	# ═══════════════════════════════════════════════════════════════════════
 	
 	document_processor=providers.Factory(DocumentProcessor, parser=document_parser, chunker=document_chunker,
-										 bedrock_adapter=bedrock_adapter, s3_adapter=s3_adapter,
-										 mongo_client=mongo_client,
-										 vector_stores=providers.List(mongodb_vector_store, s3_vectors_store),
-										 config=worker_config, vertical_loader=vertical_config_loader, )
+		bedrock_adapter=embedder, s3_adapter=storage_adapter, mongo_client=mongo_client, vector_stores=vector_stores,
+		config=worker_config, vertical_loader=vertical_config_loader, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# WORKER SERVICE (business logic — injected into handler)
@@ -160,22 +209,28 @@ class WorkerContainer(CoreContainer):
 
 
 def validate_worker_configuration(container: WorkerContainer) -> None:
-	"""Validate Worker container configuration."""
+	"""Validate Worker container configuration.
+
+	In local mode, skip S3/Bedrock validation since we use local alternatives.
+	"""
+	if _IS_LOCAL:
+		logger.info("Local mode — skipping S3/Bedrock config validation")
+		return
+	
 	try:
-		# Check required config values
 		s3_bucket=container.worker_config.s3.documents_bucket()
 		if not s3_bucket:
 			raise ConfigurationError(message="S3 documents bucket is required",
-									 details={"config_key": "s3.documents_bucket"}, )
+				details={"config_key": "s3.documents_bucket"}, )
 		
 		bedrock_model=container.worker_config.bedrock.model_id()
 		if not bedrock_model:
 			raise ConfigurationError(message="Bedrock model ID is required",
-									 details={"config_key": "bedrock.model_id"}, )
+				details={"config_key": "bedrock.model_id"}, )
 		
 		logger.info("Worker configuration validated successfully")
 	except ConfigurationError:
 		raise
 	except Exception as e:
 		raise ConfigurationError(message=f"Worker configuration validation failed: {e}", details={"error": str(e)},
-								 cause=e, )
+			cause=e, )
