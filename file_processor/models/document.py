@@ -41,6 +41,7 @@ class DocumentProcessingMessage(BaseModel):
 	file_size: int=Field(..., gt=0, description="File size in bytes")
 	vertical: str=Field("legal", description="User vertical: legal | ca | consulting")
 	metadata: Optional[Dict[str, Any]]=Field(None, description="User-provided tags, folder, etc.")
+	processing_mode: str=Field("default", description="Processing mode: default | knowledge_base")
 
 
 # ─── Processing Context (internal to worker) ───────────────────────────────
@@ -61,6 +62,7 @@ class DocumentProcessingContext(BaseModel):
 	file_size: int
 	vertical: str="legal"
 	metadata: Optional[Dict[str, Any]]=None
+	processing_mode: str="default"
 
 
 # ─── Document Chunk (matches Business Service DocumentChunk model) ──────────

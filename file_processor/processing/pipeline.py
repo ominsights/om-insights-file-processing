@@ -86,16 +86,21 @@ class DocumentProcessor(DocumentProcessorProtocol):
 			if not parsed_text or not parsed_text.strip():
 				return self._fail(context, "Parser returned empty text")
 			
-			# Step 3: Chunk
-			chunks=self._chunk_text(parsed_text, context)
-			if not chunks:
-				return self._fail(context, "Chunker produced no chunks")
-			
-			# Step 4: Embed
-			chunks=self._embed_chunks(chunks, context)
-			
-			# Step 5: Write to all vector stores (dual-write)
-			self._write_to_vector_stores(chunks, context)
+			chunks = []
+			if context.processing_mode == "knowledge_base":
+				logger.info("[Step 3/7] Skipping chunking/embedding, processing mode is knowledge_base", 
+				            component="DocumentProcessor", document_id=doc_id)
+			else:
+				# Step 3: Chunk
+				chunks=self._chunk_text(parsed_text, context)
+				if not chunks:
+					return self._fail(context, "Chunker produced no chunks")
+				
+				# Step 4: Embed
+				chunks=self._embed_chunks(chunks, context)
+				
+				# Step 5: Write to all vector stores (dual-write)
+				self._write_to_vector_stores(chunks, context)
 			
 			# Step 6: Write reference copy to S3
 			self._write_reference_to_s3(parsed_text, chunks, context)
