@@ -1,35 +1,111 @@
-project_name: om-insights
+# Infrastructure Configuration
+# ============================
+# CDK stack configuration for file processing infrastructure.
+# Vertical-agnostic design - add verticals via verticals_config.yaml, not here.
+
+# ── Project Settings ─────────────────────────────────────────────────────────
+project_name: ominsights
 environment: dev
 
-bucket_name: om-insights-file-uploads-dev
-table_name: om-insights-file-metadata
-tables:
-  - worker
-  - inventory
-  - marketing
-  - customer
+# ── Naming Convention ────────────────────────────────────────────────────────
+# Pattern: {project_name}-{component}-{environment}
+# Examples:
+#   - ominsights-file-router-dev
+#   - ominsights-file-worker-dev
+#   - ominsights-file-worker-queue-dev.fifo
 
-regions:
-  - guntur
-  - hyderabad
-  - vizag
+# ── S3 Buckets ───────────────────────────────────────────────────────────────
+buckets:
+  documents: ominsights-documents
+  vectors: ominsights-vectors
 
-aoss_region :
-  - amaravathi
-  - hyderabad
+# Legacy (for backward compatibility)
+bucket_name: ominsights-documents
 
-subscription_tiers:
-  - free
-  - basic
-  - pro
-
-# Provide any additional SQS config as needed
+# ── SQS Queues ───────────────────────────────────────────────────────────────
+# Single input queue for all verticals (vertical determined by message content)
 queues:
-  sales: worker-queue
-  inventory: inventory-queue
-  marketing: marketing-queue
+  # Input queue (Business Service → Router)
+  input:
+    name: file-input-queue
+    visibility_timeout_seconds: 60
+    retention_days: 4
+    dlq_retention_days: 14
+    max_receive_count: 3
+  
+  # Worker queue (Router → Worker) - FIFO for ordered processing
+  worker:
+    name: file-worker-queue
+    fifo: true
+    visibility_timeout_seconds: 330  # > Worker Lambda timeout
+    retention_days: 4
+    dlq_retention_days: 14
+    max_receive_count: 3
+    content_based_deduplication: true
 
-dynamodb_read_capacity: 5
-dynamodb_write_capacity: 5
-dynamodb_min_scaling: 5
-dynamodb_max_scaling: 100
+# ── Lambda Configuration ─────────────────────────────────────────────────────
+lambdas:
+  router:
+    name: file-router
+    memory_mb: 256
+    timeout_seconds: 30
+    reserved_concurrency: 100
+    batch_size: 10
+    max_batching_window_seconds: 5
+  
+  worker:
+    name: file-worker
+    memory_mb: 1024
+    timeout_seconds: 300
+    reserved_concurrency: 20
+    ephemeral_storage_mb: 4096
+    batch_size: 5
+    max_batching_window_seconds: 30
+
+# ── DynamoDB ─────────────────────────────────────────────────────────────────
+# Note: File processing uses MongoDB for document metadata, not DynamoDB
+# These tables are for legacy/other purposes
+dynamodb:
+  read_capacity: 5
+  write_capacity: 5
+  min_scaling: 5
+  max_scaling: 100
+
+# Legacy table name (for backward compatibility)
+table_name: om-insights-file-metadata
+
+# Tables to create (legacy)
+tables: [ ]
+
+# ── VPC Configuration ────────────────────────────────────────────────────────
+vpc:
+  max_azs: 2
+  nat_gateways: 0  # Cost optimization - use VPC endpoints instead
+
+# ── EFS Configuration ────────────────────────────────────────────────────────
+efs:
+  enabled: true
+  lifecycle_days: 7
+  mount_path: /mnt/efs
+
+# ── S3 Vectors ───────────────────────────────────────────────────────────────
+s3_vectors:
+  enabled: false  # Set to true when S3 Vectors is GA
+  bucket: ominsights-vectors
+
+# ── IAM Permissions ──────────────────────────────────────────────────────────
+# Lambda role permissions (managed by CDK)
+iam:
+  managed_policies:
+    - service-role/AWSLambdaBasicExecutionRole
+    - service-role/AWSLambdaVPCAccessExecutionRole
+    - AmazonS3FullAccess
+    - AmazonSQSFullAccess
+    - CloudWatchLogsFullAccess
+  
+  # Custom permissions added via inline policy
+  custom_permissions:
+    - s3vectors:*
+    - bedrock:InvokeModel
+    - ssm:GetParameter
+    - secretsmanager:GetSecretValue

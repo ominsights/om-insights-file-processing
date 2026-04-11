@@ -1,67 +1,55 @@
 #!/usr/bin/env python3
+"""
+CDK App — File Processing Infrastructure.
+
+Deploys:
+  1. BaseInfrastructureStack — VPC, SQS input queue, EFS, IAM, S3
+  2. RouterLambdaStack — Router Lambda + Worker SQS queue
+  3. WorkerLambdaStack — Worker Lambda (processing pipeline)
+
+Architecture:
+  Business Service → Input SQS → Router Lambda → Worker SQS → Worker Lambda
+"""
 import os
 import sys
 
 from aws_cdk import App, Environment
 
-# Add the parent directory to the path to import the base infrastructure stack
-parent_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Add the parent directory to the path for base infrastructure import
+parent_dir=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(parent_dir)
 
-# Import the stacks
 from base_infrastructure_stack import BaseInfrastructureStack
-from file_processor.infrastructure.file_processing_routing_stack import FileProcessingStack
-from file_processor.infrastructure.processing_lambdas_stack import ProcessingLambdasStack
+from file_processor.infrastructure.router_lambda_stack import RouterLambdaStack
+from file_processor.infrastructure.worker_lambda_stack import WorkerLambdaStack
 
-app = App()
+app=App()
 
-# ✅ Load AWS Environment Variables
-env = Environment(
-    account=os.environ.get("CDK_DEFAULT_ACCOUNT"),
-    region=os.environ.get("CDK_DEFAULT_REGION", "us-east-1")
-)
+# ── AWS Environment ─────────────────────────────────────────────────────────
+env=Environment(account=os.environ.get("CDK_DEFAULT_ACCOUNT"),
+				region=os.environ.get("CDK_DEFAULT_REGION", "us-east-1"), )
 
-# ✅ Get the image tag from context or use a default value
-image_tag = app.node.try_get_context('image_tag') or 'latest'
+# ── Context values ──────────────────────────────────────────────────────────
+image_tag=app.node.try_get_context("image_tag") or "latest"
 
-# **Step 1: Deploy Base Infrastructure Stack (VPC, SQS, EFS, IAM, DynamoDB)**
-base_stack = BaseInfrastructureStack(app, "OmInsightsBaseInfraStack", env=env)
+# ── Step 1: Base Infrastructure (VPC, SQS, EFS, IAM, S3) ───────────────────
+base_stack=BaseInfrastructureStack(app, "OmInsightsBaseInfraStack", env=env)
 
-# **Step 2: Deploy File Processing Stack (S3 Triggers, Event Routing)**
-file_processing_stack = FileProcessingStack(
-    app,
-    "OmInsightsFileProcessingStack",
-    vpc=base_stack.vpc,
-    lambda_role=base_stack.lambda_role,
-    sqs_queues=base_stack.sqs_queues,  # ✅ Pass SQS queues
-    file_bucket=base_stack.file_bucket,
-    worker_sqs_queues=base_stack.worker_queues,
-    file_metadata_table=base_stack.file_metadata_table,
-    efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
-    efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
-    lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
-    env=env
-)
+# ── Step 2: Router Lambda (gate validation + Worker SQS queue) ──────────────
+router_stack=RouterLambdaStack(app, "OmInsightsRouterLambdaStack", vpc=base_stack.vpc,
+							   lambda_role=base_stack.lambda_role, repository=base_stack.repository,
+							   image_tag=image_tag, input_queue=base_stack.input_queue,
+							   lambda_security_group=base_stack.lambda_security_group, env=env, )
+router_stack.add_dependency(base_stack)
 
-# **Step 3: Deploy Processing Lambdas Stack (Ensures SQS & EFS are Available)**
-processing_lambdas_stack = ProcessingLambdasStack(
-    app,
-    "OmInsightsProcessingLambdasStack",
-    vpc=base_stack.vpc,
-    lambda_role=base_stack.lambda_role,
-    repository=file_processing_stack.repository,
-    image_tag=image_tag,
-    sqs_queues=base_stack.worker_queues,
-    efs_file_system=base_stack.efs_file_system,  # ✅ Pass EFS File System
-    efs_access_point=base_stack.efs_access_point,  # ✅ Pass EFS Access Point for Lambda
-    lambda_security_group=base_stack.lambda_security_group,  # ✅ Pass Pre-Created Security Group
-    # aoss_collections=base_stack.aoss_collections,  # ✅ Pass AOSS collections to Lambdas
-    env=env
-)
+# ── Step 3: Worker Lambda (document processing pipeline) ────────────────────
+worker_stack=WorkerLambdaStack(app, "OmInsightsWorkerLambdaStack", vpc=base_stack.vpc,
+							   lambda_role=base_stack.lambda_role, repository=base_stack.repository,
+							   image_tag=image_tag, worker_queue=router_stack.worker_queue,
+							   lambda_security_group=base_stack.lambda_security_group,
+							   efs_file_system=getattr(base_stack, "efs_file_system", None),
+							   efs_access_point=getattr(base_stack, "efs_access_point", None), env=env, )
+worker_stack.add_dependency(router_stack)
 
-# ✅ Ensure ProcessingLambdasStack waits for BaseInfraStack (but avoid cyclic dependencies)
-processing_lambdas_stack.node.add_dependency(file_processing_stack)  # ✅ Ensure File Processing is deployed first
-file_processing_stack.node.add_dependency(base_stack)  # ✅ Ensure BaseInfra is deployed first
-
-# ✅ Generate CloudFormation Template
+# ── Synthesize ──────────────────────────────────────────────────────────────
 app.synth()

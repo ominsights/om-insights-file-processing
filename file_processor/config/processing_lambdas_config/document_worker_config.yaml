@@ -1,0 +1,76 @@
+# Document Worker Configuration
+# ==============================
+# Used by WorkerContainer — ALL values read from here, nothing hardcoded in code.
+# Follows Lesson 7: Always use YAML config as primary configuration source.
+#
+# Vertical-specific settings (parsing, chunking, limits) loaded from verticals_config.yaml
+# This file contains infrastructure and default settings.
+
+# ── Project Settings ─────────────────────────────────────────────────────────
+project:
+  name: ominsights
+  environment: ${ENVIRONMENT:dev}
+
+# ── S3 Standard (raw files, extracted text) ──────────────────────────────────
+s3:
+  documents_bucket: ${S3_DOCUMENTS_BUCKET:ominsights-documents}
+  region: ${AWS_REGION:us-east-1}
+
+# ── S3 Vectors (embeddings) ──────────────────────────────────────────────────
+s3_vectors:
+  bucket: ${S3_VECTORS_BUCKET:ominsights-vectors}
+  region: ${AWS_REGION:us-east-1}
+  index_prefix: indexes
+  enabled: ${S3_VECTORS_ENABLED:false}  # Flip to true when S3 Vectors SDK is GA
+
+# ── LlamaParse (document parsing) ────────────────────────────────────────────
+# Mode can be overridden per vertical in verticals_config.yaml
+llamaparse:
+  api_key_param: /ominsights/llamaparse/api-key
+  result_type: markdown          # → mapped to ResultType.MD enum
+  default_mode: standard         # premium | standard | fast
+  language: en                   # OCR language (comma-separated for multi, e.g. "en,fr")
+  num_workers: 4                 # parallel page processing for large docs
+  skip_diagonal_text: true       # ignore watermarks and diagonal stamps
+  page_separator: "---PAGE_BREAK---"  # page delimiter for page-aware chunking
+  verbose: false                 # disable SDK printouts in Lambda logs
+
+# ── Bedrock (embeddings) ─────────────────────────────────────────────────────
+bedrock:
+  model_id: ${BEDROCK_MODEL_ID:amazon.titan-embed-text-v2:0}
+  dimensions: ${BEDROCK_DIMENSIONS:1024}
+  region: ${AWS_REGION:us-east-1}
+
+# ── Default Chunking (can be overridden per vertical) ────────────────────────
+chunking:
+  strategy: header_based
+  max_chunk_tokens: 500
+  overlap_tokens: 50
+
+# ── MongoDB ──────────────────────────────────────────────────────────────────
+mongodb:
+  uri_param: /ominsights/mongodb/uri
+  default_uri: ${MONGODB_URI:mongodb://localhost:27017}
+  database: ${MONGODB_DATABASE:ominsights}
+
+# ── Verticals Config Path ────────────────────────────────────────────────────
+# Worker loads vertical-specific settings from this file
+verticals_config_path: ../verticals_config.yaml
+
+# ── Default Processing Limits (fallback if vertical not found) ───────────────
+default_limits:
+  max_concurrent_per_user: 5
+  max_file_size_mb: 50
+  storage_limit_mb: 500
+  document_limit: 100
+
+# ── Lambda Settings ──────────────────────────────────────────────────────────
+lambda:
+  memory_mb: 1024
+  timeout_seconds: 300  # 5 minutes
+  reserved_concurrency: 20
+
+# ── Logging ──────────────────────────────────────────────────────────────────
+logging:
+  level: ${LOG_LEVEL:INFO}
+  format: json

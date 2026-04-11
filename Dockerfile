@@ -35,8 +35,9 @@ RUN pip install --no-cache-dir awslambdaric
 
 # 5) **Copy your application code LAST (so this step invalidates only when necessary)**
 COPY file_processor/ /var/task/file_processor/
+COPY shared_layer/ /var/task/shared_layer/
 
 # 6) Set environment & entrypoint
 ENV PYTHONPATH=/var/task
 ENTRYPOINT ["python", "-m", "awslambdaric"]
-CMD ["file_processor.src.routing_lambda.main_router_lambda.lambda_handler"]
+CMD ["file_processor.src.worker_handler.lambda_handler"]

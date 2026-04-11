@@ -1,0 +1,51 @@
+# Document Router Configuration
+# ==============================
+# Used by RouterContainer — lightweight config for gate validation only.
+# Follows Lesson 7: Always use YAML config as primary configuration source.
+#
+# Vertical-specific limits are loaded from verticals_config.yaml
+# This file contains infrastructure settings only.
+
+# ── Project Settings ─────────────────────────────────────────────────────────
+project:
+  name: ominsights
+  environment: ${ENVIRONMENT:dev}
+
+# ── S3 (for file existence checks) ───────────────────────────────────────────
+s3:
+  documents_bucket: ${S3_DOCUMENTS_BUCKET:ominsights-documents}
+  region: ${AWS_REGION:us-east-1}
+
+# ── SQS (Worker queue for forwarding validated messages) ─────────────────────
+sqs:
+  worker_queue_url: ${WORKER_QUEUE_URL}  # Set via Lambda env var
+  region: ${AWS_REGION:us-east-1}
+
+# ── MongoDB (for duplicate/limit checks) ─────────────────────────────────────
+mongodb:
+  uri_param: /ominsights/mongodb/uri
+  default_uri: ${MONGODB_URI:mongodb://localhost:27017}
+  database: ${MONGODB_DATABASE:ominsights}
+
+# ── Verticals Config Path ────────────────────────────────────────────────────
+# Router loads vertical-specific limits from this file
+verticals_config_path: ../verticals_config.yaml
+
+# ── Default Processing Limits (fallback if vertical not found) ───────────────
+# These are overridden by vertical-specific limits from verticals_config.yaml
+default_limits:
+  max_concurrent_per_user: 5
+  max_file_size_mb: 50
+  storage_limit_mb: 500
+  document_limit: 100
+
+# ── Lambda Settings ──────────────────────────────────────────────────────────
+lambda:
+  memory_mb: 256
+  timeout_seconds: 30
+  reserved_concurrency: 100
+
+# ── Logging ──────────────────────────────────────────────────────────────────
+logging:
+  level: ${LOG_LEVEL:INFO}
+  format: json
