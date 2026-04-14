@@ -14,12 +14,12 @@ project:
 # ── S3 Standard (raw files, extracted text) ──────────────────────────────────
 s3:
   documents_bucket: ${S3_DOCUMENTS_BUCKET:ominsights-documents}
-  region: ${AWS_REGION:us-east-1}
+  region: ${AWS_REGION:ap-south-1}
 
 # ── S3 Vectors (embeddings) ──────────────────────────────────────────────────
 s3_vectors:
   bucket: ${S3_VECTORS_BUCKET:ominsights-vectors}
-  region: ${AWS_REGION:us-east-1}
+  region: ${AWS_REGION:ap-south-1}
   index_prefix: indexes
   enabled: ${S3_VECTORS_ENABLED:false}  # Flip to true when S3 Vectors SDK is GA
 
@@ -39,7 +39,7 @@ llamaparse:
 bedrock:
   model_id: ${BEDROCK_MODEL_ID:amazon.titan-embed-text-v2:0}
   dimensions: ${BEDROCK_DIMENSIONS:1024}
-  region: ${AWS_REGION:us-east-1}
+  region: ${AWS_REGION:ap-south-1}
 
 # ── Default Chunking (can be overridden per vertical) ────────────────────────
 chunking:

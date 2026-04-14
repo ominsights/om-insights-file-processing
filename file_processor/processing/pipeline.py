@@ -48,7 +48,11 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		self.db=mongo_client.get_database(db_name)
 		self.documents_collection=self.db["documents"]
 		self.documents_bucket=self._cfg("s3.documents_bucket", "ominsights-documents")
-		self.embedding_model_id=self._cfg("bedrock.model_id", "amazon.titan-embed-text-v2:0")
+		# Resolve actual embedding model name from the embedder, not from YAML config.
+		# The YAML config may say "amazon.titan-embed-text-v2:0" but the actual embedder
+		# could be OpenAI (controlled by EMBEDDING_PROVIDER env var at runtime).
+		# OpenAI embedder has .model, Bedrock adapter has .model_id
+		self.embedding_model_id=getattr(self.bedrock_adapter, 'model', None) or getattr(self.bedrock_adapter, 'model_id', self._cfg("bedrock.model_id", "unknown"))
 	
 	def _get_vector_index_prefix(self, vertical: str) -> str:
 		"""Get vector index prefix for a vertical.

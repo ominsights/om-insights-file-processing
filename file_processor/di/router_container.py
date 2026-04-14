@@ -17,7 +17,9 @@ Vertical-specific limits come from verticals_config.yaml.
 Follows Context Engine DI patterns (Lesson 3).
 """
 import os
+import json
 
+import boto3
 from dependency_injector import containers, providers
 
 from file_processor.config.vertical_loader import VerticalConfigLoader
@@ -35,6 +37,17 @@ _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing
 						  "document_router_config.yaml", )
 
 
+def _build_router_overrides():
+	overrides={}
+	if os.getenv("WORKER_QUEUE_URL"):
+		overrides.setdefault("sqs", {})["worker_queue_url"]=os.getenv("WORKER_QUEUE_URL")
+	if os.getenv("S3_DOCUMENTS_BUCKET"):
+		overrides.setdefault("s3", {})["documents_bucket"]=os.getenv("S3_DOCUMENTS_BUCKET")
+	if os.getenv("MONGODB_DATABASE"):
+		overrides.setdefault("mongodb", {})["database"]=os.getenv("MONGODB_DATABASE")
+	return overrides
+
+
 def _create_mongo_client(config):
 	"""Create MongoDB client from config.
 
@@ -44,17 +57,36 @@ def _create_mongo_client(config):
 	"""
 	import pymongo
 	
-	uri=os.environ.get("MONGODB_URI", config.get("mongodb", {}).get("default_uri", "mongodb://localhost:27017"), )
+	uri=os.environ.get("MONGODB_URI") or _load_secret_value("MONGODB_SECRET_NAME") or config.get("mongodb", {}).get(
+		"default_uri", "mongodb://localhost:27017"
+	)
 	logger.info("Connecting to MongoDB", component="RouterContainer",
 				uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
 	return pymongo.MongoClient(uri)
+
+
+def _load_secret_value(env_var_name: str):
+	secret_name=os.environ.get(env_var_name)
+	if not secret_name:
+		return None
+	client=boto3.client("secretsmanager", region_name=os.environ.get("AWS_REGION", "ap-south-1"))
+	payload=client.get_secret_value(SecretId=secret_name).get("SecretString", "")
+	if not payload:
+		return None
+	try:
+		data=json.loads(payload)
+		if isinstance(data, dict):
+			return data.get("value") or data.get("secret") or payload
+	except json.JSONDecodeError:
+		pass
+	return payload
 
 
 def _create_sqs_client():
 	"""Create SQS client for sending messages to Worker queue."""
 	import boto3
 	
-	return boto3.client("sqs", region_name=os.environ.get("AWS_REGION", "us-east-1"))
+	return boto3.client("sqs", region_name=os.environ.get("AWS_REGION", "ap-south-1"))
 
 
 class RouterContainer(CoreContainer):
@@ -80,6 +112,7 @@ class RouterContainer(CoreContainer):
 	
 	router_config=providers.Configuration()
 	router_config.from_yaml(_CONFIG_PATH)
+	router_config.from_dict(_build_router_overrides())
 	
 	# ── S3 Adapter (for file existence checks) ──────────────────────────────
 	

@@ -45,7 +45,7 @@ class ProcessRequest(BaseModel):
     s3_bucket: str = "local"
     s3_key: str
     file_size: int
-    vertical: str = "legal"
+    vertical: str = "all"
     action: str = "parse"
 
 
