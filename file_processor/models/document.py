@@ -30,6 +30,7 @@ class DocumentProcessingMessage(BaseModel):
 	Business Service writes: documents/{business_id}/{document_id}.{ext}
 	"""
 	
+	schema_version: str=Field("1.0.0", description="Message schema version for forward-compatible evolution")
 	action: str=Field("parse", description="Processing action: parse | reindex | delete")
 	document_id: str=Field(..., description="Document ID from MongoDB")
 	user_id: str=Field(..., description="Owner user ID")
@@ -39,9 +40,10 @@ class DocumentProcessingMessage(BaseModel):
 	s3_bucket: str=Field(..., description="S3 bucket (from Business Service config)")
 	s3_key: str=Field(..., description="S3 object key (from Business Service storage_key)")
 	file_size: int=Field(..., gt=0, description="File size in bytes")
-	vertical: str=Field("legal", description="User vertical: legal | ca | consulting")
+	vertical: str=Field("all", description="User vertical: all | legal | ca | consulting")
 	metadata: Optional[Dict[str, Any]]=Field(None, description="User-provided tags, folder, etc.")
 	processing_mode: str=Field("default", description="Processing mode: default | knowledge_base")
+	idempotency_key: Optional[str]=Field(None, description="Hash for deduplication on DLQ replay")
 
 
 # ─── Processing Context (internal to worker) ───────────────────────────────
@@ -60,7 +62,7 @@ class DocumentProcessingContext(BaseModel):
 	s3_bucket: str
 	s3_key: str
 	file_size: int
-	vertical: str="legal"
+	vertical: str="all"
 	metadata: Optional[Dict[str, Any]]=None
 	processing_mode: str="default"
 

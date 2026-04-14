@@ -14,12 +14,12 @@ project:
 # ── S3 (for file existence checks) ───────────────────────────────────────────
 s3:
   documents_bucket: ${S3_DOCUMENTS_BUCKET:ominsights-documents}
-  region: ${AWS_REGION:us-east-1}
+  region: ${AWS_REGION:ap-south-1}
 
 # ── SQS (Worker queue for forwarding validated messages) ─────────────────────
 sqs:
   worker_queue_url: ${WORKER_QUEUE_URL}  # Set via Lambda env var
-  region: ${AWS_REGION:us-east-1}
+  region: ${AWS_REGION:ap-south-1}
 
 # ── MongoDB (for duplicate/limit checks) ─────────────────────────────────────
 mongodb:

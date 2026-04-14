@@ -10,41 +10,38 @@ Only responsible for:
 
 All business logic lives in services/worker_service.py.
 """
-from dependency_injector.wiring import inject, Provide
-
 from file_processor.di.worker_container import WorkerContainer, validate_worker_configuration
-from file_processor.services.worker_service import WorkerService
 from shared_layer.logging import StructuredLogger
 
 # ── Module-level init (runs once per Lambda cold start) ─────────────────────
-container=WorkerContainer()
+container = WorkerContainer()
 validate_worker_configuration(container)
-container.wire(modules=[__name__])
 
-logger=StructuredLogger.get_logger("worker-lambda")
+logger = StructuredLogger.get_logger("worker-lambda")
 
 
-@inject
-def lambda_handler(event, context, worker_service: WorkerService = Provide[WorkerContainer.worker_service]):
+def lambda_handler(event, context):
 	"""Worker Lambda — processes documents through the full pipeline."""
-	records=event.get("Records", [])
+	worker_service = container.worker_service()
+	
+	records = event.get("Records", [])
 	logger.info("Worker Lambda invoked", component="WorkerLambda", record_count=len(records))
 	
 	if not records:
 		return {"status": "NoRecords", "batchItemFailures": []}
 	
-	results=[]
-	batch_item_failures=[]
+	results = []
+	batch_item_failures = []
 	
 	for record in records:
-		result=worker_service.process_record(record)
+		result = worker_service.process_record(record)
 		results.append(result)
 		
-		if result.get("status")=="failed" and result.get("retryable", False):
+		if result.get("status") == "failed" and result.get("retryable", False):
 			batch_item_failures.append({"itemIdentifier": record.get("messageId")})
 	
-	successful=sum(1 for r in results if r.get("status")=="completed")
-	failed=sum(1 for r in results if r.get("status")=="failed")
+	successful = sum(1 for r in results if r.get("status") == "completed")
+	failed = sum(1 for r in results if r.get("status") == "failed")
 	
 	logger.info("Worker Lambda complete", component="WorkerLambda", total=len(results), successful=successful,
 				failed=failed)

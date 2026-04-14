@@ -26,7 +26,7 @@ class ConfigValidator(BaseConfigValidator):
 	REQUIRED_KEYS=["s3.documents_bucket", "bedrock.model_id", "bedrock.dimensions", "chunking.strategy",
 		"chunking.max_chunk_tokens", "mongodb.database", ]
 	
-	OPTIONAL_DEFAULTS={"s3.region": "us-east-1", "s3_vectors.enabled": False, "s3_vectors.bucket": "ominsights-vectors",
+	OPTIONAL_DEFAULTS={"s3.region": "ap-south-1", "s3_vectors.enabled": False, "s3_vectors.bucket": "ominsights-vectors",
 		"s3_vectors.index_prefix": "indexes", "chunking.overlap_tokens": 50, "limits.max_concurrent_per_user": 5,
 		"limits.max_file_size_mb": 50, "limits.storage_limit_mb": 500, "limits.document_limit": 100,
 		"llamaparse.result_type": "markdown", }

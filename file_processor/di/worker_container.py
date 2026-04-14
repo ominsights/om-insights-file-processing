@@ -23,7 +23,9 @@ Environment-based adapter selection (Lesson 21):
   ENVIRONMENT=dev/prod → BedrockEmbeddingAdapter + S3Adapter
 """
 import os
+import json
 
+import boto3
 from dependency_injector import containers, providers
 
 from file_processor.chunking import DocumentChunker
@@ -44,6 +46,21 @@ _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing
 _IS_LOCAL=os.environ.get("ENVIRONMENT", "dev").lower()=="local"
 
 
+def _build_worker_overrides():
+	overrides={}
+	if os.getenv("S3_DOCUMENTS_BUCKET"):
+		overrides.setdefault("s3", {})["documents_bucket"]=os.getenv("S3_DOCUMENTS_BUCKET")
+	if os.getenv("S3_VECTORS_BUCKET"):
+		overrides.setdefault("s3_vectors", {})["bucket"]=os.getenv("S3_VECTORS_BUCKET")
+	if os.getenv("BEDROCK_MODEL_ID"):
+		overrides.setdefault("bedrock", {})["model_id"]=os.getenv("BEDROCK_MODEL_ID")
+	if os.getenv("BEDROCK_DIMENSIONS"):
+		overrides.setdefault("bedrock", {})["dimensions"]=int(os.getenv("BEDROCK_DIMENSIONS"))
+	if os.getenv("MONGODB_DATABASE"):
+		overrides.setdefault("mongodb", {})["database"]=os.getenv("MONGODB_DATABASE")
+	return overrides
+
+
 def _create_mongo_client(config):
 	"""Create MongoDB client from config.
 
@@ -54,7 +71,9 @@ def _create_mongo_client(config):
 	import certifi
 	import pymongo
 	
-	uri=os.environ.get("MONGODB_URI", config.get("mongodb", {}).get("default_uri", "mongodb://localhost:27017"), )
+	uri=os.environ.get("MONGODB_URI") or _load_secret_value("MONGODB_SECRET_NAME") or config.get(
+		"mongodb", {}
+	).get("default_uri", "mongodb://localhost:27017")
 	logger.info("Connecting to MongoDB", component="WorkerContainer",
 		uri_source="env" if os.environ.get("MONGODB_URI") else "config", )
 	return pymongo.MongoClient(uri, tlsCAFile=certifi.where())
@@ -78,15 +97,20 @@ def _create_storage_adapter(config):
 
 
 def _create_embedder(config):
-	"""Create embedder based on environment.
+	"""Create embedder based on environment or EMBEDDING_PROVIDER override.
 
-	Local: OpenAIEmbedder (text-embedding-3-small, ~$0.02/1M tokens)
-	Prod:  BedrockEmbeddingAdapter (Titan v2, 1024-dim)
+	EMBEDDING_PROVIDER=openai → OpenAIEmbedder (any environment)
+	EMBEDDING_PROVIDER=bedrock → BedrockEmbeddingAdapter (any environment)
+	No override: Local → OpenAI, Prod → Bedrock
 	"""
-	if _IS_LOCAL:
+	provider = os.environ.get("EMBEDDING_PROVIDER", "").lower()
+	
+	if provider == "openai" or (_IS_LOCAL and provider != "bedrock"):
 		from file_processor.processing.openai_embedder import OpenAIEmbedder
-		logger.info("Using OpenAIEmbedder (local mode)", component="WorkerContainer")
-		return OpenAIEmbedder()
+		# Load API key from env var or Secrets Manager
+		api_key = os.environ.get("OPENAI_API_KEY") or _load_secret_value("OPENAI_API_KEY_SECRET_NAME") or ""
+		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider or "local-default")
+		return OpenAIEmbedder(api_key=api_key)
 	else:
 		from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 		from shared_layer.core_container import CoreContainer
@@ -116,11 +140,28 @@ def _create_vector_stores(mongo_client, config):
 
 def _select_parser(llamaparse, basic_text):
 	"""Auto-select parser: LlamaParse if API key is set, otherwise BasicText."""
-	if os.environ.get("LLAMAPARSE_API_KEY"):
+	if os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME"):
 		logger.info("Using LlamaParseParser (LLAMAPARSE_API_KEY is set)", component="WorkerContainer")
 		return llamaparse
 	logger.warning("Using BasicTextParser fallback — LLAMAPARSE_API_KEY not set.", component="WorkerContainer", )
 	return basic_text
+
+
+def _load_secret_value(env_var_name: str):
+	secret_name=os.environ.get(env_var_name)
+	if not secret_name:
+		return None
+	client=boto3.client("secretsmanager", region_name=os.environ.get("AWS_REGION", "ap-south-1"))
+	payload=client.get_secret_value(SecretId=secret_name).get("SecretString", "")
+	if not payload:
+		return None
+	try:
+		data=json.loads(payload)
+		if isinstance(data, dict):
+			return data.get("value") or data.get("secret") or payload
+	except json.JSONDecodeError:
+		pass
+	return payload
 
 
 class WorkerContainer(containers.DeclarativeContainer):
@@ -147,6 +188,7 @@ class WorkerContainer(containers.DeclarativeContainer):
 	
 	worker_config=providers.Configuration()
 	worker_config.from_yaml(_CONFIG_PATH)
+	worker_config.from_dict(_build_worker_overrides())
 	
 	# ── Storage Adapter (S3 or Local) ───────────────────────────────────────
 	
@@ -164,7 +206,9 @@ class WorkerContainer(containers.DeclarativeContainer):
 	# PARSERS
 	# ═══════════════════════════════════════════════════════════════════════
 	
-	llamaparse_parser=providers.Factory(LlamaParseParser, api_key=os.environ.get("LLAMAPARSE_API_KEY", ""),
+	llamaparse_parser=providers.Factory(
+		LlamaParseParser,
+		api_key=os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME") or "",
 		result_type=worker_config.llamaparse.result_type, language=worker_config.llamaparse.language,
 		num_workers=worker_config.llamaparse.num_workers,
 		skip_diagonal_text=worker_config.llamaparse.skip_diagonal_text,

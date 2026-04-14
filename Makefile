@@ -2,7 +2,7 @@
 # 🚀 OmInsights: Makefile (CI/CD + Infra)
 # ========================================
 
-.PHONY: install install-skopeo run test clean lint format all \
+.PHONY: install install-skopeo package-lambdas run test clean lint format all \
         docker-start docker-login ensure-docker docker-build docker-push \
         verify-ecr-image verify-deployment rollback-deployment \
         deploy-infra deploy-file-processing deploy-file-processing-update \
@@ -61,6 +61,9 @@ check-aws:
 
 install:
 	$(PIP) install -r requirements.txt
+
+package-lambdas:
+	./scripts/package_lambdas.sh
 
 install-skopeo:
 	@echo "Installing skopeo..."

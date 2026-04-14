@@ -179,6 +179,10 @@ defaults:
   parsing:
     llamaparse_mode: standard
     result_type: markdown
+    parsing_instruction: >
+      Extract the complete document text faithfully. Preserve all headings,
+      numbering, tables, and formatting as Markdown. Keep names, dates, and
+      amounts unchanged. Do not summarize or omit any content.
     supported_formats:
       - pdf
       - docx

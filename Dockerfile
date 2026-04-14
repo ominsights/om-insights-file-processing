@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------
-# Stage 1: BUILD (Install dependencies separately)
+# Build context: Om_Projects/ workspace root (CDK uses from_image_asset)
+# Always build for x86_64 (Lambda default) regardless of host architecture.
 # ----------------------------------------------------------------
-FROM python:3.9-slim AS build
+FROM --platform=linux/amd64 python:3.11-slim AS build
 
-# 1) Install build tools / system dependencies (only needed at build time)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libopenblas0 \
@@ -11,33 +11,40 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /build
 
-# 2) Copy and install dependencies separately (so they get cached!)
-COPY requirements.txt .
-RUN pip install --no-cache-dir --target /lambda_dependencies -r requirements.txt
+# Copy from workspace-root context paths
+COPY om-insights-file-processing/requirements.txt .
+COPY ominsights-shared /build/ominsights-shared
+
+# Install ominsights-shared first, then install main deps
+# Explicitly exclude llama-index-core's torch transitive pulls by pinning
+RUN pip install --no-cache-dir /build/ominsights-shared && \
+    grep -Ev '^\s*($|#|-e \.\./ominsights-shared|pytest|aws-cdk-lib|constructs>=10)' requirements.txt > /tmp/runtime-reqs.txt && \
+    pip install --no-cache-dir --target /lambda_dependencies -r /tmp/runtime-reqs.txt && \
+    # Strip torch + nvidia CUDA — not needed at inference time with Bedrock
+    pip uninstall -y torch torchvision torchaudio 2>/dev/null || true && \
+    find /lambda_dependencies -name "*.dist-info" -path "*torch*" -exec rm -rf {} + 2>/dev/null || true && \
+    find /lambda_dependencies -name "*.dist-info" -path "*nvidia*" -exec rm -rf {} + 2>/dev/null || true && \
+    find /lambda_dependencies -path "*torch*" -name "*.so" -delete 2>/dev/null || true
 
 # ----------------------------------------------------------------
-# Stage 2: RUNTIME (Final optimized image)
-# ----------------------------------------------------------------
-FROM python:3.9-slim
+FROM --platform=linux/amd64 python:3.11-slim
 
-# If runtime needs OpenBLAS, etc.:
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libopenblas0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/task
 
-# 3) Copy pre-installed dependencies from build stage (✅ Cached)
 COPY --from=build /lambda_dependencies /var/task/
+COPY --from=build /build/ominsights-shared /var/task/ominsights-shared/
 
-# 4) Install AWS Lambda Runtime Interface Client (only needed once)
-RUN pip install --no-cache-dir awslambdaric
+RUN pip install --no-cache-dir awslambdaric && \
+    pip install --no-cache-dir /var/task/ominsights-shared && \
+    rm -rf /var/task/ominsights-shared
 
-# 5) **Copy your application code LAST (so this step invalidates only when necessary)**
-COPY file_processor/ /var/task/file_processor/
-COPY shared_layer/ /var/task/shared_layer/
+# Copy application code last (best cached layer)
+COPY om-insights-file-processing/file_processor /var/task/file_processor/
 
-# 6) Set environment & entrypoint
 ENV PYTHONPATH=/var/task
 ENTRYPOINT ["python", "-m", "awslambdaric"]
 CMD ["file_processor.src.worker_handler.lambda_handler"]
