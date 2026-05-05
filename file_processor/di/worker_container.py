@@ -141,9 +141,10 @@ def _create_vector_stores(mongo_client, config):
 def _select_parser(llamaparse, basic_text):
 	"""Auto-select parser: LlamaParse if API key is set, otherwise BasicText."""
 	if os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME"):
-		logger.info("Using LlamaParseParser (LLAMAPARSE_API_KEY is set)", component="WorkerContainer")
+		logger.info("Using LlamaParseParser", component="WorkerContainer")
 		return llamaparse
-	logger.warning("Using BasicTextParser fallback — LLAMAPARSE_API_KEY not set.", component="WorkerContainer", )
+	logger.warning("Using BasicTextParser fallback; managed parser credentials are not configured.",
+		component="WorkerContainer", )
 	return basic_text
 
 
