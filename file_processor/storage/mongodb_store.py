@@ -7,7 +7,7 @@ embedding writes here will stop, but text/metadata writes will continue.
 
 Matches Business Service DocumentChunk schema and MCP Server query patterns.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 from file_processor.exceptions import VectorStoreError
@@ -78,7 +78,7 @@ class MongoDBVectorStore(VectorStoreProtocol):
 					 "page_number": meta.get("page_number"), "heading": meta.get("heading"), "embedding": v["vector"],
 					 "embedding_model": meta.get("embedding_model"), "document_filename": meta.get("filename"),
 					 "document_type": meta.get("document_type"), "vertical": meta.get("vertical"),
-					 "created_at": datetime.utcnow(), })
+					 "created_at": datetime.now(timezone.utc), })
 			
 			self.chunks_collection.insert_many(chunk_docs)
 			logger.info("Chunks written to MongoDB", component="MongoDBVectorStore", document_id=doc_id,

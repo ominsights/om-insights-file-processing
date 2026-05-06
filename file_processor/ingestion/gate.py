@@ -13,7 +13,7 @@ Checks:
 Limits are loaded from verticals_config.yaml based on the message's vertical field.
 Implements GateProtocol from core/interfaces.py.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 
 from file_processor.core.gate_protocol import GateProtocol
@@ -168,8 +168,9 @@ class DocumentGate(GateProtocol):
 	
 	def _mark_processing(self, message: DocumentProcessingMessage):
 		"""Update document status to processing."""
+		updated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 		self.documents.update_one({"_id": message.document_id},
-								  {"$set": {"status": "processing", "updated_at": datetime.utcnow().isoformat()}}, )
+								  {"$set": {"status": "processing", "updated_at": updated_at}}, )
 	
 	def _cfg(self, key: str, default=None):
 		"""Read dotted config key."""

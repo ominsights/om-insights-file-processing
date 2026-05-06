@@ -8,7 +8,7 @@ Includes all processing components (parser, chunker, embedder, vector stores).
 Responsibilities:
   - Parser (LlamaParse primary, BasicText fallback)
   - Chunker (header-based + recursive)
-  - Embedder (Bedrock Titan v2 in prod, OpenAI in local — Lesson 21)
+  - Embedder (provider selected from config/env)
   - Storage (S3 in prod, LocalStorageAdapter in local — Lesson 21)
   - Vector Stores (MongoDB + S3 Vectors dual-write)
   - Document Processor (orchestrates pipeline)
@@ -19,8 +19,9 @@ Vertical-specific settings (parsing, chunking, vectors) from verticals_config.ya
 Follows Context Engine DI patterns (Lesson 3).
 
 Environment-based adapter selection (Lesson 21):
-  ENVIRONMENT=local → OpenAIEmbedder + LocalStorageAdapter
-  ENVIRONMENT=dev/prod → BedrockEmbeddingAdapter + S3Adapter
+  ENVIRONMENT=local → LocalStorageAdapter
+  ENVIRONMENT=dev/prod → S3Adapter
+  EMBEDDING_PROVIDER controls OpenAI vs Bedrock in every environment
 """
 import os
 import json
@@ -126,6 +127,8 @@ def _create_vector_stores(mongo_client, config):
 	Local: MongoDB only (no S3 Vectors)
 	Prod:  MongoDB + S3 Vectors (dual-write)
 	"""
+	# List order is a runtime contract: index 0 is the authoritative primary
+	# retrieval store and index 1+ are secondary/non-fatal dual-write stores.
 	stores=[MongoDBVectorStore(mongo_client=mongo_client, config=config)]
 	
 	if not _IS_LOCAL:
@@ -172,7 +175,7 @@ class WorkerContainer(containers.DeclarativeContainer):
 	Heavy container for document processing:
 	- Parser (LlamaParse + BasicText fallback)
 	- Chunker (header-based + recursive)
-	- Embedder (Bedrock in prod, OpenAI in local)
+	- Embedder (OpenAI or Bedrock from config/env)
 	- Storage (S3 in prod, local disk in local)
 	- Vector Stores (MongoDB + S3 Vectors in prod, MongoDB only in local)
 	- Document Processor (pipeline orchestrator)
