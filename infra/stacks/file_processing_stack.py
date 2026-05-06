@@ -63,10 +63,12 @@ class FileProcessingStack(Stack):
             "MONGODB_DATABASE": "business-service",
             "MONGODB_SECRET_NAME": "ominsights/prod/mongodb-uri",
             "S3_DOCUMENTS_BUCKET": documents_bucket,
-            "BEDROCK_MODEL_ID": embedding_model,
-            "BEDROCK_DIMENSIONS": "1024",
             "EMBEDDING_PROVIDER": "openai",
+            "OPENAI_EMBEDDING_MODEL": embedding_model,
+            "EMBEDDING_DIMENSIONS": "1536",
             "OPENAI_API_KEY_SECRET_NAME": "ominsights/prod/openai-api-key",
+            "BEDROCK_MODEL_ID": "amazon.titan-embed-text-v2:0",
+            "BEDROCK_DIMENSIONS": "1024",
         }
 
         lambda_s3_readwrite = iam.PolicyStatement(

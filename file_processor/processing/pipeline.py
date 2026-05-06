@@ -17,7 +17,6 @@ from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
 from shared_layer.logging import StructuredLogger
 from shared_layer.repository import VectorStoreProtocol
-from shared_layer.repository import VectorStoreProtocol
 
 if TYPE_CHECKING:
 	from file_processor.config.vertical_loader import VerticalConfigLoader
@@ -56,10 +55,8 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		self.db=mongo_client.get_database(db_name)
 		self.documents_collection=self.db["documents"]
 		self.documents_bucket=self._cfg("s3.documents_bucket", "ominsights-documents")
-		# Resolve actual embedding model name from the embedder, not from YAML config.
-		# The YAML config may say "amazon.titan-embed-text-v2:0" but the actual embedder
-		# could be OpenAI (controlled by EMBEDDING_PROVIDER env var at runtime).
-		# OpenAI embedder has .model, Bedrock adapter has .model_id
+		# Resolve the actual embedding model from the constructed embedder.
+		# OpenAI embedder exposes .model; Bedrock adapter exposes .model_id.
 		self.embedding_model_id=getattr(self.bedrock_adapter, 'model', None) or getattr(self.bedrock_adapter, 'model_id', self._cfg("bedrock.model_id", "unknown"))
 	
 	def _get_vector_index_prefix(self, vertical: str) -> str:
@@ -156,7 +153,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		return chunks
 	
 	def _embed_chunks(self, chunks: List[DocumentChunk], ctx: DocumentProcessingContext) -> List[DocumentChunk]:
-		"""Step 4: Generate Bedrock Titan v2 embeddings for each chunk.
+		"""Step 4: Generate configured embeddings for each chunk.
 		Uses Contextual Embeddings: prepends document metadata (filename, vertical) 
 		to the chunk text before embedding to preserve global context in vector space.
 		"""

@@ -1,0 +1,189 @@
+import pytest
+
+from file_processor.exceptions import VectorStoreError
+from file_processor.models.document import DocumentChunk, DocumentProcessingContext
+from file_processor.processing.pipeline import DocumentProcessor
+
+
+class FakeDocumentsCollection:
+	def __init__(self):
+		self.updates = []
+
+	def update_one(self, query, update):
+		self.updates.append((query, update))
+
+	@property
+	def last_set(self):
+		return self.updates[-1][1]["$set"]
+
+
+class FakeDatabase:
+	def __init__(self, documents):
+		self._documents = documents
+
+	def __getitem__(self, name):
+		if name != "documents":
+			raise KeyError(name)
+		return self._documents
+
+
+class FakeMongoClient:
+	def __init__(self, documents):
+		self._database = FakeDatabase(documents)
+
+	def get_database(self, _name):
+		return self._database
+
+
+class FakeStorageAdapter:
+	def __init__(self):
+		self.puts = []
+
+	def get_object(self, _bucket, _key):
+		return b"file bytes"
+
+	def put_object(self, bucket, key, body):
+		self.puts.append((bucket, key, body))
+
+
+class FakeParser:
+	def parse(self, _file_bytes, _filename):
+		return "## Heading\nUseful document text."
+
+
+class FakeChunker:
+	def __init__(self):
+		self.calls = 0
+
+	def chunk(self, _text):
+		self.calls += 1
+		return [
+			DocumentChunk(
+				chunk_index=0,
+				content="Useful document text.",
+				content_length=21,
+				heading="Heading",
+				start_char=0,
+				end_char=21,
+			)
+		]
+
+
+class FakeEmbedder:
+	model = "text-embedding-3-small"
+
+	def __init__(self):
+		self.calls = 0
+
+	def embed_batch(self, texts):
+		self.calls += 1
+		return [[0.1, 0.2, 0.3] for _ in texts]
+
+
+class FakeVectorStore:
+	def __init__(self, *, should_fail=False):
+		self.should_fail = should_fail
+		self.calls = 0
+
+	def store_vectors(self, _vectors, _index_name):
+		self.calls += 1
+		if self.should_fail:
+			raise VectorStoreError(
+				message="vector write failed",
+				store_type="fake",
+				operation="store_vectors",
+			)
+
+
+def make_context(*, processing_mode="default"):
+	return DocumentProcessingContext(
+		document_id="doc_1",
+		user_id="user_1",
+		business_id="biz_1",
+		filename="contract.pdf",
+		mime_type="application/pdf",
+		file_format="pdf",
+		s3_bucket="documents",
+		s3_key="documents/biz_1/doc_1.pdf",
+		file_size=128,
+		vertical="all",
+		processing_mode=processing_mode,
+	)
+
+
+def make_processor(vector_stores, *, chunker=None):
+	documents = FakeDocumentsCollection()
+	storage = FakeStorageAdapter()
+	processor = DocumentProcessor(
+		parser=FakeParser(),
+		chunker=chunker or FakeChunker(),
+		bedrock_adapter=FakeEmbedder(),
+		s3_adapter=storage,
+		mongo_client=FakeMongoClient(documents),
+		vector_stores=vector_stores,
+		config={"mongodb": {"database": "test"}, "s3": {"documents_bucket": "processed"}},
+	)
+	return processor, documents, storage
+
+
+def test_primary_vector_store_failure_marks_document_failed():
+	primary = FakeVectorStore(should_fail=True)
+	secondary = FakeVectorStore()
+	processor, documents, storage = make_processor([primary, secondary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert documents.last_set["status"] == "failed"
+	assert "processing_error" in documents.last_set
+	assert primary.calls == 1
+	assert secondary.calls == 0
+	assert storage.puts == []
+
+
+def test_secondary_vector_store_failure_remains_non_fatal():
+	primary = FakeVectorStore()
+	secondary = FakeVectorStore(should_fail=True)
+	processor, documents, storage = make_processor([primary, secondary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "completed"
+	assert result.chunks_count == 1
+	assert documents.last_set["status"] == "completed"
+	assert documents.last_set["chunks_count"] == 1
+	assert primary.calls == 1
+	assert secondary.calls == 1
+	assert [put[1] for put in storage.puts] == [
+		"processed/biz_1/doc_1/extracted.md",
+		"processed/biz_1/doc_1/metadata.json",
+	]
+
+
+def test_empty_vector_store_list_completes_with_chunks():
+	processor, documents, storage = make_processor([])
+
+	result = processor.process(make_context())
+
+	assert result.status == "completed"
+	assert result.chunks_count == 1
+	assert documents.last_set["status"] == "completed"
+	assert len(storage.puts) == 2
+
+
+def test_knowledge_base_mode_skips_chunk_embed_and_vector_stores():
+	class FailingIfCalledChunker:
+		def chunk(self, _text):
+			pytest.fail("knowledge_base mode should skip chunking")
+
+	vector_store = FakeVectorStore(should_fail=True)
+	processor, documents, storage = make_processor([vector_store], chunker=FailingIfCalledChunker())
+
+	result = processor.process(make_context(processing_mode="knowledge_base"))
+
+	assert result.status == "completed"
+	assert result.chunks_count == 0
+	assert documents.last_set["status"] == "completed"
+	assert documents.last_set["chunks_count"] == 0
+	assert vector_store.calls == 0
+	assert len(storage.puts) == 2

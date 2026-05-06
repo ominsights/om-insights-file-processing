@@ -84,7 +84,7 @@ class DocumentChunk(BaseModel):
 	page_number: Optional[int]=Field(None, description="Source page number")
 	start_char: int=Field(0, description="Start character position in source text")
 	end_char: int=Field(0, description="End character position in source text")
-	embedding: Optional[List[float]]=Field(None, description="Vector embedding from Bedrock Titan v2")
+	embedding: Optional[List[float]]=Field(None, description="Vector embedding from the configured embedding provider")
 
 
 # ─── Processing Result ─────────────────────────────────────────────────────

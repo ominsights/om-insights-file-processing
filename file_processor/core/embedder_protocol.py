@@ -8,7 +8,7 @@ from typing import Protocol, List, runtime_checkable
 class EmbedderProtocol(Protocol):
 	"""Generate embedding vectors from text chunks.
 
-	Implementations: BedrockEmbeddingAdapter (Titan v2, 1024-dim).
+	Implementations: OpenAIEmbedder, BedrockEmbeddingAdapter.
 	"""
 	
 	def embed_batch(self, texts: List[str]) -> List[List[float]]: ...

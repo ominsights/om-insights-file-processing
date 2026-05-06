@@ -61,7 +61,7 @@ class DocumentGate(GateProtocol):
 		Returns:
 			GateResult with action (process/skip/reject/requeue) and reason
 		"""
-		vertical=message.vertical or "legal"
+		vertical=message.vertical or "all"
 		limits=self._get_limits(vertical)
 		
 		logger.info("Gate check starting", component="DocumentGate", document_id=message.document_id,
