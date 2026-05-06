@@ -1,9 +1,9 @@
 # file_processor/processing/openai_embedder.py
 """
-OpenAI Embeddings adapter — local dev alternative to Bedrock Titan.
+OpenAI Embeddings adapter.
 
-Used when ENVIRONMENT=local (no AWS credentials needed).
-Prod uses BedrockEmbeddingAdapter via WorkerContainer.
+Used whenever EMBEDDING_PROVIDER resolves to "openai".
+Current production config uses text-embedding-3-small.
 
 Implements EmbedderProtocol so it's a drop-in replacement.
 """
@@ -17,10 +17,10 @@ logger=StructuredLogger.get_logger("openai-embedder")
 
 
 class OpenAIEmbedder(EmbedderProtocol):
-	"""OpenAI text-embedding-3-small for local development.
+	"""OpenAI text embeddings adapter.
 
-	Dimensions: 1536 (default) — close enough to Titan's 1024 for dev.
-	Cost: ~$0.02 per 1M tokens (negligible for dev).
+	Default model: text-embedding-3-small.
+	Default dimensions: 1536.
 	"""
 	
 	def __init__(self, api_key: str = None, model: str = "text-embedding-3-small"):

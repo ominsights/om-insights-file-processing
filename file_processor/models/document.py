@@ -12,7 +12,7 @@ Key alignment points:
 - MongoDB field is "status" (not "processing_status") — matches Business Service
 - business_id is required for MCP Server search filtering
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 
 from pydantic import BaseModel, Field
@@ -84,7 +84,7 @@ class DocumentChunk(BaseModel):
 	page_number: Optional[int]=Field(None, description="Source page number")
 	start_char: int=Field(0, description="Start character position in source text")
 	end_char: int=Field(0, description="End character position in source text")
-	embedding: Optional[List[float]]=Field(None, description="Vector embedding from Bedrock Titan v2")
+	embedding: Optional[List[float]]=Field(None, description="Vector embedding from the configured embedding provider")
 
 
 # ─── Processing Result ─────────────────────────────────────────────────────
@@ -99,7 +99,9 @@ class DocumentProcessingResult(BaseModel):
 	chunks_count: int
 	status: str=Field(..., description="completed | failed")
 	error_message: Optional[str]=None
-	processed_at: str=Field(default_factory=lambda: datetime.utcnow().isoformat() + "Z")
+	processed_at: str=Field(
+		default_factory=lambda: datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+	)
 
 
 # ─── Gate Result ────────────────────────────────────────────────────────────

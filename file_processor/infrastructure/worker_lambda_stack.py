@@ -25,7 +25,7 @@ Architecture:
 │  │  • Download from S3                 │                                    │
 │  │  • Parse (LlamaParse)               │                                    │
 │  │  • Chunk (header-based)             │                                    │
-│  │  • Embed (Bedrock Titan)            │                                    │
+│  │  • Embed (configured provider)      │                                    │
 │  │  • Store (S3 Vectors + MongoDB)     │                                    │
 │  └─────────────────────────────────────┘                                    │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -87,7 +87,11 @@ class WorkerLambdaStack(Stack):
 				  "AWS_REGION": self.region, "ENVIRONMENT": environment, "LOG_LEVEL": "INFO",
 				  "S3_DOCUMENTS_BUCKET": documents_bucket, "S3_VECTORS_BUCKET": vectors_bucket,
 				  "S3_VECTORS_ENABLED": str(s3_vectors_enabled).lower(),
-				  # Bedrock settings (can be overridden per vertical at runtime)
+				  "EMBEDDING_PROVIDER": "openai",
+				  "OPENAI_EMBEDDING_MODEL": "text-embedding-3-small",
+				  "EMBEDDING_DIMENSIONS": "1536",
+				  "OPENAI_API_KEY_SECRET_NAME": "ominsights/prod/openai-api-key",
+				  # Bedrock settings for explicit provider override.
 				  "BEDROCK_MODEL_ID": "amazon.titan-embed-text-v2:0", "BEDROCK_DIMENSIONS": "1024", }
 		
 		# ── Create Worker Lambda ────────────────────────────────────────────

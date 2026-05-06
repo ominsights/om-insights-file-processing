@@ -7,7 +7,7 @@ Implements DocumentProcessorProtocol from core/interfaces.py.
 Uses protocol type hints for all dependencies (dependency inversion).
 """
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Any, Optional, TYPE_CHECKING
 
 from file_processor.core.chunker_protocol import ChunkerProtocol
@@ -17,12 +17,19 @@ from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
 from shared_layer.logging import StructuredLogger
 from shared_layer.repository import VectorStoreProtocol
-from shared_layer.repository import VectorStoreProtocol
 
 if TYPE_CHECKING:
 	from file_processor.config.vertical_loader import VerticalConfigLoader
 
 logger=StructuredLogger.get_logger("document-processor")
+
+
+def _utc_now() -> datetime:
+	return datetime.now(timezone.utc)
+
+
+def _utc_now_iso() -> str:
+	return _utc_now().isoformat().replace("+00:00", "Z")
 
 
 class DocumentProcessor(DocumentProcessorProtocol):
@@ -48,10 +55,8 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		self.db=mongo_client.get_database(db_name)
 		self.documents_collection=self.db["documents"]
 		self.documents_bucket=self._cfg("s3.documents_bucket", "ominsights-documents")
-		# Resolve actual embedding model name from the embedder, not from YAML config.
-		# The YAML config may say "amazon.titan-embed-text-v2:0" but the actual embedder
-		# could be OpenAI (controlled by EMBEDDING_PROVIDER env var at runtime).
-		# OpenAI embedder has .model, Bedrock adapter has .model_id
+		# Resolve the actual embedding model from the constructed embedder.
+		# OpenAI embedder exposes .model; Bedrock adapter exposes .model_id.
 		self.embedding_model_id=getattr(self.bedrock_adapter, 'model', None) or getattr(self.bedrock_adapter, 'model_id', self._cfg("bedrock.model_id", "unknown"))
 	
 	def _get_vector_index_prefix(self, vertical: str) -> str:
@@ -148,7 +153,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		return chunks
 	
 	def _embed_chunks(self, chunks: List[DocumentChunk], ctx: DocumentProcessingContext) -> List[DocumentChunk]:
-		"""Step 4: Generate Bedrock Titan v2 embeddings for each chunk.
+		"""Step 4: Generate configured embeddings for each chunk.
 		Uses Contextual Embeddings: prepends document metadata (filename, vertical) 
 		to the chunk text before embedding to preserve global context in vector space.
 		"""
@@ -188,7 +193,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		"""
 		Step 5: Write chunks + embeddings to ALL vector stores (dual-write).
 
-		Per ARCHITECTURE.md Phase 1 migration strategy:
+		Current vector store role strategy:
 		  - MongoDBVectorStore: primary (always writes)
 		  - S3VectorsStore: stub (logs when disabled, writes when enabled)
 
@@ -199,8 +204,9 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		logger.info(f"[Step 5/7] Writing {len(chunks)} chunks to {len(self.vector_stores)} vector store(s)",
 					component="DocumentProcessor", document_id=ctx.document_id, )
 		
-		# Get vertical-specific index prefix
-		vertical=ctx.vertical or "legal"
+		# Get vertical-specific index prefix. Missing/disabled verticals fall
+		# through the loader to neutral defaults.
+		vertical=ctx.vertical or "default"
 		index_prefix=self._get_vector_index_prefix(vertical)
 		
 		# Build standardized vector dicts for all stores
@@ -223,19 +229,27 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		logger.info("Vector index name", component="DocumentProcessor", document_id=ctx.document_id, vertical=vertical,
 					index_name=index_name, )
 		
-		# Write to all stores (dual-write)
-		for store in self.vector_stores:
+		if not self.vector_stores:
+			logger.warning("No vector stores configured", component="DocumentProcessor", document_id=ctx.document_id)
+			return
+		
+		# Write to all stores. Store index 0 is the authoritative primary
+		# retrieval store; secondary stores are migration/dual-write targets.
+		for position, store in enumerate(self.vector_stores):
 			try:
 				store.store_vectors(vectors, index_name)
 			except Exception as e:
-				# Log but don't fail pipeline on secondary store failure
+				if position == 0:
+					logger.error("Primary vector store write failed", component="DocumentProcessor",
+								 store=store.__class__.__name__, document_id=ctx.document_id, error=str(e), )
+					raise
 				logger.error("Vector store write failed", component="DocumentProcessor", store=store.__class__.__name__,
 							 document_id=ctx.document_id, error=str(e), )
 	
 	def _write_reference_to_s3(self, parsed_text: str, chunks: List[DocumentChunk], ctx: DocumentProcessingContext, ):
 		"""Step 6: Write extracted text + metadata to S3 for reference.
 
-		S3 path uses business_id per ARCHITECTURE.md:
+		S3 path uses business_id for tenant-scoped processed artifacts:
 		  processed/{business_id}/{document_id}/
 		"""
 		s3_prefix=f"processed/{ctx.business_id}/{ctx.document_id}/"
@@ -246,7 +260,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		# Processing metadata
 		metadata={"document_id": ctx.document_id, "user_id": ctx.user_id, "business_id": ctx.business_id,
 				  "filename": ctx.filename, "vertical": ctx.vertical, "chunks_count": len(chunks),
-				  "embedding_model": self.embedding_model_id, "processed_at": datetime.utcnow().isoformat() + "Z", }
+				  "embedding_model": self.embedding_model_id, "processed_at": _utc_now_iso(), }
 		self.s3_adapter.put_object(self.documents_bucket, f"{s3_prefix}metadata.json",
 								   json.dumps(metadata).encode("utf-8"), )
 		
@@ -258,10 +272,10 @@ class DocumentProcessor(DocumentProcessorProtocol):
 	def _update_status(self, ctx: DocumentProcessingContext, status: str, chunks_count: int = 0,
 					   error: Optional[str] = None, ):
 		"""Update document status in MongoDB (matches Business Service 'status' field)."""
-		update_fields: dict[str, Any]={"status": status, "updated_at": datetime.utcnow().isoformat(), }
+		update_fields: dict[str, Any]={"status": status, "updated_at": _utc_now_iso(), }
 		if status=="completed":
 			update_fields["chunks_count"]=chunks_count
-			update_fields["processed_at"]=datetime.utcnow()
+			update_fields["processed_at"]=_utc_now()
 			update_fields["processing_error"]=None
 		elif status=="failed":
 			update_fields["processing_error"]=error

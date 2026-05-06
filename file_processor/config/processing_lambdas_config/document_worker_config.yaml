@@ -35,7 +35,16 @@ llamaparse:
   page_separator: "---PAGE_BREAK---"  # page delimiter for page-aware chunking
   verbose: false                 # disable SDK printouts in Lambda logs
 
-# ── Bedrock (embeddings) ─────────────────────────────────────────────────────
+# ── Embeddings ────────────────────────────────────────────────────────────────
+# Current production runtime uses OpenAI text-embedding-3-small.
+# Provider changes are cross-service changes and require MCP query-time
+# embedding alignment plus a reindex plan.
+embedding:
+  provider: ${EMBEDDING_PROVIDER:openai}
+  model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+  dimensions: ${EMBEDDING_DIMENSIONS:1536}
+
+# ── Bedrock (provider-specific settings) ─────────────────────────────────────
 bedrock:
   model_id: ${BEDROCK_MODEL_ID:amazon.titan-embed-text-v2:0}
   dimensions: ${BEDROCK_DIMENSIONS:1024}

@@ -8,7 +8,7 @@ Includes all processing components (parser, chunker, embedder, vector stores).
 Responsibilities:
   - Parser (LlamaParse primary, BasicText fallback)
   - Chunker (header-based + recursive)
-  - Embedder (Bedrock Titan v2 in prod, OpenAI in local — Lesson 21)
+  - Embedder (provider selected from config/env)
   - Storage (S3 in prod, LocalStorageAdapter in local — Lesson 21)
   - Vector Stores (MongoDB + S3 Vectors dual-write)
   - Document Processor (orchestrates pipeline)
@@ -19,8 +19,9 @@ Vertical-specific settings (parsing, chunking, vectors) from verticals_config.ya
 Follows Context Engine DI patterns (Lesson 3).
 
 Environment-based adapter selection (Lesson 21):
-  ENVIRONMENT=local → OpenAIEmbedder + LocalStorageAdapter
-  ENVIRONMENT=dev/prod → BedrockEmbeddingAdapter + S3Adapter
+  ENVIRONMENT=local → LocalStorageAdapter
+  ENVIRONMENT=dev/prod → S3Adapter
+  EMBEDDING_PROVIDER controls OpenAI vs Bedrock in every environment
 """
 import os
 import json
@@ -48,6 +49,12 @@ _IS_LOCAL=os.environ.get("ENVIRONMENT", "dev").lower()=="local"
 
 def _build_worker_overrides():
 	overrides={}
+	if os.getenv("EMBEDDING_PROVIDER"):
+		overrides.setdefault("embedding", {})["provider"]=os.getenv("EMBEDDING_PROVIDER")
+	if os.getenv("OPENAI_EMBEDDING_MODEL"):
+		overrides.setdefault("embedding", {})["model"]=os.getenv("OPENAI_EMBEDDING_MODEL")
+	if os.getenv("EMBEDDING_DIMENSIONS"):
+		overrides.setdefault("embedding", {})["dimensions"]=int(os.getenv("EMBEDDING_DIMENSIONS"))
 	if os.getenv("S3_DOCUMENTS_BUCKET"):
 		overrides.setdefault("s3", {})["documents_bucket"]=os.getenv("S3_DOCUMENTS_BUCKET")
 	if os.getenv("S3_VECTORS_BUCKET"):
@@ -59,6 +66,26 @@ def _build_worker_overrides():
 	if os.getenv("MONGODB_DATABASE"):
 		overrides.setdefault("mongodb", {})["database"]=os.getenv("MONGODB_DATABASE")
 	return overrides
+
+
+def _get_config_value(config, key_path: str, default=None):
+	value=config
+	for key in key_path.split("."):
+		if isinstance(value, dict):
+			value=value.get(key)
+		elif hasattr(value, key):
+			value=getattr(value, key)
+		else:
+			return default
+		if value is None:
+			return default
+	if callable(value) and not isinstance(value, (str, bytes)):
+		try:
+			resolved=value()
+			return resolved if resolved is not None else default
+		except Exception:
+			return default
+	return value
 
 
 def _create_mongo_client(config):
@@ -97,25 +124,28 @@ def _create_storage_adapter(config):
 
 
 def _create_embedder(config):
-	"""Create embedder based on environment or EMBEDDING_PROVIDER override.
+	"""Create embedder from embedding provider config/env.
 
 	EMBEDDING_PROVIDER=openai → OpenAIEmbedder (any environment)
 	EMBEDDING_PROVIDER=bedrock → BedrockEmbeddingAdapter (any environment)
-	No override: Local → OpenAI, Prod → Bedrock
+	No override: OpenAI text-embedding-3-small, matching current MCP query-time default
 	"""
-	provider = os.environ.get("EMBEDDING_PROVIDER", "").lower()
+	provider=str(os.environ.get("EMBEDDING_PROVIDER") or _get_config_value(config, "embedding.provider", "openai")).lower()
 	
-	if provider == "openai" or (_IS_LOCAL and provider != "bedrock"):
+	if provider == "openai":
 		from file_processor.processing.openai_embedder import OpenAIEmbedder
 		# Load API key from env var or Secrets Manager
 		api_key = os.environ.get("OPENAI_API_KEY") or _load_secret_value("OPENAI_API_KEY_SECRET_NAME") or ""
-		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider or "local-default")
-		return OpenAIEmbedder(api_key=api_key)
+		model=os.environ.get("OPENAI_EMBEDDING_MODEL") or _get_config_value(
+			config, "embedding.model", "text-embedding-3-small"
+		)
+		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider, model=model)
+		return OpenAIEmbedder(api_key=api_key, model=model)
 	else:
 		from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 		from shared_layer.core_container import CoreContainer
-		logger.info("Using BedrockEmbeddingAdapter (prod mode)", component="WorkerContainer")
-		# In prod, CoreContainer provides the bedrock client
+		logger.info("Using BedrockEmbeddingAdapter", component="WorkerContainer", provider=provider)
+		# CoreContainer provides the Bedrock client when the Bedrock provider is selected.
 		core=CoreContainer()
 		return BedrockEmbeddingAdapter(bedrock_client=core.aws_clients().bedrock_client, config=config, )
 
@@ -126,6 +156,8 @@ def _create_vector_stores(mongo_client, config):
 	Local: MongoDB only (no S3 Vectors)
 	Prod:  MongoDB + S3 Vectors (dual-write)
 	"""
+	# List order is a runtime contract: index 0 is the authoritative primary
+	# retrieval store and index 1+ are secondary/non-fatal dual-write stores.
 	stores=[MongoDBVectorStore(mongo_client=mongo_client, config=config)]
 	
 	if not _IS_LOCAL:
@@ -141,9 +173,10 @@ def _create_vector_stores(mongo_client, config):
 def _select_parser(llamaparse, basic_text):
 	"""Auto-select parser: LlamaParse if API key is set, otherwise BasicText."""
 	if os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME"):
-		logger.info("Using LlamaParseParser (LLAMAPARSE_API_KEY is set)", component="WorkerContainer")
+		logger.info("Using LlamaParseParser", component="WorkerContainer")
 		return llamaparse
-	logger.warning("Using BasicTextParser fallback — LLAMAPARSE_API_KEY not set.", component="WorkerContainer", )
+	logger.warning("Using BasicTextParser fallback; managed parser credentials are not configured.",
+		component="WorkerContainer", )
 	return basic_text
 
 
@@ -171,7 +204,7 @@ class WorkerContainer(containers.DeclarativeContainer):
 	Heavy container for document processing:
 	- Parser (LlamaParse + BasicText fallback)
 	- Chunker (header-based + recursive)
-	- Embedder (Bedrock in prod, OpenAI in local)
+	- Embedder (OpenAI or Bedrock from config/env)
 	- Storage (S3 in prod, local disk in local)
 	- Vector Stores (MongoDB + S3 Vectors in prod, MongoDB only in local)
 	- Document Processor (pipeline orchestrator)
@@ -255,10 +288,11 @@ class WorkerContainer(containers.DeclarativeContainer):
 def validate_worker_configuration(container: WorkerContainer) -> None:
 	"""Validate Worker container configuration.
 
-	In local mode, skip S3/Bedrock validation since we use local alternatives.
+	In local mode, skip managed storage/provider validation since local
+	adapter paths are allowed.
 	"""
 	if _IS_LOCAL:
-		logger.info("Local mode — skipping S3/Bedrock config validation")
+		logger.info("Local mode — skipping managed storage/provider config validation")
 		return
 	
 	try:
@@ -267,10 +301,14 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 			raise ConfigurationError(message="S3 documents bucket is required",
 				details={"config_key": "s3.documents_bucket"}, )
 		
-		bedrock_model=container.worker_config.bedrock.model_id()
-		if not bedrock_model:
-			raise ConfigurationError(message="Bedrock model ID is required",
-				details={"config_key": "bedrock.model_id"}, )
+		provider=str(
+			_get_config_value(container.worker_config, "embedding.provider", "openai") or "openai"
+		).lower()
+		if provider=="bedrock":
+			bedrock_model=container.worker_config.bedrock.model_id()
+			if not bedrock_model:
+				raise ConfigurationError(message="Bedrock model ID is required",
+					details={"config_key": "bedrock.model_id"}, )
 		
 		logger.info("Worker configuration validated successfully")
 	except ConfigurationError:

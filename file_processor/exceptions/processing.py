@@ -5,7 +5,7 @@ Processing-related exceptions for File Processor.
 These exceptions are raised during the document processing pipeline:
 - Parsing (LlamaParse, BasicText)
 - Chunking (header-based, recursive)
-- Embedding (Bedrock Titan)
+- Embedding (configured provider)
 - Vector Storage (MongoDB, S3 Vectors)
 """
 
@@ -60,7 +60,7 @@ class EmbeddingError(FileProcessorException):
 	"""Raised when embedding generation fails.
 	
 	Examples:
-	- Bedrock API error
+		- Embedding provider API error
 	- Throttling
 	- Invalid input text
 	- Model not available
@@ -75,7 +75,7 @@ class EmbeddingError(FileProcessorException):
 		if chunk_index is not None:
 			details["chunk_index"]=chunk_index
 		
-		super().__init__(message=message, details=details, stage="embedding", component="BedrockEmbeddingAdapter",
+		super().__init__(message=message, details=details, stage="embedding", component="EmbeddingAdapter",
 						 cause=cause, document_id=document_id, )
 
 
