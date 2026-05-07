@@ -5,8 +5,7 @@
 .PHONY: install install-skopeo package-lambdas run test clean lint format all \
         docker-start docker-login ensure-docker docker-build docker-push \
         verify-ecr-image verify-deployment rollback-deployment \
-        deploy-infra deploy-file-processing deploy-file-processing-update \
-        cdk-synth cdk-diff cdk-destroy infra-all \
+        deploy-infra deploy-file-processing cdk-synth cdk-diff cdk-destroy infra-all \
         logs monitor print-vars print-ecr-image-uri run-opensearch-dashboard run-opensearch-local
 
 # Python & Package Management
@@ -149,60 +148,26 @@ verify-ecr-image:
 # ===============================
 
 deploy-infra:
-	@echo "Deploying Infrastructure..."
-	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --context nat_gateway_enabled=$(NAT_GATEWAY_ENABLED) \
-	    --require-approval never \
-	    OmInsightsBaseInfraStack
-	@echo "✅ Infrastructure Deployment Complete!"
+	@echo "Deploying active File Processing CDK stack from infra/..."
+	$(MAKE) deploy-file-processing
 
-deploy-file-processing: docker-push verify-ecr-image check-aws
+deploy-file-processing: check-aws
 	@echo "Deploying File Processing Lambda..."
-	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --require-approval never \
+	cd infra && $(CDK) deploy --app "python app.py" --require-approval never \
 	    OmInsightsFileProcessingStack
 	@echo "✅ File Processing Deployment Complete!"
 
-# Deploy Processing Lambdas Stack (Sales, Inventory, General)
-deploy-processing-lambdas: docker-push verify-ecr-image check-aws
-	@echo "🚀 Deploying Processing Lambdas Stack..."
-	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --require-approval never \
-	    OmInsightsProcessingLambdasStack
-	@echo "✅ Processing Lambdas Deployment Complete!"
+cdk-synth:
+	@echo "Synthesizing active File Processing CDK stack..."
+	cd infra && $(CDK) synth --app "python app.py" OmInsightsFileProcessingStack
 
-deploy-file-processing-routing-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-routing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+cdk-diff:
+	@echo "Diffing active File Processing CDK stack..."
+	cd infra && $(CDK) diff --app "python app.py" OmInsightsFileProcessingStack
 
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
-deploy-file-processing-sales-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-sales-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
-deploy-file-processing-inventory-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-inventory-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
-deploy-file-processing-marketing-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-marketing-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
+cdk-destroy:
+	@echo "Destroying active File Processing CDK stack..."
+	cd infra && $(CDK) destroy --app "python app.py" OmInsightsFileProcessingStack
 
 verify-deployment:
 	@echo "Verifying deployment status..."

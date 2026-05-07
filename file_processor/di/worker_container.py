@@ -22,6 +22,7 @@ Environment-based adapter selection (Lesson 21):
   ENVIRONMENT=local → LocalStorageAdapter
   ENVIRONMENT=dev/prod → S3Adapter
   EMBEDDING_PROVIDER controls OpenAI vs Bedrock in every environment
+  PARSER_PROVIDER controls parser selection without changing pipeline code
 """
 import os
 import json
@@ -49,6 +50,8 @@ _IS_LOCAL=os.environ.get("ENVIRONMENT", "dev").lower()=="local"
 
 def _build_worker_overrides():
 	overrides={}
+	if os.getenv("PARSER_PROVIDER"):
+		overrides.setdefault("parser", {})["provider"]=os.getenv("PARSER_PROVIDER")
 	if os.getenv("EMBEDDING_PROVIDER"):
 		overrides.setdefault("embedding", {})["provider"]=os.getenv("EMBEDDING_PROVIDER")
 	if os.getenv("OPENAI_EMBEDDING_MODEL"):
@@ -65,6 +68,8 @@ def _build_worker_overrides():
 		overrides.setdefault("bedrock", {})["dimensions"]=int(os.getenv("BEDROCK_DIMENSIONS"))
 	if os.getenv("MONGODB_DATABASE"):
 		overrides.setdefault("mongodb", {})["database"]=os.getenv("MONGODB_DATABASE")
+	if os.getenv("REQUIRED_EMBEDDING_PROVIDER"):
+		overrides.setdefault("guardrails", {})["required_embedding_provider"]=os.getenv("REQUIRED_EMBEDDING_PROVIDER")
 	return overrides
 
 
@@ -139,8 +144,10 @@ def _create_embedder(config):
 		model=os.environ.get("OPENAI_EMBEDDING_MODEL") or _get_config_value(
 			config, "embedding.model", "text-embedding-3-small"
 		)
-		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider, model=model)
-		return OpenAIEmbedder(api_key=api_key, model=model)
+		timeout_seconds=float(_get_config_value(config, "embedding.timeout_seconds", 60.0))
+		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider, model=model,
+					timeout_seconds=timeout_seconds)
+		return OpenAIEmbedder(api_key=api_key, model=model, timeout_seconds=timeout_seconds)
 	else:
 		from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
 		from shared_layer.core_container import CoreContainer
@@ -148,6 +155,25 @@ def _create_embedder(config):
 		# CoreContainer provides the Bedrock client when the Bedrock provider is selected.
 		core=CoreContainer()
 		return BedrockEmbeddingAdapter(bedrock_client=core.aws_clients().bedrock_client, config=config, )
+
+
+def _create_llamaparse_parser(config):
+	"""Create the managed parser only when selected.
+
+	Keeping secret resolution inside this factory lets PARSER_PROVIDER=basic_text
+	avoid LlamaParse secret/API calls for secure prod paths.
+	"""
+	api_key=os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME") or ""
+	return LlamaParseParser(
+		api_key=api_key,
+		result_type=_get_config_value(config, "llamaparse.result_type", "markdown"),
+		language=_get_config_value(config, "llamaparse.language", "en"),
+		num_workers=int(_get_config_value(config, "llamaparse.num_workers", 4)),
+		skip_diagonal_text=bool(_get_config_value(config, "llamaparse.skip_diagonal_text", True)),
+		page_separator=_get_config_value(config, "llamaparse.page_separator", "---PAGE_BREAK---"),
+		timeout_seconds=int(_get_config_value(config, "llamaparse.timeout_seconds", 240)),
+		verbose=bool(_get_config_value(config, "llamaparse.verbose", False)),
+	)
 
 
 def _create_vector_stores(mongo_client, config):
@@ -170,14 +196,47 @@ def _create_vector_stores(mongo_client, config):
 	return stores
 
 
-def _select_parser(llamaparse, basic_text):
-	"""Auto-select parser: LlamaParse if API key is set, otherwise BasicText."""
-	if os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME"):
+def _resolve_provider(provider_or_value):
+	if callable(provider_or_value) and not isinstance(provider_or_value, (str, bytes)):
+		return provider_or_value()
+	return provider_or_value
+
+
+def _select_parser(llamaparse, basic_text, config):
+	"""Select parser from config/env while preserving today's auto fallback.
+
+	Provider alignment rule: parser choice is an adapter decision made in DI.
+	The pipeline remains an agnostic shell and never branches on LlamaParse,
+	Docling, Textract, or future AWS-native parsers.
+	"""
+	provider=str(_get_config_value(config, "parser.provider", "auto") or "auto").lower()
+	credentials_available=bool(os.environ.get("LLAMAPARSE_API_KEY") or os.environ.get("LLAMAPARSE_SECRET_NAME"))
+
+	if provider in {"basic_text", "basic", "local"}:
+		logger.info("Using BasicTextParser", component="WorkerContainer", parser_provider=provider)
+		return _resolve_provider(basic_text)
+
+	if provider in {"llamaparse", "llama_parse"}:
+		if not credentials_available:
+			raise ConfigurationError(
+				message="LlamaParse parser selected but credentials are not configured",
+				details={"config_key": "parser.provider", "provider": provider},
+		)
+		logger.info("Using LlamaParseParser", component="WorkerContainer", parser_provider=provider)
+		return _resolve_provider(llamaparse)
+
+	if provider!="auto":
+		raise ConfigurationError(
+			message=f"Unsupported parser provider: {provider}",
+			details={"config_key": "parser.provider", "provider": provider},
+		)
+
+	if credentials_available:
 		logger.info("Using LlamaParseParser", component="WorkerContainer")
-		return llamaparse
+		return _resolve_provider(llamaparse)
 	logger.warning("Using BasicTextParser fallback; managed parser credentials are not configured.",
 		component="WorkerContainer", )
-	return basic_text
+	return _resolve_provider(basic_text)
 
 
 def _load_secret_value(env_var_name: str):
@@ -239,17 +298,12 @@ class WorkerContainer(containers.DeclarativeContainer):
 	# PARSERS
 	# ═══════════════════════════════════════════════════════════════════════
 	
-	llamaparse_parser=providers.Factory(
-		LlamaParseParser,
-		api_key=os.environ.get("LLAMAPARSE_API_KEY") or _load_secret_value("LLAMAPARSE_SECRET_NAME") or "",
-		result_type=worker_config.llamaparse.result_type, language=worker_config.llamaparse.language,
-		num_workers=worker_config.llamaparse.num_workers,
-		skip_diagonal_text=worker_config.llamaparse.skip_diagonal_text,
-		page_separator=worker_config.llamaparse.page_separator, verbose=worker_config.llamaparse.verbose, )
+	llamaparse_parser=providers.Factory(_create_llamaparse_parser, config=worker_config)
 	
 	basic_text_parser=providers.Factory(BasicTextParser)
 	
-	document_parser=providers.Singleton(_select_parser, llamaparse=llamaparse_parser, basic_text=basic_text_parser, )
+	document_parser=providers.Singleton(_select_parser, llamaparse=llamaparse_parser.provider,
+										basic_text=basic_text_parser.provider, config=worker_config, )
 	
 	# ═══════════════════════════════════════════════════════════════════════
 	# CHUNKER
@@ -304,6 +358,15 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 		provider=str(
 			_get_config_value(container.worker_config, "embedding.provider", "openai") or "openai"
 		).lower()
+		required_provider=str(
+			_get_config_value(container.worker_config, "guardrails.required_embedding_provider", "") or ""
+		).lower()
+		if required_provider and provider!=required_provider:
+			raise ConfigurationError(
+				message="Embedding provider does not match required runtime contract",
+				details={"config_key": "guardrails.required_embedding_provider",
+						 "required_provider": required_provider, "actual_provider": provider},
+			)
 		if provider=="bedrock":
 			bedrock_model=container.worker_config.bedrock.model_id()
 			if not bedrock_model:

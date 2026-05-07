@@ -5,7 +5,7 @@ Document processing pipeline for OmInsights. Transforms uploaded documents into 
 ## What This Service Does
 
 - Downloads raw files from S3 (or local disk in dev)
-- Parses documents to Markdown (LlamaParse primary, PyMuPDF/python-docx fallback)
+- Parses documents to Markdown (local/dev can use LlamaParse; prod CDK currently pins BasicText for legal data boundary safety)
 - Chunks text into RAG-ready segments (header-based, paragraph, recursive)
 - Generates vector embeddings (OpenAI text-embedding-3-small)
 - Writes chunks + embeddings to MongoDB `document_chunks`
@@ -40,7 +40,7 @@ Requires:
 - MongoDB running locally (or `MONGODB_URI` set)
 - `OPENAI_API_KEY` environment variable
 - Business Service running on port 8005 (triggers FP after upload)
-- Optional: `LLAMAPARSE_API_KEY` for high-quality PDF parsing (falls back to PyMuPDF without it)
+- Optional: `LLAMAPARSE_API_KEY` for high-quality local/dev PDF parsing. Production must set `PARSER_PROVIDER` deliberately; current CDK uses `basic_text`.
 
 ## Authoritative Documentation
 

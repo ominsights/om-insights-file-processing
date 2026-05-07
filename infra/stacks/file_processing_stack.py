@@ -64,9 +64,18 @@ class FileProcessingStack(Stack):
             "MONGODB_SECRET_NAME": "ominsights/prod/mongodb-uri",
             "S3_DOCUMENTS_BUCKET": documents_bucket,
             "EMBEDDING_PROVIDER": "openai",
+            # Runtime guardrail: current deployed corpus uses OpenAI. When prod
+            # launches fresh on Bedrock, switch both EMBEDDING_PROVIDER and this
+            # required value together with MCP and a fresh vector index.
+            "REQUIRED_EMBEDDING_PROVIDER": "openai",
             "OPENAI_EMBEDDING_MODEL": embedding_model,
             "EMBEDDING_DIMENSIONS": "1536",
+            "EMBEDDING_TIMEOUT_SECONDS": "60",
             "OPENAI_API_KEY_SECRET_NAME": "ominsights/prod/openai-api-key",
+            # Secure prod default: do not let a LlamaParse secret's presence decide
+            # whether real legal documents leave the AWS boundary.
+            "PARSER_PROVIDER": "basic_text",
+            "LLAMAPARSE_TIMEOUT_SECONDS": "240",
             "BEDROCK_MODEL_ID": "amazon.titan-embed-text-v2:0",
             "BEDROCK_DIMENSIONS": "1024",
         }
@@ -120,7 +129,7 @@ class FileProcessingStack(Stack):
             vpc=vpc,
             vpc_subnets=ec2.SubnetSelection(subnets=vpc.private_subnets),
             security_groups=[lambda_sg],
-            environment={**common_env, "LLAMAPARSE_SECRET_NAME": "ominsights/prod/llamaparse-api-key"},
+            environment=common_env,
         )
         self.worker_lambda.add_to_role_policy(lambda_s3_readwrite)
         self.worker_lambda.add_to_role_policy(lambda_secrets_read)
@@ -151,7 +160,7 @@ class FileProcessingStack(Stack):
             vpc=vpc,
             vpc_subnets=ec2.SubnetSelection(subnets=vpc.private_subnets),
             security_groups=[lambda_sg],
-            environment={**common_env, "LLAMAPARSE_SECRET_NAME": "ominsights/prod/llamaparse-api-key"},
+            environment=common_env,
         )
         self.reindex_lambda.add_to_role_policy(lambda_s3_readwrite)
         self.reindex_lambda.add_to_role_policy(lambda_secrets_read)

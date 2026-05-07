@@ -43,7 +43,7 @@ class DocumentProcessingMessage(BaseModel):
 	vertical: str=Field("all", description="User vertical: all | legal | ca | consulting")
 	metadata: Optional[Dict[str, Any]]=Field(None, description="User-provided tags, folder, etc.")
 	processing_mode: str=Field("default", description="Processing mode: default | knowledge_base")
-	idempotency_key: Optional[str]=Field(None, description="Hash for deduplication on DLQ replay")
+	idempotency_key: Optional[str]=Field(None, description="Document-action key for FIFO deduplication on DLQ replay")
 
 
 # ─── Processing Context (internal to worker) ───────────────────────────────

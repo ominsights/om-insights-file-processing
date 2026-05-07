@@ -23,9 +23,10 @@ class OpenAIEmbedder(EmbedderProtocol):
 	Default dimensions: 1536.
 	"""
 	
-	def __init__(self, api_key: str = None, model: str = "text-embedding-3-small"):
+	def __init__(self, api_key: str = None, model: str = "text-embedding-3-small", timeout_seconds: float = 60.0):
 		self.api_key=api_key or os.environ.get("OPENAI_API_KEY", "")
 		self.model=model
+		self.timeout_seconds=timeout_seconds
 		if not self.api_key:
 			raise ValueError("OPENAI_API_KEY is required for OpenAIEmbedder")
 	
@@ -33,7 +34,7 @@ class OpenAIEmbedder(EmbedderProtocol):
 		"""Generate embeddings for a batch of texts."""
 		import openai
 		
-		client=openai.OpenAI(api_key=self.api_key)
+		client=openai.OpenAI(api_key=self.api_key, timeout=self.timeout_seconds)
 		
 		# OpenAI supports batch embedding natively
 		response=client.embeddings.create(model=self.model, input=texts, )

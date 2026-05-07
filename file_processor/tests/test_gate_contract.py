@@ -87,3 +87,18 @@ def test_gate_uses_neutral_all_fallback_when_vertical_missing():
 	assert result.action == "process"
 	assert vertical_loader.requested_verticals == ["all"]
 	assert documents.updates[-1][1]["$set"]["status"] == "processing"
+
+
+def test_gate_check_dry_run_does_not_mark_processing():
+	documents = FakeDocumentsCollection()
+	gate = DocumentGate(
+		mongo_client=FakeMongoClient(documents),
+		s3_adapter=SimpleNamespace(s3_client=FakeS3Client()),
+		config={"mongodb": {"database": "test"}},
+		vertical_loader=RecordingVerticalLoader(),
+	)
+
+	result = gate.validate_and_route(make_message(vertical="all"), mark_processing=False)
+
+	assert result.action == "process"
+	assert documents.updates == []

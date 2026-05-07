@@ -5,7 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 import file_processor.di.worker_container as worker_container
-from file_processor.di.worker_container import _create_embedder, validate_worker_configuration
+from file_processor.di.worker_container import (
+	_create_embedder,
+	_create_llamaparse_parser,
+	_select_parser,
+	validate_worker_configuration,
+)
 from file_processor.exceptions import ConfigurationError
 
 
@@ -23,6 +28,7 @@ def make_validation_container(*, provider="openai", bedrock_model=None, s3_bucke
 			s3=SimpleNamespace(documents_bucket=ConfigValue(s3_bucket)),
 			embedding=SimpleNamespace(provider=ConfigValue(provider)),
 			bedrock=SimpleNamespace(model_id=ConfigValue(bedrock_model)),
+			guardrails=SimpleNamespace(required_embedding_provider=ConfigValue("")),
 		)
 	)
 
@@ -51,6 +57,24 @@ def test_openai_embedding_model_env_override(monkeypatch):
 
 	assert embedder.__class__.__name__ == "OpenAIEmbedder"
 	assert embedder.model == "text-embedding-3-large"
+
+
+def test_openai_embedding_timeout_comes_from_config(monkeypatch):
+	monkeypatch.delenv("EMBEDDING_PROVIDER", raising=False)
+	monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
+	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+
+	embedder = _create_embedder(
+		{
+			"embedding": {
+				"provider": "openai",
+				"model": "text-embedding-3-small",
+				"timeout_seconds": 45,
+			}
+		}
+	)
+
+	assert embedder.timeout_seconds == 45
 
 
 def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
@@ -96,3 +120,87 @@ def test_bedrock_validation_requires_bedrock_model(monkeypatch):
 
 	with pytest.raises(ConfigurationError):
 		validate_worker_configuration(container)
+
+
+def test_required_embedding_provider_guard_fails_fast(monkeypatch):
+	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+	container = make_validation_container(provider="openai", bedrock_model=None)
+	container.worker_config.guardrails.required_embedding_provider = ConfigValue("bedrock")
+
+	with pytest.raises(ConfigurationError) as exc:
+		validate_worker_configuration(container)
+
+	assert exc.value.details["required_provider"] == "bedrock"
+	assert exc.value.details["actual_provider"] == "openai"
+
+
+def test_parser_provider_basic_text_forces_local_parser(monkeypatch):
+	monkeypatch.delenv("LLAMAPARSE_API_KEY", raising=False)
+	monkeypatch.delenv("LLAMAPARSE_SECRET_NAME", raising=False)
+
+	parser = _select_parser(
+		llamaparse="llama",
+		basic_text="basic",
+		config={"parser": {"provider": "basic_text"}},
+	)
+
+	assert parser == "basic"
+
+
+def test_llamaparse_parser_receives_configured_timeout(monkeypatch):
+	monkeypatch.setenv("LLAMAPARSE_API_KEY", "test-key")
+
+	parser = _create_llamaparse_parser(
+		{
+			"llamaparse": {
+				"result_type": "markdown",
+				"language": "en",
+				"num_workers": 4,
+				"skip_diagonal_text": True,
+				"page_separator": "---PAGE_BREAK---",
+				"timeout_seconds": 180,
+				"verbose": False,
+			}
+		}
+	)
+
+	assert parser.timeout_seconds == 180
+
+
+def test_parser_provider_basic_text_does_not_resolve_managed_parser(monkeypatch):
+	monkeypatch.setenv("LLAMAPARSE_SECRET_NAME", "configured-but-not-used")
+
+	def fail_if_resolved():
+		raise AssertionError("LlamaParse provider should not be resolved when basic_text is selected")
+
+	parser = _select_parser(
+		llamaparse=fail_if_resolved,
+		basic_text=lambda: "basic",
+		config={"parser": {"provider": "basic_text"}},
+	)
+
+	assert parser == "basic"
+
+
+def test_parser_provider_llamaparse_requires_credentials(monkeypatch):
+	monkeypatch.delenv("LLAMAPARSE_API_KEY", raising=False)
+	monkeypatch.delenv("LLAMAPARSE_SECRET_NAME", raising=False)
+
+	with pytest.raises(ConfigurationError):
+		_select_parser(
+			llamaparse="llama",
+			basic_text="basic",
+			config={"parser": {"provider": "llamaparse"}},
+		)
+
+
+def test_parser_provider_auto_preserves_llamaparse_when_credentials_exist(monkeypatch):
+	monkeypatch.setenv("LLAMAPARSE_SECRET_NAME", "ominsights/prod/llamaparse-api-key")
+
+	parser = _select_parser(
+		llamaparse="llama",
+		basic_text="basic",
+		config={"parser": {"provider": "auto"}},
+	)
+
+	assert parser == "llama"
