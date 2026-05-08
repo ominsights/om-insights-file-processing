@@ -46,6 +46,15 @@ _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing
 	"document_worker_config.yaml", )
 
 _IS_LOCAL=os.environ.get("ENVIRONMENT", "dev").lower()=="local"
+_STRICT_ENVIRONMENTS={"stage", "staging", "prod", "production"}
+
+
+def _is_strict_environment() -> bool:
+	return os.environ.get("ENVIRONMENT", "dev").strip().lower() in _STRICT_ENVIRONMENTS
+
+
+def _has_mongodb_connection_config() -> bool:
+	return bool(os.environ.get("MONGODB_URI") or os.environ.get("MONGODB_SECRET_NAME"))
 
 
 def _build_worker_overrides():
@@ -350,7 +359,14 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 		return
 	
 	try:
+		if _is_strict_environment() and not _has_mongodb_connection_config():
+			raise ConfigurationError(message="MongoDB URI or secret name is required",
+				details={"config_key": "mongodb.default_uri"}, )
+
 		s3_bucket=container.worker_config.s3.documents_bucket()
+		if _is_strict_environment() and not os.environ.get("S3_DOCUMENTS_BUCKET"):
+			raise ConfigurationError(message="S3 documents bucket must be explicitly configured in strict environments",
+				details={"config_key": "s3.documents_bucket"}, )
 		if not s3_bucket:
 			raise ConfigurationError(message="S3 documents bucket is required",
 				details={"config_key": "s3.documents_bucket"}, )
@@ -372,6 +388,11 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 			if not bedrock_model:
 				raise ConfigurationError(message="Bedrock model ID is required",
 					details={"config_key": "bedrock.model_id"}, )
+		if provider=="openai" and _is_strict_environment() and not (
+			os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY_SECRET_NAME")
+		):
+			raise ConfigurationError(message="OpenAI API key or secret name is required for OpenAI embeddings",
+				details={"config_key": "embedding.provider"}, )
 		
 		logger.info("Worker configuration validated successfully")
 	except ConfigurationError:
