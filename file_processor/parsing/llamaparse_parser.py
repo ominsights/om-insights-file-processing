@@ -12,6 +12,7 @@ SDK params used:
   - skip_diagonal_text: ignore watermarks/stamps (default True)
   - page_separator: delimiter between pages (enables page-aware chunking)
   - page_prefix: prefix injected at start of each page (e.g. page number marker)
+  - timeout_seconds: parser/API timeout budget, kept below Worker Lambda timeout
   - verbose: disable SDK printouts for clean Lambda logs
 """
 import os
@@ -35,7 +36,8 @@ class LlamaParseParser(ParserProtocol):
 	
 	def __init__(self, api_key: str, result_type: str = "markdown", parsing_instruction: str = "", language: str = "en",
 				 num_workers: int = 4, skip_diagonal_text: bool = True, verbose: bool = False,
-				 page_separator: str = "\n\n---PAGE_BREAK---\n\n", page_prefix: str = "", ):
+				 page_separator: str = "\n\n---PAGE_BREAK---\n\n", page_prefix: str = "",
+				 timeout_seconds: int = 240, ):
 		self.api_key=api_key
 		self.result_type_str=result_type
 		self.parsing_instruction=parsing_instruction
@@ -45,6 +47,7 @@ class LlamaParseParser(ParserProtocol):
 		self.verbose=verbose
 		self.page_separator=page_separator
 		self.page_prefix=page_prefix
+		self.timeout_seconds=timeout_seconds
 	
 	def _resolve_result_type(self):
 		"""Convert config string to ResultType enum. Fixes 'Expected ResultType, got str' error."""
@@ -73,7 +76,12 @@ class LlamaParseParser(ParserProtocol):
 				# Build parser with all SDK options
 				parser_kwargs={"api_key": self.api_key, "result_type": result_type, "language": self.language,
 							   "num_workers": self.num_workers, "skip_diagonal_text": self.skip_diagonal_text,
-							   "verbose": self.verbose, "page_separator": self.page_separator, }
+							   "verbose": self.verbose, "page_separator": self.page_separator,
+							   # Alignment note: managed parser timeouts must be shorter than the 300s
+							   # Worker Lambda timeout so FP can mark the document failed/retryable
+							   # instead of letting Lambda die mid-pipeline.
+							   "max_timeout": self.timeout_seconds,
+							   "job_timeout_in_seconds": self.timeout_seconds, }
 				
 				if self.page_prefix:
 					parser_kwargs["page_prefix"]=self.page_prefix

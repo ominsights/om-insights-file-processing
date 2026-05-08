@@ -51,12 +51,15 @@ class DocumentGate(GateProtocol):
 							 "document_limit": int(self._cfg("default_limits.document_limit", 100)),
 							 "max_file_size_mb": int(self._cfg("default_limits.max_file_size_mb", 50)), }
 	
-	def validate_and_route(self, message: DocumentProcessingMessage) -> GateResult:
+	def validate_and_route(self, message: DocumentProcessingMessage, mark_processing: bool = True) -> GateResult:
 		"""
 		Validate a document processing request.
 		
 		Args:
 			message: SQS message from Business Service
+			mark_processing: Router Lambda uses True. Local gate-check uses
+				False so developers can exercise gate rules without mutating
+				document status or forwarding to the worker queue.
 			
 		Returns:
 			GateResult with action (process/skip/reject/requeue) and reason
@@ -88,8 +91,10 @@ class DocumentGate(GateProtocol):
 			if result:=self._check_rate_limit(message, limits):
 				return result
 			
-			# All checks pass
-			self._mark_processing(message)
+			# All checks pass. Mutating status is part of the production
+			# Router contract, but local confidence checks can run dry.
+			if mark_processing:
+				self._mark_processing(message)
 			logger.info("Gate passed", component="DocumentGate", document_id=message.document_id)
 			return GateResult(action="process", document_id=message.document_id)
 		
@@ -177,7 +182,18 @@ class DocumentGate(GateProtocol):
 		keys=key.split(".")
 		value=self.config
 		for k in keys:
-			value=value.get(k) if isinstance(value, dict) else None
+			if isinstance(value, dict):
+				value=value.get(k)
+			elif hasattr(value, k):
+				value=getattr(value, k)
+			else:
+				return default
 			if value is None:
+				return default
+		if callable(value) and not isinstance(value, (str, bytes)):
+			try:
+				resolved=value()
+				return resolved if resolved is not None else default
+			except Exception:
 				return default
 		return value

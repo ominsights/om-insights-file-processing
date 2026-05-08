@@ -26,7 +26,7 @@ from file_processor.config.vertical_loader import VerticalConfigLoader
 from file_processor.exceptions import ConfigurationError
 from file_processor.ingestion.gate import DocumentGate
 from file_processor.services.router_service import RouterService
-from shared_layer.aws.adapters.s3_adapter import S3Adapter
+from file_processor.storage.s3_adapter import S3Adapter
 from shared_layer.core_container import CoreContainer
 from shared_layer.logging import StructuredLogger
 
@@ -35,6 +35,15 @@ logger=StructuredLogger.get_logger("router-container")
 # ── Config path ────────────────────────────────────────────────────────────
 _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing_lambdas_config",
 						  "document_router_config.yaml", )
+_STRICT_ENVIRONMENTS={"stage", "staging", "prod", "production"}
+
+
+def _is_strict_environment() -> bool:
+	return os.environ.get("ENVIRONMENT", "dev").strip().lower() in _STRICT_ENVIRONMENTS
+
+
+def _has_mongodb_connection_config() -> bool:
+	return bool(os.environ.get("MONGODB_URI") or os.environ.get("MONGODB_SECRET_NAME"))
 
 
 def _build_router_overrides():
@@ -145,6 +154,14 @@ def validate_router_configuration(container: RouterContainer) -> None:
 	"""Validate Router container configuration."""
 	try:
 		# Check required config values
+		if _is_strict_environment() and not _has_mongodb_connection_config():
+			raise ConfigurationError(message="MongoDB URI or secret name is required",
+									 details={"config_key": "mongodb.default_uri"}, )
+
+		if _is_strict_environment() and not os.environ.get("S3_DOCUMENTS_BUCKET"):
+			raise ConfigurationError(message="S3 documents bucket must be explicitly configured in strict environments",
+									 details={"config_key": "s3.documents_bucket"}, )
+
 		worker_queue_url=container.router_config.sqs.worker_queue_url()
 		if not worker_queue_url:
 			raise ConfigurationError(message="Worker queue URL is required",

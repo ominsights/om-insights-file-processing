@@ -11,8 +11,8 @@ from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 from file_processor.exceptions import VectorStoreError
+from file_processor.core.vector_store_protocol import VectorStoreProtocol
 from shared_layer.logging import StructuredLogger
-from shared_layer.repository import VectorStoreProtocol
 
 logger=StructuredLogger.get_logger("mongodb-vector-store")
 
@@ -76,7 +76,8 @@ class MongoDBVectorStore(VectorStoreProtocol):
 					 "content": meta.get("content"), "content_length": len(meta.get("content", "")),
 					 "start_char": meta.get("start_char"), "end_char": meta.get("end_char"),
 					 "page_number": meta.get("page_number"), "heading": meta.get("heading"), "embedding": v["vector"],
-					 "embedding_model": meta.get("embedding_model"), "document_filename": meta.get("filename"),
+					 "embedding_provider": meta.get("embedding_provider"), "embedding_model": meta.get("embedding_model"),
+					 "embedding_dimensions": meta.get("embedding_dimensions"), "document_filename": meta.get("filename"),
 					 "document_type": meta.get("document_type"), "vertical": meta.get("vertical"),
 					 "created_at": datetime.now(timezone.utc), })
 			

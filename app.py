@@ -16,9 +16,10 @@ os.environ.setdefault("ENVIRONMENT", "local")
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import Optional
 
 from file_processor.di.worker_container import WorkerContainer, validate_worker_configuration
+from file_processor.ingestion.gate import DocumentGate
+from file_processor.models.document import DocumentProcessingMessage
 from shared_layer.logging import StructuredLogger, DevLoggingMiddleware
 
 logger = StructuredLogger.get_logger("file-processing-api")
@@ -27,6 +28,12 @@ logger = StructuredLogger.get_logger("file-processing-api")
 container = WorkerContainer()
 validate_worker_configuration(container)
 worker_service = container.worker_service()
+gate_service = DocumentGate(
+    mongo_client=container.mongo_client(),
+    s3_adapter=container.storage_adapter(),
+    config=container.worker_config,
+    vertical_loader=container.vertical_config_loader(),
+)
 
 app = FastAPI(title="File Processing Service", version="1.0.0")
 
@@ -63,6 +70,19 @@ def process_document(req: ProcessRequest):
         return result
     except Exception as e:
         logger.error("Processing failed", document_id=req.document_id, error=str(e))
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/gate-check")
+def gate_check(req: ProcessRequest):
+    """Dry-run the production gate locally without forwarding to Worker SQS."""
+    try:
+        message = DocumentProcessingMessage(**req.model_dump())
+        # Alignment note: mark_processing=False keeps this endpoint a confidence
+        # harness, while RouterService still uses the mutating production path.
+        return gate_service.validate_and_route(message, mark_processing=False).model_dump()
+    except Exception as e:
+        logger.error("Gate check failed", document_id=req.document_id, error=str(e))
         raise HTTPException(status_code=500, detail=str(e))
 
 

@@ -14,9 +14,10 @@ from file_processor.core.chunker_protocol import ChunkerProtocol
 from file_processor.core.embedder_protocol import EmbedderProtocol
 from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
+from file_processor.core.vector_store_protocol import VectorStoreProtocol
+from file_processor.exceptions import EmbeddingError
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
 from shared_layer.logging import StructuredLogger
-from shared_layer.repository import VectorStoreProtocol
 
 if TYPE_CHECKING:
 	from file_processor.config.vertical_loader import VerticalConfigLoader
@@ -58,6 +59,8 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		# Resolve the actual embedding model from the constructed embedder.
 		# OpenAI embedder exposes .model; Bedrock adapter exposes .model_id.
 		self.embedding_model_id=getattr(self.bedrock_adapter, 'model', None) or getattr(self.bedrock_adapter, 'model_id', self._cfg("bedrock.model_id", "unknown"))
+		self.embedding_provider=str(self._cfg("embedding.provider", "openai") or "openai").lower()
+		self.configured_embedding_dimensions=self._int_cfg("embedding.dimensions", 0)
 	
 	def _get_vector_index_prefix(self, vertical: str) -> str:
 		"""Get vector index prefix for a vertical.
@@ -180,6 +183,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		
 		# 3. Embed the enriched contextual text
 		embeddings=self.bedrock_adapter.embed_batch(embed_texts)
+		self._validate_embeddings(embeddings, chunks, ctx)
 		
 		for chunk, embedding in zip(chunks, embeddings):
 			chunk.embedding=embedding
@@ -188,6 +192,42 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		logger.info("[Step 4/7] Embedding complete", component="DocumentProcessor", document_id=ctx.document_id,
 					dimensions=dim, )
 		return chunks
+
+	def _validate_embeddings(self, embeddings: List[List[float]], chunks: List[DocumentChunk],
+							 ctx: DocumentProcessingContext) -> None:
+		"""Fail before storage when provider output cannot support retrieval.
+
+		An empty vector is silent corruption: Mongo can store it, but MCP vector
+		search cannot retrieve it. Treat provider count/shape drift as a document
+		failure so `completed` keeps its retrieval-readiness meaning.
+		"""
+		if len(embeddings) != len(chunks):
+			raise EmbeddingError(
+				message="Embedding provider returned a different number of vectors than chunks",
+				model_id=self.embedding_model_id,
+				details={"expected_chunks": len(chunks), "actual_embeddings": len(embeddings)},
+				document_id=ctx.document_id,
+			)
+
+		expected_dimensions: Optional[int]=None
+		for chunk, embedding in zip(chunks, embeddings):
+			if not embedding:
+				raise EmbeddingError(
+					message="Embedding provider returned an empty vector",
+					model_id=self.embedding_model_id,
+					chunk_index=chunk.chunk_index,
+					document_id=ctx.document_id,
+				)
+			if expected_dimensions is None:
+				expected_dimensions=len(embedding)
+			elif len(embedding) != expected_dimensions:
+				raise EmbeddingError(
+					message="Embedding provider returned inconsistent vector dimensions",
+					model_id=self.embedding_model_id,
+					chunk_index=chunk.chunk_index,
+					details={"expected_dimensions": expected_dimensions, "actual_dimensions": len(embedding)},
+					document_id=ctx.document_id,
+				)
 	
 	def _write_to_vector_stores(self, chunks: List[DocumentChunk], ctx: DocumentProcessingContext):
 		"""
@@ -210,15 +250,19 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		index_prefix=self._get_vector_index_prefix(vertical)
 		
 		# Build standardized vector dicts for all stores
+		embedding_dimensions=self._embedding_dimensions(chunks)
 		vectors=[]
 		for chunk in chunks:
-			vectors.append({"id": f"chunk_{ctx.document_id}_{chunk.chunk_index:04d}", "vector": chunk.embedding or [],
+			vectors.append({"id": f"chunk_{ctx.document_id}_{chunk.chunk_index:04d}", "vector": chunk.embedding,
 							"metadata": {"document_id": ctx.document_id, "user_id": ctx.user_id,
 										 "business_id": ctx.business_id, "chunk_index": chunk.chunk_index,
 										 "content": chunk.content, "content_length": chunk.content_length,
 										 "start_char": chunk.start_char, "end_char": chunk.end_char,
 										 "page_number": chunk.page_number, "heading": chunk.heading,
-										 "embedding_model": self.embedding_model_id, "filename": ctx.filename,
+										 "embedding_provider": self.embedding_provider,
+										 "embedding_model": self.embedding_model_id,
+										 "embedding_dimensions": embedding_dimensions,
+										 "filename": ctx.filename,
 										 "document_type": (ctx.metadata or {}).get("document_type"),
 										 "vertical": vertical, }, })
 		
@@ -258,9 +302,13 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		self.s3_adapter.put_object(self.documents_bucket, f"{s3_prefix}extracted.md", parsed_text.encode("utf-8"), )
 		
 		# Processing metadata
+		embedding_dimensions=self._embedding_dimensions(chunks)
 		metadata={"document_id": ctx.document_id, "user_id": ctx.user_id, "business_id": ctx.business_id,
 				  "filename": ctx.filename, "vertical": ctx.vertical, "chunks_count": len(chunks),
-				  "embedding_model": self.embedding_model_id, "processed_at": _utc_now_iso(), }
+				  "embedding_provider": self.embedding_provider,
+				  "embedding_model": self.embedding_model_id,
+				  "embedding_dimensions": embedding_dimensions,
+				  "processed_at": _utc_now_iso(), }
 		self.s3_adapter.put_object(self.documents_bucket, f"{s3_prefix}metadata.json",
 								   json.dumps(metadata).encode("utf-8"), )
 		
@@ -317,3 +365,22 @@ class DocumentProcessor(DocumentProcessorProtocol):
 			except Exception:
 				return default
 		return value
+
+	def _int_cfg(self, dotted_key: str, default: int = 0) -> int:
+		"""Read an integer config value without letting malformed env drift crash startup."""
+		try:
+			return int(self._cfg(dotted_key, default) or default)
+		except (TypeError, ValueError):
+			return default
+
+	def _embedding_dimensions(self, chunks: List[DocumentChunk]) -> int:
+		"""Return actual stored vector dimensions, falling back to configured intent.
+
+		Default-mode docs should report actual vector length. Knowledge-base mode
+		has no stored vectors, so the configured dimension is only alignment
+		metadata and must not be interpreted as a searchable chunk count.
+		"""
+		for chunk in chunks:
+			if chunk.embedding:
+				return len(chunk.embedding)
+		return self.configured_embedding_dimensions

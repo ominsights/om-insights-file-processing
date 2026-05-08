@@ -14,6 +14,7 @@ build/
 
 # Virtual environments
 venv/
+.venv/
 env/
 ENV/
 .env
@@ -22,6 +23,7 @@ ENV/
 .coverage
 htmlcov/
 .pytest_cache/
+.ruff_cache/
 .tox/
 
 # AWS CDK
@@ -53,3 +55,12 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Hypothesis testing artifacts
+.hypothesis/
+
+# Mypy cache
+.mypy_cache/
+
+# IDE settings
+.vscode/

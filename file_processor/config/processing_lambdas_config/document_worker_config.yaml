@@ -25,6 +25,12 @@ s3_vectors:
 
 # ── LlamaParse (document parsing) ────────────────────────────────────────────
 # Mode can be overridden per vertical in verticals_config.yaml
+parser:
+  # auto keeps current local/dev behavior: use LlamaParse when credentials exist,
+  # otherwise fall back to BasicText. Prod should set this explicitly before real
+  # client legal data flows so parser choice is deliberate, not secret-presence driven.
+  provider: ${PARSER_PROVIDER:auto}  # auto | llamaparse | basic_text
+
 llamaparse:
   api_key_param: /ominsights/llamaparse/api-key
   result_type: markdown          # → mapped to ResultType.MD enum
@@ -33,6 +39,7 @@ llamaparse:
   num_workers: 4                 # parallel page processing for large docs
   skip_diagonal_text: true       # ignore watermarks and diagonal stamps
   page_separator: "---PAGE_BREAK---"  # page delimiter for page-aware chunking
+  timeout_seconds: ${LLAMAPARSE_TIMEOUT_SECONDS:240}  # < Worker Lambda 300s timeout
   verbose: false                 # disable SDK printouts in Lambda logs
 
 # ── Embeddings ────────────────────────────────────────────────────────────────
@@ -43,6 +50,14 @@ embedding:
   provider: ${EMBEDDING_PROVIDER:openai}
   model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   dimensions: ${EMBEDDING_DIMENSIONS:1536}
+  timeout_seconds: ${EMBEDDING_TIMEOUT_SECONDS:60}
+
+# ── Runtime Guardrails ───────────────────────────────────────────────────────
+guardrails:
+  # Optional fail-fast contract for prod cutover. Leave empty today because the
+  # active FP stack still runs OpenAI; set to bedrock when the fresh prod corpus
+  # and MCP query-time provider are intentionally Bedrock-only.
+  required_embedding_provider: ${REQUIRED_EMBEDDING_PROVIDER:}
 
 # ── Bedrock (provider-specific settings) ─────────────────────────────────────
 bedrock:
