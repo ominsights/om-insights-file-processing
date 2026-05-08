@@ -30,7 +30,9 @@ cd om-insights-file-processing
 
 # Install dependencies
 pip install -r requirements.txt
-pip install -e ../ominsights-shared
+
+# Optional only while editing shared locally:
+# pip install -e ../ominsights-shared
 
 # Configure service-local env
 cp .env.example .env

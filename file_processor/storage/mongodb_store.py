@@ -11,8 +11,8 @@ from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 from file_processor.exceptions import VectorStoreError
+from file_processor.core.vector_store_protocol import VectorStoreProtocol
 from shared_layer.logging import StructuredLogger
-from shared_layer.repository import VectorStoreProtocol
 
 logger=StructuredLogger.get_logger("mongodb-vector-store")
 

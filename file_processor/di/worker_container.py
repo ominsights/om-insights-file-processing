@@ -132,7 +132,7 @@ def _create_storage_adapter(config):
 		logger.info("Using LocalStorageAdapter", component="WorkerContainer", base_dir=base_dir)
 		return LocalStorageAdapter(base_dir=base_dir, config=config)
 	else:
-		from shared_layer.aws.adapters.s3_adapter import S3Adapter
+		from file_processor.storage.s3_adapter import S3Adapter
 		logger.info("Using S3Adapter", component="WorkerContainer")
 		return S3Adapter(config=config)
 
@@ -158,7 +158,7 @@ def _create_embedder(config):
 					timeout_seconds=timeout_seconds)
 		return OpenAIEmbedder(api_key=api_key, model=model, timeout_seconds=timeout_seconds)
 	else:
-		from shared_layer.aws.adapters.bedrock_adapter import BedrockEmbeddingAdapter
+		from file_processor.processing.bedrock_adapter import BedrockEmbeddingAdapter
 		from shared_layer.core_container import CoreContainer
 		logger.info("Using BedrockEmbeddingAdapter", component="WorkerContainer", provider=provider)
 		# CoreContainer provides the Bedrock client when the Bedrock provider is selected.
@@ -196,7 +196,7 @@ def _create_vector_stores(mongo_client, config):
 	stores=[MongoDBVectorStore(mongo_client=mongo_client, config=config)]
 	
 	if not _IS_LOCAL:
-		from shared_layer.aws.adapters.s3_vectors_store import S3VectorsStore
+		from file_processor.storage.s3_vectors_store import S3VectorsStore
 		stores.append(S3VectorsStore(config=config))
 		logger.info("Vector stores: MongoDB + S3Vectors", component="WorkerContainer")
 	else:

@@ -26,7 +26,7 @@ from file_processor.config.vertical_loader import VerticalConfigLoader
 from file_processor.exceptions import ConfigurationError
 from file_processor.ingestion.gate import DocumentGate
 from file_processor.services.router_service import RouterService
-from shared_layer.aws.adapters.s3_adapter import S3Adapter
+from file_processor.storage.s3_adapter import S3Adapter
 from shared_layer.core_container import CoreContainer
 from shared_layer.logging import StructuredLogger
 

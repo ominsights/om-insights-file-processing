@@ -9,7 +9,7 @@ Each protocol lives in its own file for modularity:
   - gate_protocol.py      → GateProtocol
   - processor_protocol.py → DocumentProcessorProtocol
 
-VectorStoreProtocol is defined in shared_layer.repository.
+VectorStoreProtocol is defined in file_processor.core.vector_store_protocol.
 """
 
 from file_processor.core.chunker_protocol import ChunkerProtocol
@@ -17,7 +17,7 @@ from file_processor.core.embedder_protocol import EmbedderProtocol
 from file_processor.core.gate_protocol import GateProtocol
 from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
-from shared_layer.repository import VectorStoreProtocol
+from file_processor.core.vector_store_protocol import VectorStoreProtocol
 
 __all__=["ParserProtocol", "ChunkerProtocol", "EmbedderProtocol", "VectorStoreProtocol", "GateProtocol",
 		 "DocumentProcessorProtocol", ]

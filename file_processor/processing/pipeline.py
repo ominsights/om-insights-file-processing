@@ -14,10 +14,10 @@ from file_processor.core.chunker_protocol import ChunkerProtocol
 from file_processor.core.embedder_protocol import EmbedderProtocol
 from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
+from file_processor.core.vector_store_protocol import VectorStoreProtocol
 from file_processor.exceptions import EmbeddingError
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
 from shared_layer.logging import StructuredLogger
-from shared_layer.repository import VectorStoreProtocol
 
 if TYPE_CHECKING:
 	from file_processor.config.vertical_loader import VerticalConfigLoader

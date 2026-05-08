@@ -90,12 +90,12 @@ def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
 		def aws_clients(self):
 			return FakeAwsClients()
 
-	bedrock_module = types.ModuleType("shared_layer.aws.adapters.bedrock_adapter")
+	bedrock_module = types.ModuleType("file_processor.processing.bedrock_adapter")
 	bedrock_module.BedrockEmbeddingAdapter = FakeBedrockEmbeddingAdapter
 	core_container_module = types.ModuleType("shared_layer.core_container")
 	core_container_module.CoreContainer = FakeCoreContainer
 
-	monkeypatch.setitem(sys.modules, "shared_layer.aws.adapters.bedrock_adapter", bedrock_module)
+	monkeypatch.setitem(sys.modules, "file_processor.processing.bedrock_adapter", bedrock_module)
 	monkeypatch.setitem(sys.modules, "shared_layer.core_container", core_container_module)
 	monkeypatch.setenv("EMBEDDING_PROVIDER", "bedrock")
 

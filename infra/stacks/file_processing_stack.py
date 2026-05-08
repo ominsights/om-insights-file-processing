@@ -1,6 +1,8 @@
+import os
 from pathlib import Path
 
 from aws_cdk import (
+    DockerBuildSecret,
     Duration,
     Fn,
     Stack,
@@ -13,6 +15,8 @@ from aws_cdk import (
 )
 from constructs import Construct
 
+SHARED_LAYER_VERSION = "0.6.2"
+
 
 class FileProcessingStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs):
@@ -20,6 +24,18 @@ class FileProcessingStack(Stack):
 
         repo_root = Path(__file__).resolve().parents[2]
         workspace_root = repo_root.parent  # Om_Projects/
+        shared_build_secret = os.environ.get("PIP_INDEX_URL_SECRET_FILE")
+        docker_asset_defaults = {
+            "build_args": {
+                "OMINSIGHTS_SHARED_VERSION": os.environ.get(
+                    "OMINSIGHTS_SHARED_VERSION", SHARED_LAYER_VERSION
+                ),
+            },
+        }
+        if shared_build_secret:
+            docker_asset_defaults["build_secrets"] = {
+                "pip_index_url": DockerBuildSecret.from_src(shared_build_secret),
+            }
 
         vpc_id = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/vpc-id")
         private_subnet_ids = Fn.split(
@@ -97,6 +113,7 @@ class FileProcessingStack(Stack):
                 str(workspace_root),
                 file="om-insights-file-processing/Dockerfile",
                 cmd=["file_processor.src.router_handler.lambda_handler"],
+                **docker_asset_defaults,
             ),
             memory_size=256,
             timeout=Duration.seconds(30),
@@ -123,6 +140,7 @@ class FileProcessingStack(Stack):
                 str(workspace_root),
                 file="om-insights-file-processing/Dockerfile",
                 cmd=["file_processor.src.worker_handler.lambda_handler"],
+                **docker_asset_defaults,
             ),
             memory_size=1024,
             timeout=Duration.seconds(300),
@@ -154,6 +172,7 @@ class FileProcessingStack(Stack):
                 str(workspace_root),
                 file="om-insights-file-processing/Dockerfile",
                 cmd=["file_processor.src.worker_handler.lambda_handler"],
+                **docker_asset_defaults,
             ),
             memory_size=1024,
             timeout=Duration.seconds(900),
