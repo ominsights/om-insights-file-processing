@@ -2,6 +2,8 @@
 
 Document processing pipeline for OmInsights. Transforms uploaded documents into searchable, AI-ready content (parse -> chunk -> embed -> store).
 
+For first-run setup, CodeArtifact access, local commands, and shared-layer override instructions, see `CONTRIBUTING.md`.
+
 ## What This Service Does
 
 - Downloads raw files from S3 (or local disk in dev)
