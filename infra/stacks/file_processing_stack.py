@@ -1,6 +1,8 @@
+import os
 from pathlib import Path
 
 from aws_cdk import (
+    DockerBuildSecret,
     Duration,
     Fn,
     Stack,
@@ -13,6 +15,8 @@ from aws_cdk import (
 )
 from constructs import Construct
 
+SHARED_LAYER_VERSION = "0.6.2"
+
 
 class FileProcessingStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs):
@@ -20,6 +24,18 @@ class FileProcessingStack(Stack):
 
         repo_root = Path(__file__).resolve().parents[2]
         workspace_root = repo_root.parent  # Om_Projects/
+        shared_build_secret = os.environ.get("PIP_INDEX_URL_SECRET_FILE")
+        docker_asset_defaults = {
+            "build_args": {
+                "OMINSIGHTS_SHARED_VERSION": os.environ.get(
+                    "OMINSIGHTS_SHARED_VERSION", SHARED_LAYER_VERSION
+                ),
+            },
+        }
+        if shared_build_secret:
+            docker_asset_defaults["build_secrets"] = {
+                "pip_index_url": DockerBuildSecret.from_src(shared_build_secret),
+            }
 
         vpc_id = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/vpc-id")
         private_subnet_ids = Fn.split(
@@ -64,9 +80,18 @@ class FileProcessingStack(Stack):
             "MONGODB_SECRET_NAME": "ominsights/prod/mongodb-uri",
             "S3_DOCUMENTS_BUCKET": documents_bucket,
             "EMBEDDING_PROVIDER": "openai",
+            # Runtime guardrail: current deployed corpus uses OpenAI. When prod
+            # launches fresh on Bedrock, switch both EMBEDDING_PROVIDER and this
+            # required value together with MCP and a fresh vector index.
+            "REQUIRED_EMBEDDING_PROVIDER": "openai",
             "OPENAI_EMBEDDING_MODEL": embedding_model,
             "EMBEDDING_DIMENSIONS": "1536",
+            "EMBEDDING_TIMEOUT_SECONDS": "60",
             "OPENAI_API_KEY_SECRET_NAME": "ominsights/prod/openai-api-key",
+            # Secure prod default: do not let a LlamaParse secret's presence decide
+            # whether real legal documents leave the AWS boundary.
+            "PARSER_PROVIDER": "basic_text",
+            "LLAMAPARSE_TIMEOUT_SECONDS": "240",
             "BEDROCK_MODEL_ID": "amazon.titan-embed-text-v2:0",
             "BEDROCK_DIMENSIONS": "1024",
         }
@@ -88,6 +113,7 @@ class FileProcessingStack(Stack):
                 str(workspace_root),
                 file="om-insights-file-processing/Dockerfile",
                 cmd=["file_processor.src.router_handler.lambda_handler"],
+                **docker_asset_defaults,
             ),
             memory_size=256,
             timeout=Duration.seconds(30),
@@ -114,13 +140,14 @@ class FileProcessingStack(Stack):
                 str(workspace_root),
                 file="om-insights-file-processing/Dockerfile",
                 cmd=["file_processor.src.worker_handler.lambda_handler"],
+                **docker_asset_defaults,
             ),
             memory_size=1024,
             timeout=Duration.seconds(300),
             vpc=vpc,
             vpc_subnets=ec2.SubnetSelection(subnets=vpc.private_subnets),
             security_groups=[lambda_sg],
-            environment={**common_env, "LLAMAPARSE_SECRET_NAME": "ominsights/prod/llamaparse-api-key"},
+            environment=common_env,
         )
         self.worker_lambda.add_to_role_policy(lambda_s3_readwrite)
         self.worker_lambda.add_to_role_policy(lambda_secrets_read)
@@ -145,13 +172,14 @@ class FileProcessingStack(Stack):
                 str(workspace_root),
                 file="om-insights-file-processing/Dockerfile",
                 cmd=["file_processor.src.worker_handler.lambda_handler"],
+                **docker_asset_defaults,
             ),
             memory_size=1024,
             timeout=Duration.seconds(900),
             vpc=vpc,
             vpc_subnets=ec2.SubnetSelection(subnets=vpc.private_subnets),
             security_groups=[lambda_sg],
-            environment={**common_env, "LLAMAPARSE_SECRET_NAME": "ominsights/prod/llamaparse-api-key"},
+            environment=common_env,
         )
         self.reindex_lambda.add_to_role_policy(lambda_s3_readwrite)
         self.reindex_lambda.add_to_role_policy(lambda_secrets_read)

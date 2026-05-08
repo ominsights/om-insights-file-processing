@@ -2,16 +2,20 @@
 # 🚀 OmInsights: Makefile (CI/CD + Infra)
 # ========================================
 
-.PHONY: install install-skopeo package-lambdas run test clean lint format all \
+.DEFAULT_GOAL := help
+
+.PHONY: help setup-codeartifact install install-local-shared install-skopeo package-lambdas run test verify clean lint format all \
         docker-start docker-login ensure-docker docker-build docker-push \
         verify-ecr-image verify-deployment rollback-deployment \
-        deploy-infra deploy-file-processing deploy-file-processing-update \
-        cdk-synth cdk-diff cdk-destroy infra-all \
+        deploy-infra deploy-file-processing cdk-synth cdk-diff cdk-destroy infra-all \
         logs monitor print-vars print-ecr-image-uri run-opensearch-dashboard run-opensearch-local
 
 # Python & Package Management
-PYTHON := python
-PIP := pip
+PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+PIP ?= $(PYTHON) -m pip
+PYTEST ?= $(PYTHON) -m pytest
+UVICORN ?= $(if $(wildcard .venv/bin/uvicorn),.venv/bin/uvicorn,$(PYTHON) -m uvicorn)
+PORT ?= 8002
 
 # Project Metadata
 PROJECT_NAME := om-insights
@@ -20,26 +24,29 @@ ENV ?= dev
 ENVIRONMENTS := dev staging prod
 
 # AWS & Docker Settings
-AWS_PROFILE ?= my-profile  # ✅ Set the default AWS profile (change if needed)
-AWS := aws --profile $(AWS_PROFILE)  # ✅ Ensure all AWS CLI commands use this profile
+AWS_PROFILE ?=
+AWS := aws $(if $(AWS_PROFILE),--profile $(AWS_PROFILE),)
 # AWS Account & Region
-AWS_ACCOUNT_ID := $(shell $(AWS) sts get-caller-identity --query Account --output text)
-AWS_REGION ?= us-east-1
+AWS_ACCOUNT_ID ?= $(shell $(AWS) sts get-caller-identity --query Account --output text 2>/dev/null)
+AWS_REGION ?= ap-south-1
+CODEARTIFACT_DOMAIN ?= ominsights
+CODEARTIFACT_REPOSITORY ?= ominsights-python
+CODEARTIFACT_DOMAIN_OWNER ?= 119623945317
 # Docker & CDK
 DOCKER := $(shell which docker 2>/dev/null || echo "docker")
 CDK := cdk
 
 # Function & ECR Naming
 # Generate a hash of `requirements.txt` to track changes
-DOCKERFILE_HASH := $(shell sha256sum Dockerfile | awk '{print $$1}' | cut -c1-8)
-REQS_HASH := $(shell sha256sum requirements.txt | awk '{print $$1}' | cut -c1-8)
+DOCKERFILE_HASH = $(shell (command -v sha256sum >/dev/null 2>&1 && sha256sum Dockerfile || shasum -a 256 Dockerfile) | awk '{print $$1}' | cut -c1-8)
+REQS_HASH = $(shell (command -v sha256sum >/dev/null 2>&1 && sha256sum requirements.txt || shasum -a 256 requirements.txt) | awk '{print $$1}' | cut -c1-8)
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
-IMAGE_TAG := $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
+IMAGE_TAG = $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
 NAT_GATEWAY_ENABLED ?= false
 # AWS CDK Context Parameters
-CDK_CONTEXT := --context project_name=$(PROJECT_NAME) \
+CDK_CONTEXT = --context project_name=$(PROJECT_NAME) \
                --context environment=$(ENV) \
                --context ecr_repo_name=$(ECR_REPO_NAME) \
                --context lambda_image_name=$(LAMBDA_IMAGE_NAME) \
@@ -55,14 +62,34 @@ check-aws:
 	fi
 	@echo "✅ AWS Credentials Verified!"
 
+help: ## Show available commands
+	@echo "file-processing available commands:"
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  %-24s %s\n", $$1, $$2}'
+
 # ===============================
 # 🛠️ Install Dependencies
 # ===============================
 
-install:
+setup-codeartifact: ## Configure pip to install private packages from CodeArtifact
+	aws codeartifact login --tool pip --domain $(CODEARTIFACT_DOMAIN) --domain-owner $(CODEARTIFACT_DOMAIN_OWNER) --repository $(CODEARTIFACT_REPOSITORY) --region $(AWS_REGION)
+
+install: ## Install dependencies from pinned requirements
 	$(PIP) install -r requirements.txt
 
-package-lambdas:
+install-local-shared: ## Override packaged shared layer with sibling editable checkout
+	$(PIP) install -e ../ominsights-shared
+
+run: ## Run the local FastAPI wrapper on port $(PORT)
+	bash -lc 'if [ -f .env ]; then set -a; source .env; set +a; fi; $(UVICORN) app:app --host 0.0.0.0 --port $(PORT) --reload'
+
+test: ## Run the File Processing test suite
+	$(PYTEST) -q
+
+verify: ## Verify core modules import without starting the worker app
+	$(PYTHON) -c "from file_processor.models.document import DocumentProcessingMessage; from file_processor.processing.pipeline import DocumentProcessor; print('file-processing import smoke passed')"
+
+package-lambdas: ## Build Lambda zip artifacts
 	./scripts/package_lambdas.sh
 
 install-skopeo:
@@ -108,7 +135,7 @@ create-ecr-repo:
 		$(AWS) ecr create-repository --repository-name $(ECR_REPO_NAME) --region $(AWS_REGION); \
 	fi
 
-ECR_TOKEN := $(shell $(AWS) ecr get-login-password --region $(AWS_REGION))
+ECR_TOKEN = $(shell $(AWS) ecr get-login-password --region $(AWS_REGION))
 
 docker-push: create-ecr-repo docker-build
 	@echo "🔄 Logging into AWS ECR using profile $(AWS_PROFILE)..."
@@ -149,60 +176,26 @@ verify-ecr-image:
 # ===============================
 
 deploy-infra:
-	@echo "Deploying Infrastructure..."
-	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --context nat_gateway_enabled=$(NAT_GATEWAY_ENABLED) \
-	    --require-approval never \
-	    OmInsightsBaseInfraStack
-	@echo "✅ Infrastructure Deployment Complete!"
+	@echo "Deploying active File Processing CDK stack from infra/..."
+	$(MAKE) deploy-file-processing
 
-deploy-file-processing: docker-push verify-ecr-image check-aws
+deploy-file-processing: check-aws
 	@echo "Deploying File Processing Lambda..."
-	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --require-approval never \
+	cd infra && $(CDK) deploy --app "python app.py" --require-approval never \
 	    OmInsightsFileProcessingStack
 	@echo "✅ File Processing Deployment Complete!"
 
-# Deploy Processing Lambdas Stack (Sales, Inventory, General)
-deploy-processing-lambdas: docker-push verify-ecr-image check-aws
-	@echo "🚀 Deploying Processing Lambdas Stack..."
-	cd file_processor/infrastructure && $(CDK) deploy --app "python app.py" \
-	    $(CDK_CONTEXT) --require-approval never \
-	    OmInsightsProcessingLambdasStack
-	@echo "✅ Processing Lambdas Deployment Complete!"
+cdk-synth:
+	@echo "Synthesizing active File Processing CDK stack..."
+	cd infra && $(CDK) synth --app "python app.py" OmInsightsFileProcessingStack
 
-deploy-file-processing-routing-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-routing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
+cdk-diff:
+	@echo "Diffing active File Processing CDK stack..."
+	cd infra && $(CDK) diff --app "python app.py" OmInsightsFileProcessingStack
 
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
-deploy-file-processing-sales-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-sales-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
-deploy-file-processing-inventory-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-inventory-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
-deploy-file-processing-marketing-lambda-update: docker-push verify-ecr-image check-aws
-	@echo "🚀 Updating AWS Lambda function with converted Docker image..."
-	$(AWS) lambda update-function-code \
-	  --function-name $(PROJECT_NAME)-marketing-processing-$(ENV) \
-	  --image-uri $(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com/$(ECR_REPO_NAME):$(IMAGE_TAG)
-
-	@echo "✅ AWS Lambda Function Updated Successfully!"
-
+cdk-destroy:
+	@echo "Destroying active File Processing CDK stack..."
+	cd infra && $(CDK) destroy --app "python app.py" OmInsightsFileProcessingStack
 
 verify-deployment:
 	@echo "Verifying deployment status..."

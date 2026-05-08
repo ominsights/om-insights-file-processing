@@ -1,11 +1,13 @@
 # om-insights-file-processing
 
-Document processing pipeline for OmInsights. Transforms uploaded documents into searchable, AI-ready content (parse → chunk → embed → store).
+Document processing pipeline for OmInsights. Transforms uploaded documents into searchable, AI-ready content (parse -> chunk -> embed -> store).
+
+For first-run setup, CodeArtifact access, local commands, and shared-layer override instructions, see `CONTRIBUTING.md`.
 
 ## What This Service Does
 
 - Downloads raw files from S3 (or local disk in dev)
-- Parses documents to Markdown (LlamaParse primary, PyMuPDF/python-docx fallback)
+- Parses documents to Markdown (local/dev can use LlamaParse; prod CDK currently pins BasicText for legal data boundary safety)
 - Chunks text into RAG-ready segments (header-based, paragraph, recursive)
 - Generates vector embeddings (OpenAI text-embedding-3-small)
 - Writes chunks + embeddings to MongoDB `document_chunks`
@@ -15,11 +17,11 @@ Document processing pipeline for OmInsights. Transforms uploaded documents into 
 ## Architecture
 
 ```
-UI → Business Service (upload, auth, metadata) → SQS → FP (processing)
+UI -> Business Service (upload, auth, metadata) -> SQS -> FP (processing)
 ```
 
-- **Production:** BS → SQS Input Queue → Router Lambda (gate) → SQS Worker Queue → Worker Lambda
-- **Local dev:** BS → POST http://localhost:8002/process → Worker pipeline directly (no gate)
+- **Production:** BS -> SQS Input Queue -> Router Lambda (gate) -> SQS Worker Queue -> Worker Lambda
+- **Local dev:** BS -> POST http://localhost:8002/process -> Worker pipeline directly (no gate)
 
 FP is a pure async worker. No auth, no user-facing surface. Triggered by Business Service only.
 
@@ -30,7 +32,13 @@ cd om-insights-file-processing
 
 # Install dependencies
 pip install -r requirements.txt
-pip install -e ../ominsights-shared
+
+# Optional only while editing shared locally:
+# pip install -e ../ominsights-shared
+
+# Configure service-local env
+cp .env.example .env
+# Edit .env with local/test values.
 
 # Run (port 8002)
 uvicorn app:app --port 8002 --reload
@@ -40,13 +48,15 @@ Requires:
 - MongoDB running locally (or `MONGODB_URI` set)
 - `OPENAI_API_KEY` environment variable
 - Business Service running on port 8005 (triggers FP after upload)
-- Optional: `LLAMAPARSE_API_KEY` for high-quality PDF parsing (falls back to PyMuPDF without it)
+- Optional: `LLAMAPARSE_API_KEY` for high-quality local/dev PDF parsing. Production must set `PARSER_PROVIDER` deliberately; current CDK uses `basic_text`.
 
 ## Authoritative Documentation
 
 **Current-state truth:** `../Om_docs/om-insights-file-processing/FILE_PROCESSING_CURRENT_STATE.md`
 
-The previous root `ARCHITECTURE.md` and `FILE_PROCESSING_DESIGN_DECISION.md` described aspirational/historical architecture that does not match current runtime. They have been removed from this repo root and preserved under `../Om_docs/om-insights-file-processing/archive/` with historical headers.
+**Local vs production runtime map:** `../Om_docs/om-insights-file-processing/FILE_PROCESSING_LOCAL_VS_PROD.md`
+
+The previous root `ARCHITECTURE.md` and `FILE_PROCESSING_DESIGN_DECISION.md` described aspirational/historical architecture that does not match current runtime. They have been removed from this repo root and preserved under `../Om_docs/archive/om-insights-file-processing/` with historical headers.
 
 ## Key Files
 
