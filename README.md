@@ -2,7 +2,9 @@
 
 Document processing pipeline for OmInsights. Transforms uploaded documents into searchable, AI-ready content (parse -> chunk -> embed -> store).
 
-For first-run setup, CodeArtifact access, local commands, and shared-layer override instructions, see `CONTRIBUTING.md`.
+For first-run setup, use the workspace-root `../.env.local` with `../start_all.sh`.
+For standalone runs, use this repo's `.env.example` as a reference template and export
+values in your shell.
 
 ## What This Service Does
 
@@ -36,9 +38,8 @@ pip install -r requirements.txt
 # Optional only while editing shared locally:
 # pip install -e ../ominsights-shared
 
-# Configure service-local env
-cp .env.example .env
-# Edit .env with local/test values.
+# Configure required values in the current shell, using .env.example as the
+# reference template.
 
 # Run (port 8002)
 uvicorn app:app --port 8002 --reload
@@ -52,11 +53,14 @@ Requires:
 
 ## Authoritative Documentation
 
-**Current-state truth:** `../Om_docs/om-insights-file-processing/FILE_PROCESSING_CURRENT_STATE.md`
+**Current-state truth:** `../ominsights-docs/om-insights-file-processing/FILE_PROCESSING_CURRENT_STATE.md`
 
-**Local vs production runtime map:** `../Om_docs/om-insights-file-processing/FILE_PROCESSING_LOCAL_VS_PROD.md`
+**Local vs production runtime map:** `../ominsights-docs/om-insights-file-processing/FILE_PROCESSING_LOCAL_VS_PROD.md`
 
-The previous root `ARCHITECTURE.md` and `FILE_PROCESSING_DESIGN_DECISION.md` described aspirational/historical architecture that does not match current runtime. They have been removed from this repo root and preserved under `../Om_docs/archive/om-insights-file-processing/` with historical headers.
+The previous root `ARCHITECTURE.md` and `FILE_PROCESSING_DESIGN_DECISION.md`
+described aspirational/historical architecture that does not match current
+runtime. They have been removed after extracting current truth into the docs
+above.
 
 ## Key Files
 
