@@ -37,6 +37,7 @@ cdk.out-*/
 # Logs
 *.log
 logs/
+uploads/
 
 # OS specific files
 .DS_Store
