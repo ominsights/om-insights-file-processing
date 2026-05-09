@@ -32,6 +32,7 @@ AWS_REGION ?= ap-south-1
 CODEARTIFACT_DOMAIN ?= ominsights
 CODEARTIFACT_REPOSITORY ?= ominsights-python
 CODEARTIFACT_DOMAIN_OWNER ?= 119623945317
+LOAD_ENV := if [ -f .env ]; then set -a; source .env; set +a; fi
 # Docker & CDK
 DOCKER := $(shell which docker 2>/dev/null || echo "docker")
 CDK := cdk
@@ -81,13 +82,13 @@ install-local-shared: ## Override packaged shared layer with sibling editable ch
 	$(PIP) install -e ../ominsights-shared
 
 run: ## Run the local FastAPI wrapper on port $(PORT)
-	bash -lc 'if [ -f .env ]; then set -a; source .env; set +a; fi; $(UVICORN) app:app --host 0.0.0.0 --port $(PORT) --reload'
+	bash -lc '$(LOAD_ENV); $(UVICORN) app:app --host 0.0.0.0 --port $(PORT) --reload'
 
 test: ## Run the File Processing test suite
 	$(PYTEST) -q
 
 verify: ## Verify core modules import without starting the worker app
-	$(PYTHON) -c "from file_processor.models.document import DocumentProcessingMessage; from file_processor.processing.pipeline import DocumentProcessor; print('file-processing import smoke passed')"
+	bash -lc '$(LOAD_ENV); $(PYTHON) -c "from file_processor.models.document import DocumentProcessingMessage; from file_processor.processing.pipeline import DocumentProcessor; print('\''file-processing import smoke passed'\'')"'
 
 package-lambdas: ## Build Lambda zip artifacts
 	./scripts/package_lambdas.sh
