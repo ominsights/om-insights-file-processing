@@ -27,7 +27,20 @@ logger=StructuredLogger.get_logger("worker-service")
 
 # ── Retryability Patterns ───────────────────────────────────────────────────
 
-_NON_RETRYABLE=["invalid", "corrupt", "unsupported", "authentication", "unauthorized", "forbidden", "not found", ]
+_NON_RETRYABLE=[
+	"invalid",
+	"corrupt",
+	"unsupported",
+	"authentication",
+	"unauthorized",
+	"forbidden",
+	"not found",
+	"empty text",
+	"no chunks",
+	"empty vector",
+	"different number of vectors",
+	"inconsistent vector dimensions",
+]
 
 _RETRYABLE=["timeout", "connection", "rate limit", "throttl", "temporary", "service unavailable", "503", "504", "429", ]
 
@@ -126,6 +139,19 @@ class WorkerService:
 		"""Execute pipeline and handle errors with proper classification."""
 		try:
 			result=self.document_processor.process(context)
+
+			if result.status == "failed":
+				reason = result.error_message or "processing failed"
+				retryable = is_retryable_error(Exception(reason))
+				logger.error("Document processing returned failed result", component="WorkerService",
+							 document_id=document_id, reason=reason, retryable=retryable)
+				return {
+					"document_id": document_id,
+					"status": "failed",
+					"chunks_count": result.chunks_count,
+					"reason": reason,
+					"retryable": retryable,
+				}
 			
 			logger.info("Document processed successfully", component="WorkerService", document_id=document_id,
 						chunks_count=result.chunks_count)
