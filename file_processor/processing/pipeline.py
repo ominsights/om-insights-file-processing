@@ -24,6 +24,21 @@ if TYPE_CHECKING:
 
 logger=StructuredLogger.get_logger("document-processor")
 
+_SAFE_CONTEXT_METADATA_KEYS={
+	"document_type",
+	"matter_id",
+	"matter_title",
+	"matter_cnr_number",
+	"matter_case_number",
+	"matter_court_name",
+	"project_id",
+	"source",
+	"source_order_id",
+	"order_date",
+	"order_number",
+	"source_ref",
+}
+
 
 def _utc_now() -> datetime:
 	return datetime.now(timezone.utc)
@@ -251,6 +266,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		
 		# Build standardized vector dicts for all stores
 		embedding_dimensions=self._embedding_dimensions(chunks)
+		context_metadata=self._safe_context_metadata(ctx)
 		vectors=[]
 		for chunk in chunks:
 			vectors.append({"id": f"chunk_{ctx.document_id}_{chunk.chunk_index:04d}", "vector": chunk.embedding,
@@ -264,7 +280,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 										 "embedding_dimensions": embedding_dimensions,
 										 "filename": ctx.filename,
 										 "document_type": (ctx.metadata or {}).get("document_type"),
-										 "vertical": vertical, }, })
+										 "vertical": vertical, **context_metadata, }, })
 		
 		# Index name: {vertical_prefix}/{business_id}/documents
 		# Example: legal/biz_123/documents
@@ -308,6 +324,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 				  "embedding_provider": self.embedding_provider,
 				  "embedding_model": self.embedding_model_id,
 				  "embedding_dimensions": embedding_dimensions,
+				  "source_metadata": self._safe_context_metadata(ctx),
 				  "processed_at": _utc_now_iso(), }
 		self.s3_adapter.put_object(self.documents_bucket, f"{s3_prefix}metadata.json",
 								   json.dumps(metadata).encode("utf-8"), )
@@ -336,6 +353,16 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		self._update_status(ctx, "failed", error=reason)
 		return DocumentProcessingResult(document_id=ctx.document_id, user_id=ctx.user_id, filename=ctx.filename,
 										chunks_count=0, status="failed", error_message=reason, )
+
+	def _safe_context_metadata(self, ctx: DocumentProcessingContext) -> dict[str, Any]:
+		"""Return small scalar metadata that retrieval can use for scope and provenance."""
+		metadata=ctx.metadata or {}
+		safe={}
+		for key in _SAFE_CONTEXT_METADATA_KEYS:
+			value=metadata.get(key)
+			if isinstance(value, (str, int, float, bool)) or value is None:
+				safe[key]=value
+		return safe
 	
 	# ── Config Helper ───────────────────────────────────────────────────────
 	

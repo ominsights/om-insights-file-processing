@@ -15,6 +15,8 @@ load_dotenv()
 os.environ.setdefault("ENVIRONMENT", "local")
 
 from fastapi import FastAPI, HTTPException
+from typing import Any
+
 from pydantic import BaseModel
 
 from file_processor.di.worker_container import WorkerContainer, validate_worker_configuration
@@ -53,6 +55,8 @@ class ProcessRequest(BaseModel):
     s3_key: str
     file_size: int
     vertical: str = "all"
+    metadata: dict[str, Any] | None = None
+    processing_mode: str = "default"
     action: str = "parse"
 
 

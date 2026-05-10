@@ -139,7 +139,7 @@ class FakeVectorStore:
 			)
 
 
-def make_context(*, processing_mode="default"):
+def make_context(*, processing_mode="default", metadata=None):
 	return DocumentProcessingContext(
 		document_id="doc_1",
 		user_id="user_1",
@@ -151,6 +151,7 @@ def make_context(*, processing_mode="default"):
 		s3_key="documents/biz_1/doc_1.pdf",
 		file_size=128,
 		vertical="all",
+		metadata=metadata,
 		processing_mode=processing_mode,
 	)
 
@@ -228,6 +229,30 @@ def test_vector_metadata_records_embedding_provider_model_and_actual_dimensions(
 	assert processed_metadata["embedding_provider"] == "openai"
 	assert processed_metadata["embedding_model"] == "text-embedding-3-small"
 	assert processed_metadata["embedding_dimensions"] == 3
+
+
+def test_vector_metadata_preserves_matter_scope_context():
+	primary = FakeVectorStore()
+	processor, _documents, storage = make_processor([primary])
+
+	result = processor.process(make_context(metadata={
+		"document_type": "court_order",
+		"matter_id": "matter_1",
+		"project_id": "project_1",
+		"source_order_id": "order_1",
+		"unsafe_nested": {"ignored": True},
+	}))
+
+	assert result.status == "completed"
+	vector_metadata = primary.vectors[0]["metadata"]
+	assert vector_metadata["document_type"] == "court_order"
+	assert vector_metadata["matter_id"] == "matter_1"
+	assert vector_metadata["project_id"] == "project_1"
+	assert vector_metadata["source_order_id"] == "order_1"
+	assert "unsafe_nested" not in vector_metadata
+	metadata_put = next(body for _bucket, key, body in storage.puts if key.endswith("metadata.json"))
+	processed_metadata = json.loads(metadata_put.decode("utf-8"))
+	assert processed_metadata["source_metadata"]["matter_id"] == "matter_1"
 
 
 def test_empty_vector_store_list_completes_with_chunks():
