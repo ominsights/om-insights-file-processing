@@ -50,6 +50,43 @@ class S3Adapter:
 		except Exception as e:
 			logger.error(f"Error listing objects in S3: {str(e)}")
 			raise
+
+	def list_object_versions(self, bucket: str, prefix: str = ''):
+		"""List object versions and delete markers under a prefix for permanent rollback/delete."""
+		try:
+			objects=[]
+			paginator=self.s3_client.get_paginator("list_object_versions")
+			for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+				for field in ("Versions", "DeleteMarkers"):
+					for item in page.get(field, []):
+						key=item.get("Key")
+						if not key:
+							continue
+						entry={"Key": key}
+						version_id=item.get("VersionId")
+						if version_id:
+							entry["VersionId"]=version_id
+						objects.append(entry)
+			logger.info(f"Listed object versions in S3: {bucket}/{prefix}", count=len(objects))
+			return objects
+		except Exception as e:
+			logger.error(f"Error listing object versions in S3: {str(e)}")
+			raise
+
+	def delete_objects(self, bucket: str, objects: list[dict[str, str]]):
+		"""Delete S3 objects or object versions in API-sized batches."""
+		try:
+			for start in range(0, len(objects), 1000):
+				batch=objects[start:start + 1000]
+				if batch:
+					self.s3_client.delete_objects(
+						Bucket=bucket,
+						Delete={"Objects": batch, "Quiet": True},
+					)
+			logger.info(f"Deleted object batch from S3: {bucket}", count=len(objects))
+		except Exception as e:
+			logger.error(f"Error deleting object batch from S3: {str(e)}")
+			raise
 	
 	def get_file_content(self, bucket: str, key: str, size_threshold: int = 50 * 1024) -> str:
 		"""

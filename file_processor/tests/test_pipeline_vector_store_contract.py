@@ -7,11 +7,17 @@ from file_processor.processing.pipeline import DocumentProcessor
 
 
 class FakeDocumentsCollection:
-	def __init__(self):
+	def __init__(self, *, exists=True):
 		self.updates = []
+		self.exists = exists
 
 	def update_one(self, query, update):
 		self.updates.append((query, update))
+
+	def find_one(self, _query, _projection=None):
+		if not self.exists:
+			return None
+		return {"_id": "doc_1"}
 
 	@property
 	def last_set(self):
@@ -37,14 +43,35 @@ class FakeMongoClient:
 
 
 class FakeStorageAdapter:
-	def __init__(self):
+	def __init__(self, *, fail_on_key_suffix=None, versioned_objects=None):
 		self.puts = []
+		self.deleted = []
+		self.delete_batches = []
+		self.fail_on_key_suffix = fail_on_key_suffix
+		self.versioned_objects = versioned_objects or []
 
 	def get_object(self, _bucket, _key):
 		return b"file bytes"
 
 	def put_object(self, bucket, key, body):
+		if self.fail_on_key_suffix and key.endswith(self.fail_on_key_suffix):
+			raise RuntimeError(f"failed to write {key}")
 		self.puts.append((bucket, key, body))
+
+	def list_objects(self, _bucket, prefix):
+		return [{"Key": key} for _bucket, key, _body in self.puts if key.startswith(prefix)]
+
+	def delete_object(self, bucket, key):
+		self.deleted.append((bucket, key))
+		self.puts = [item for item in self.puts if item[1] != key]
+
+	def list_object_versions(self, _bucket, prefix):
+		return [obj for obj in self.versioned_objects if obj["Key"].startswith(prefix)]
+
+	def delete_objects(self, bucket, objects):
+		self.delete_batches.append((bucket, objects))
+		keys = {obj["Key"] for obj in objects}
+		self.puts = [item for item in self.puts if item[1] not in keys]
 
 
 class FakeParser:
@@ -126,6 +153,7 @@ class FakeVectorStore:
 	def __init__(self, *, should_fail=False):
 		self.should_fail = should_fail
 		self.calls = 0
+		self.delete_calls = []
 
 	def store_vectors(self, _vectors, _index_name):
 		self.calls += 1
@@ -137,6 +165,10 @@ class FakeVectorStore:
 				store_type="fake",
 				operation="store_vectors",
 			)
+
+	def delete_vectors(self, document_id, index_name):
+		self.delete_calls.append((document_id, index_name))
+		return 1
 
 
 def make_context(*, processing_mode="default", metadata=None):
@@ -156,9 +188,9 @@ def make_context(*, processing_mode="default", metadata=None):
 	)
 
 
-def make_processor(vector_stores, *, chunker=None, embedder=None):
-	documents = FakeDocumentsCollection()
-	storage = FakeStorageAdapter()
+def make_processor(vector_stores, *, chunker=None, embedder=None, document_exists=True, storage=None):
+	documents = FakeDocumentsCollection(exists=document_exists)
+	storage = storage or FakeStorageAdapter()
 	processor = DocumentProcessor(
 		parser=FakeParser(),
 		chunker=chunker or FakeChunker(),
@@ -210,6 +242,7 @@ def test_secondary_vector_store_failure_remains_non_fatal():
 	assert [put[1] for put in storage.puts] == [
 		"processed/biz_1/doc_1/extracted.md",
 		"processed/biz_1/doc_1/metadata.json",
+		"processed/biz_1/doc_1/chunks.jsonl",
 	]
 
 
@@ -263,7 +296,7 @@ def test_empty_vector_store_list_completes_with_chunks():
 	assert result.status == "completed"
 	assert result.chunks_count == 1
 	assert documents.last_set["status"] == "completed"
-	assert len(storage.puts) == 2
+	assert len(storage.puts) == 3
 
 
 def test_knowledge_base_mode_skips_chunk_embed_and_vector_stores():
@@ -325,3 +358,141 @@ def test_inconsistent_embedding_dimensions_mark_document_failed_before_storage()
 	assert "inconsistent vector dimensions" in documents.last_set["processing_error"]
 	assert primary.calls == 0
 	assert storage.puts == []
+
+
+def test_deleted_document_before_store_never_writes_vectors_or_reference_files():
+	primary = FakeVectorStore()
+	processor, documents, storage = make_processor([primary], document_exists=False)
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert result.error_message == "document_deleted_during_processing"
+	assert documents.last_set["status"] == "failed"
+	assert documents.last_set["processing_error"] == "document_deleted_during_processing"
+	assert primary.calls == 0
+	assert primary.delete_calls == []
+	assert storage.puts == []
+
+
+def test_deleted_document_after_store_rolls_back_vectors_and_skips_reference_files():
+	primary = FakeVectorStore()
+	processor, documents, storage = make_processor([primary])
+	original_find_one = documents.find_one
+	remaining_checks = {"count": 1}
+
+	def find_one_then_deleted(query, projection=None):
+		if remaining_checks["count"] > 0:
+			remaining_checks["count"] -= 1
+			return original_find_one(query, projection)
+		return None
+
+	documents.find_one = find_one_then_deleted
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert result.error_message == "document_deleted_during_processing"
+	assert primary.calls == 1
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
+	assert storage.puts == []
+
+
+def test_deleted_document_after_reference_write_rolls_back_vectors_and_reference_files():
+	primary = FakeVectorStore()
+	processor, documents, storage = make_processor([primary])
+	original_find_one = documents.find_one
+	remaining_checks = {"count": 3}
+
+	def find_one_then_deleted(query, projection=None):
+		if remaining_checks["count"] > 0:
+			remaining_checks["count"] -= 1
+			return original_find_one(query, projection)
+		return None
+
+	documents.find_one = find_one_then_deleted
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert result.error_message == "document_deleted_during_processing"
+	assert primary.calls == 1
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
+	assert storage.puts == []
+	assert [key for _bucket, key in storage.deleted] == [
+		"processed/biz_1/doc_1/extracted.md",
+		"processed/biz_1/doc_1/metadata.json",
+		"processed/biz_1/doc_1/chunks.jsonl",
+	]
+
+
+def test_reference_write_failure_rolls_back_vectors_and_partial_reference_files():
+	primary = FakeVectorStore()
+	storage = FakeStorageAdapter(fail_on_key_suffix="metadata.json")
+	processor, documents, storage = make_processor([primary], storage=storage)
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert "failed to write" in documents.last_set["processing_error"]
+	assert primary.calls == 1
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
+	assert storage.puts == []
+	assert [key for _bucket, key in storage.deleted] == [
+		"processed/biz_1/doc_1/extracted.md",
+	]
+
+
+def test_reference_rollback_purges_s3_object_versions_when_available():
+	primary = FakeVectorStore()
+	storage = FakeStorageAdapter(
+		versioned_objects=[
+			{"Key": "processed/biz_1/doc_1/extracted.md", "VersionId": "v1"},
+			{"Key": "processed/biz_1/doc_1/metadata.json", "VersionId": "v2"},
+			{"Key": "processed/biz_1/doc_1/chunks.jsonl", "VersionId": "v3"},
+		]
+	)
+	processor, documents, storage = make_processor([primary], storage=storage)
+	original_find_one = documents.find_one
+	remaining_checks = {"count": 3}
+
+	def find_one_then_deleted(query, projection=None):
+		if remaining_checks["count"] > 0:
+			remaining_checks["count"] -= 1
+			return original_find_one(query, projection)
+		return None
+
+	documents.find_one = find_one_then_deleted
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
+	assert storage.deleted == []
+	assert storage.delete_batches == [
+		("processed", [
+			{"Key": "processed/biz_1/doc_1/extracted.md", "VersionId": "v1"},
+			{"Key": "processed/biz_1/doc_1/metadata.json", "VersionId": "v2"},
+			{"Key": "processed/biz_1/doc_1/chunks.jsonl", "VersionId": "v3"},
+		])
+	]
+
+
+def test_chunks_jsonl_is_written_with_restore_payload():
+	primary = FakeVectorStore()
+	processor, _documents, storage = make_processor([primary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "completed"
+	chunks_put = next(body for _bucket, key, body in storage.puts if key.endswith("chunks.jsonl"))
+	lines = chunks_put.decode("utf-8").strip().splitlines()
+	assert len(lines) == 1
+	record = json.loads(lines[0])
+	assert record["chunk_index"] == 0
+	assert record["content"] == "Useful document text."
+	assert record["heading"] == "Heading"
+	assert record["embedding_provider"] == "openai"
+	assert record["embedding_model"] == "text-embedding-3-small"
+	assert record["embedding_dimensions"] == 3
+	assert record["embedding"] == [0.1, 0.2, 0.3]

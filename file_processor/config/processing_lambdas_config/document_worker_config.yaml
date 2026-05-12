@@ -58,6 +58,12 @@ guardrails:
   # active FP stack still runs OpenAI; set to bedrock when the fresh prod corpus
   # and MCP query-time provider are intentionally Bedrock-only.
   required_embedding_provider: ${REQUIRED_EMBEDDING_PROVIDER:}
+  required_embedding_model: ${REQUIRED_EMBEDDING_MODEL:}
+  required_embedding_dimensions: ${REQUIRED_EMBEDDING_DIMENSIONS:0}
+  # Comma-separated allowlist. Prod legal defaults to basic_text in CDK so raw
+  # client files cannot leave AWS just because a managed-parser secret exists.
+  # Local/dev leaves this empty so agents can use auto/LlamaParse with test data.
+  allowed_parser_providers: ${ALLOWED_PARSER_PROVIDERS:}
 
 # ── Bedrock (provider-specific settings) ─────────────────────────────────────
 bedrock:

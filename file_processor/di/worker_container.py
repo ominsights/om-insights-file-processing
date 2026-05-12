@@ -47,6 +47,12 @@ _CONFIG_PATH=os.path.join(os.path.dirname(__file__), "..", "config", "processing
 
 _IS_LOCAL=os.environ.get("ENVIRONMENT", "dev").lower()=="local"
 _STRICT_ENVIRONMENTS={"stage", "staging", "prod", "production"}
+_OPENAI_EMBEDDING_DIMENSIONS={
+	"text-embedding-3-small": 1536,
+	"text-embedding-3-large": 3072,
+	"text-embedding-ada-002": 1536,
+}
+_BEDROCK_TITAN_ALLOWED_DIMENSIONS={256, 512, 1024}
 
 
 def _is_strict_environment() -> bool:
@@ -79,6 +85,14 @@ def _build_worker_overrides():
 		overrides.setdefault("mongodb", {})["database"]=os.getenv("MONGODB_DATABASE")
 	if os.getenv("REQUIRED_EMBEDDING_PROVIDER"):
 		overrides.setdefault("guardrails", {})["required_embedding_provider"]=os.getenv("REQUIRED_EMBEDDING_PROVIDER")
+	if os.getenv("REQUIRED_EMBEDDING_MODEL"):
+		overrides.setdefault("guardrails", {})["required_embedding_model"]=os.getenv("REQUIRED_EMBEDDING_MODEL")
+	if os.getenv("REQUIRED_EMBEDDING_DIMENSIONS"):
+		overrides.setdefault("guardrails", {})["required_embedding_dimensions"]=int(
+			os.getenv("REQUIRED_EMBEDDING_DIMENSIONS")
+		)
+	if os.getenv("ALLOWED_PARSER_PROVIDERS"):
+		overrides.setdefault("guardrails", {})["allowed_parser_providers"]=os.getenv("ALLOWED_PARSER_PROVIDERS")
 	return overrides
 
 
@@ -157,13 +171,17 @@ def _create_embedder(config):
 		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider, model=model,
 					timeout_seconds=timeout_seconds)
 		return OpenAIEmbedder(api_key=api_key, model=model, timeout_seconds=timeout_seconds)
-	else:
+	if provider == "bedrock":
 		from file_processor.processing.bedrock_adapter import BedrockEmbeddingAdapter
 		from shared_layer.core_container import CoreContainer
 		logger.info("Using BedrockEmbeddingAdapter", component="WorkerContainer", provider=provider)
 		# CoreContainer provides the Bedrock client when the Bedrock provider is selected.
 		core=CoreContainer()
 		return BedrockEmbeddingAdapter(bedrock_client=core.aws_clients().bedrock_client, config=config, )
+	raise ConfigurationError(
+		message=f"Unsupported embedding provider: {provider}",
+		details={"config_key": "embedding.provider", "provider": provider},
+	)
 
 
 def _create_llamaparse_parser(config):
@@ -211,6 +229,128 @@ def _resolve_provider(provider_or_value):
 	return provider_or_value
 
 
+def _canonical_parser_provider(provider: str) -> str:
+	"""Normalize parser-provider aliases before enforcing guardrails."""
+	value=str(provider or "auto").strip().lower()
+	return {
+		"basic": "basic_text",
+		"local": "basic_text",
+		"llama_parse": "llamaparse",
+	}.get(value, value)
+
+
+def _csv_values(value) -> list[str]:
+	"""Parse comma-delimited config/env values while accepting YAML lists."""
+	if value is None:
+		return []
+	if isinstance(value, (list, tuple, set)):
+		raw_values=value
+	else:
+		raw_values=str(value).split(",")
+	return [str(item).strip().lower() for item in raw_values if str(item).strip()]
+
+
+def _allowed_parser_providers(config) -> set[str]:
+	return {_canonical_parser_provider(item) for item in _csv_values(
+		_get_config_value(config, "guardrails.allowed_parser_providers", "")
+	)}
+
+
+def _validate_parser_provider_allowed(provider: str, config) -> None:
+	"""Fail fast when prod guardrails forbid a parser provider.
+
+	Prod legal data must not leave the AWS boundary because a LlamaParse secret
+	was accidentally present. The allowlist is empty by default for local/dev
+	speed and explicit in CDK for prod.
+	"""
+	allowed=_allowed_parser_providers(config)
+	if not allowed:
+		return
+	canonical=_canonical_parser_provider(provider)
+	if canonical not in allowed:
+		raise ConfigurationError(
+			message="Parser provider is not allowed by runtime guardrail",
+			details={
+				"config_key": "guardrails.allowed_parser_providers",
+				"provider": canonical,
+				"allowed": sorted(allowed),
+			},
+		)
+
+
+def _int_config_value(config, key_path: str, default: int = 0) -> int:
+	try:
+		return int(_get_config_value(config, key_path, default) or default)
+	except (TypeError, ValueError):
+		return default
+
+
+def _embedding_model_for_provider(provider: str, config) -> str:
+	if provider == "openai":
+		return str(_get_config_value(config, "embedding.model", "text-embedding-3-small") or "text-embedding-3-small")
+	return str(_get_config_value(config, "bedrock.model_id", "amazon.titan-embed-text-v2:0") or "")
+
+
+def _expected_embedding_dimensions(provider: str, config) -> int:
+	model=_embedding_model_for_provider(provider, config)
+	if provider == "openai":
+		return _OPENAI_EMBEDDING_DIMENSIONS.get(model, 0)
+	if provider == "bedrock":
+		return _int_config_value(config, "bedrock.dimensions", 1024)
+	return 0
+
+
+def _validate_embedding_contract(provider: str, config) -> None:
+	"""Validate configured dimensions/model before first prod document."""
+	actual_model=_embedding_model_for_provider(provider, config)
+	configured_dimensions=_int_config_value(config, "embedding.dimensions", 0)
+	expected_dimensions=_expected_embedding_dimensions(provider, config)
+
+	required_model=str(_get_config_value(config, "guardrails.required_embedding_model", "") or "")
+	if required_model and actual_model != required_model:
+		raise ConfigurationError(
+			message="Embedding model does not match required runtime contract",
+			details={
+				"config_key": "guardrails.required_embedding_model",
+				"required_model": required_model,
+				"actual_model": actual_model,
+			},
+		)
+
+	required_dimensions=_int_config_value(config, "guardrails.required_embedding_dimensions", 0)
+	if required_dimensions and configured_dimensions != required_dimensions:
+		raise ConfigurationError(
+			message="Embedding dimensions do not match required runtime contract",
+			details={
+				"config_key": "guardrails.required_embedding_dimensions",
+				"required_dimensions": required_dimensions,
+				"actual_dimensions": configured_dimensions,
+			},
+		)
+
+	if expected_dimensions and configured_dimensions and configured_dimensions != expected_dimensions:
+		raise ConfigurationError(
+			message="Configured embedding dimensions do not match provider/model dimensions",
+			details={
+				"config_key": "embedding.dimensions",
+				"provider": provider,
+				"model": actual_model,
+				"expected_dimensions": expected_dimensions,
+				"actual_dimensions": configured_dimensions,
+			},
+		)
+
+	if provider == "bedrock" and configured_dimensions not in _BEDROCK_TITAN_ALLOWED_DIMENSIONS:
+		raise ConfigurationError(
+			message="Unsupported Bedrock Titan embedding dimensions",
+			details={
+				"config_key": "embedding.dimensions",
+				"allowed_dimensions": sorted(_BEDROCK_TITAN_ALLOWED_DIMENSIONS),
+				"actual_dimensions": configured_dimensions,
+			},
+		)
+
+
 def _select_parser(llamaparse, basic_text, config):
 	"""Select parser from config/env while preserving today's auto fallback.
 
@@ -219,6 +359,7 @@ def _select_parser(llamaparse, basic_text, config):
 	Docling, Textract, or future AWS-native parsers.
 	"""
 	provider=str(_get_config_value(config, "parser.provider", "auto") or "auto").lower()
+	_validate_parser_provider_allowed(provider, config)
 	credentials_available=bool(os.environ.get("LLAMAPARSE_API_KEY") or os.environ.get("LLAMAPARSE_SECRET_NAME"))
 
 	if provider in {"basic_text", "basic", "local"}:
@@ -374,6 +515,11 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 		provider=str(
 			_get_config_value(container.worker_config, "embedding.provider", "openai") or "openai"
 		).lower()
+		if provider not in {"openai", "bedrock"}:
+			raise ConfigurationError(
+				message=f"Unsupported embedding provider: {provider}",
+				details={"config_key": "embedding.provider", "provider": provider},
+			)
 		required_provider=str(
 			_get_config_value(container.worker_config, "guardrails.required_embedding_provider", "") or ""
 		).lower()
@@ -383,6 +529,9 @@ def validate_worker_configuration(container: WorkerContainer) -> None:
 				details={"config_key": "guardrails.required_embedding_provider",
 						 "required_provider": required_provider, "actual_provider": provider},
 			)
+		_validate_embedding_contract(provider, container.worker_config)
+		parser_provider=str(_get_config_value(container.worker_config, "parser.provider", "auto") or "auto").lower()
+		_validate_parser_provider_allowed(parser_provider, container.worker_config)
 		if provider=="bedrock":
 			bedrock_model=container.worker_config.bedrock.model_id()
 			if not bedrock_model:

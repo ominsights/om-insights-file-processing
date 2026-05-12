@@ -22,13 +22,36 @@ class ConfigValue:
 		return self.value
 
 
-def make_validation_container(*, provider="openai", bedrock_model=None, s3_bucket="documents"):
+def make_validation_container(
+	*,
+	provider="openai",
+	model="text-embedding-3-small",
+	dimensions=1536,
+	bedrock_model=None,
+	bedrock_dimensions=1024,
+	s3_bucket="documents",
+	parser_provider="basic_text",
+	allowed_parser_providers="",
+):
 	return SimpleNamespace(
 		worker_config=SimpleNamespace(
 			s3=SimpleNamespace(documents_bucket=ConfigValue(s3_bucket)),
-			embedding=SimpleNamespace(provider=ConfigValue(provider)),
-			bedrock=SimpleNamespace(model_id=ConfigValue(bedrock_model)),
-			guardrails=SimpleNamespace(required_embedding_provider=ConfigValue("")),
+			embedding=SimpleNamespace(
+				provider=ConfigValue(provider),
+				model=ConfigValue(model),
+				dimensions=ConfigValue(dimensions),
+			),
+			bedrock=SimpleNamespace(
+				model_id=ConfigValue(bedrock_model),
+				dimensions=ConfigValue(bedrock_dimensions),
+			),
+			parser=SimpleNamespace(provider=ConfigValue(parser_provider)),
+			guardrails=SimpleNamespace(
+				required_embedding_provider=ConfigValue(""),
+				required_embedding_model=ConfigValue(""),
+				required_embedding_dimensions=ConfigValue(0),
+				allowed_parser_providers=ConfigValue(allowed_parser_providers),
+			),
 		)
 	)
 
@@ -182,6 +205,23 @@ def test_parser_provider_basic_text_does_not_resolve_managed_parser(monkeypatch)
 	assert parser == "basic"
 
 
+def test_parser_provider_allowlist_blocks_llamaparse(monkeypatch):
+	monkeypatch.setenv("LLAMAPARSE_API_KEY", "test-key")
+
+	with pytest.raises(ConfigurationError) as exc:
+		_select_parser(
+			llamaparse="llama",
+			basic_text="basic",
+			config={
+				"parser": {"provider": "llamaparse"},
+				"guardrails": {"allowed_parser_providers": "basic_text"},
+			},
+		)
+
+	assert exc.value.details["provider"] == "llamaparse"
+	assert exc.value.details["allowed"] == ["basic_text"]
+
+
 def test_parser_provider_llamaparse_requires_credentials(monkeypatch):
 	monkeypatch.delenv("LLAMAPARSE_API_KEY", raising=False)
 	monkeypatch.delenv("LLAMAPARSE_SECRET_NAME", raising=False)
@@ -204,3 +244,55 @@ def test_parser_provider_auto_preserves_llamaparse_when_credentials_exist(monkey
 	)
 
 	assert parser == "llama"
+
+
+def test_non_local_parser_allowlist_blocks_auto_when_prod_requires_basic_text(monkeypatch):
+	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+	container = make_validation_container(
+		parser_provider="auto",
+		allowed_parser_providers="basic_text",
+	)
+
+	with pytest.raises(ConfigurationError) as exc:
+		validate_worker_configuration(container)
+
+	assert exc.value.details["provider"] == "auto"
+
+
+def test_embedding_dimension_contract_catches_openai_model_mismatch(monkeypatch):
+	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+	container = make_validation_container(
+		provider="openai",
+		model="text-embedding-3-large",
+		dimensions=1536,
+	)
+
+	with pytest.raises(ConfigurationError) as exc:
+		validate_worker_configuration(container)
+
+	assert exc.value.details["expected_dimensions"] == 3072
+	assert exc.value.details["actual_dimensions"] == 1536
+
+
+def test_required_embedding_model_guard_fails_fast(monkeypatch):
+	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+	container = make_validation_container(provider="openai", model="text-embedding-3-small")
+	container.worker_config.guardrails.required_embedding_model = ConfigValue("text-embedding-3-large")
+
+	with pytest.raises(ConfigurationError) as exc:
+		validate_worker_configuration(container)
+
+	assert exc.value.details["required_model"] == "text-embedding-3-large"
+	assert exc.value.details["actual_model"] == "text-embedding-3-small"
+
+
+def test_required_embedding_dimensions_guard_fails_fast(monkeypatch):
+	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+	container = make_validation_container(provider="openai", dimensions=1536)
+	container.worker_config.guardrails.required_embedding_dimensions = ConfigValue(1024)
+
+	with pytest.raises(ConfigurationError) as exc:
+		validate_worker_configuration(container)
+
+	assert exc.value.details["required_dimensions"] == 1024
+	assert exc.value.details["actual_dimensions"] == 1536

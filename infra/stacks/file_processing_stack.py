@@ -53,6 +53,9 @@ class FileProcessingStack(Stack):
         embedding_model = ssm.StringParameter.value_for_string_parameter(
             self, "/ominsights/prod/file-processing/embedding-model-id"
         )
+        embedding_dimensions = ssm.StringParameter.value_for_string_parameter(
+            self, "/ominsights/prod/file-processing/embedding-dimensions"
+        )
 
         vpc = ec2.Vpc.from_vpc_attributes(
             self,
@@ -79,25 +82,34 @@ class FileProcessingStack(Stack):
             "MONGODB_DATABASE": "business-service",
             "MONGODB_SECRET_NAME": "ominsights/prod/mongodb-uri",
             "S3_DOCUMENTS_BUCKET": documents_bucket,
-            "EMBEDDING_PROVIDER": "openai",
-            # Runtime guardrail: current deployed corpus uses OpenAI. When prod
-            # launches fresh on Bedrock, switch both EMBEDDING_PROVIDER and this
-            # required value together with MCP and a fresh vector index.
-            "REQUIRED_EMBEDDING_PROVIDER": "openai",
-            "OPENAI_EMBEDDING_MODEL": embedding_model,
-            "EMBEDDING_DIMENSIONS": "1536",
+            # Prod is Bedrock-first before the first real corpus so OmInsights
+            # avoids an OpenAI->Bedrock reindex of confidential legal data.
+            "EMBEDDING_PROVIDER": "bedrock",
+            "REQUIRED_EMBEDDING_PROVIDER": "bedrock",
+            "REQUIRED_EMBEDDING_MODEL": embedding_model,
+            "REQUIRED_EMBEDDING_DIMENSIONS": embedding_dimensions,
+            "OPENAI_EMBEDDING_MODEL": "text-embedding-3-small",
+            "EMBEDDING_DIMENSIONS": embedding_dimensions,
             "EMBEDDING_TIMEOUT_SECONDS": "60",
             "OPENAI_API_KEY_SECRET_NAME": "ominsights/prod/openai-api-key",
             # Secure prod default: do not let a LlamaParse secret's presence decide
             # whether real legal documents leave the AWS boundary.
             "PARSER_PROVIDER": "basic_text",
+            "ALLOWED_PARSER_PROVIDERS": "basic_text",
             "LLAMAPARSE_TIMEOUT_SECONDS": "240",
-            "BEDROCK_MODEL_ID": "amazon.titan-embed-text-v2:0",
-            "BEDROCK_DIMENSIONS": "1024",
+            "BEDROCK_MODEL_ID": embedding_model,
+            "BEDROCK_DIMENSIONS": embedding_dimensions,
         }
 
         lambda_s3_readwrite = iam.PolicyStatement(
-            actions=["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+            actions=[
+                "s3:GetObject",
+                "s3:PutObject",
+                "s3:DeleteObject",
+                "s3:DeleteObjectVersion",
+                "s3:ListBucket",
+                "s3:ListBucketVersions",
+            ],
             resources=["*"],
         )
         lambda_secrets_read = iam.PolicyStatement(
