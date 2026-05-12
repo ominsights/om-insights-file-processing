@@ -171,6 +171,24 @@ class FakeVectorStore:
 		return 1
 
 
+class PublishingVectorStore(FakeVectorStore):
+	def __init__(self, *, publish_should_fail=False, publish_count=1):
+		super().__init__()
+		self.publish_should_fail = publish_should_fail
+		self.publish_count = publish_count
+		self.publish_calls = []
+
+	def publish_vectors(self, document_id, business_id, index_name):
+		self.publish_calls.append((document_id, business_id, index_name))
+		if self.publish_should_fail:
+			raise VectorStoreError(
+				message="vector publish failed",
+				store_type="fake",
+				operation="publish_vectors",
+			)
+		return self.publish_count
+
+
 def make_context(*, processing_mode="default", metadata=None):
 	return DocumentProcessingContext(
 		document_id="doc_1",
@@ -262,6 +280,52 @@ def test_vector_metadata_records_embedding_provider_model_and_actual_dimensions(
 	assert processed_metadata["embedding_provider"] == "openai"
 	assert processed_metadata["embedding_model"] == "text-embedding-3-small"
 	assert processed_metadata["embedding_dimensions"] == 3
+
+
+def test_vector_store_publish_runs_before_completed_status():
+	primary = PublishingVectorStore()
+	processor, documents, _storage = make_processor([primary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "completed"
+	assert primary.publish_calls == [("doc_1", "biz_1", "default/biz_1/documents")]
+	assert documents.last_set["status"] == "completed"
+
+
+def test_primary_vector_publish_failure_marks_document_failed_and_rolls_back():
+	primary = PublishingVectorStore(publish_should_fail=True)
+	processor, documents, storage = make_processor([primary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert documents.last_set["status"] == "failed"
+	assert primary.publish_calls == [("doc_1", "biz_1", "default/biz_1/documents")]
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
+	assert storage.deleted == [
+		("processed", "processed/biz_1/doc_1/extracted.md"),
+		("processed", "processed/biz_1/doc_1/metadata.json"),
+		("processed", "processed/biz_1/doc_1/chunks.jsonl"),
+	]
+
+
+def test_primary_vector_publish_count_mismatch_marks_document_failed_and_rolls_back():
+	primary = PublishingVectorStore(publish_count=0)
+	processor, documents, storage = make_processor([primary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert documents.last_set["status"] == "failed"
+	assert "publish count mismatch" in documents.last_set["processing_error"]
+	assert primary.publish_calls == [("doc_1", "biz_1", "default/biz_1/documents")]
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
+	assert storage.deleted == [
+		("processed", "processed/biz_1/doc_1/extracted.md"),
+		("processed", "processed/biz_1/doc_1/metadata.json"),
+		("processed", "processed/biz_1/doc_1/chunks.jsonl"),
+	]
 
 
 def test_vector_metadata_preserves_matter_scope_context():

@@ -39,7 +39,7 @@ llamaparse:
   num_workers: 4                 # parallel page processing for large docs
   skip_diagonal_text: true       # ignore watermarks and diagonal stamps
   page_separator: "---PAGE_BREAK---"  # page delimiter for page-aware chunking
-  timeout_seconds: ${LLAMAPARSE_TIMEOUT_SECONDS:240}  # < Worker Lambda 300s timeout
+  timeout_seconds: ${LLAMAPARSE_TIMEOUT_SECONDS:240}  # < Worker Lambda 900s timeout
   verbose: false                 # disable SDK printouts in Lambda logs
 
 # ── Embeddings ────────────────────────────────────────────────────────────────
@@ -51,6 +51,7 @@ embedding:
   model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   dimensions: ${EMBEDDING_DIMENSIONS:1536}
   timeout_seconds: ${EMBEDDING_TIMEOUT_SECONDS:60}
+  max_batch_size: ${OPENAI_EMBEDDING_BATCH_SIZE:128}
 
 # ── Runtime Guardrails ───────────────────────────────────────────────────────
 guardrails:
@@ -82,6 +83,7 @@ mongodb:
   uri_param: /ominsights/mongodb/uri
   default_uri: ${MONGODB_URI:mongodb://localhost:27017}
   database: ${MONGODB_DATABASE:ominsights}
+  chunk_insert_batch_size: ${MONGODB_CHUNK_INSERT_BATCH_SIZE:100}
 
 # ── Verticals Config Path ────────────────────────────────────────────────────
 # Worker loads vertical-specific settings from this file
@@ -97,7 +99,7 @@ default_limits:
 # ── Lambda Settings ──────────────────────────────────────────────────────────
 lambda:
   memory_mb: 1024
-  timeout_seconds: 300  # 5 minutes
+  timeout_seconds: 900  # 15 minutes; queue visibility is 1800s in shared infra
   reserved_concurrency: 20
 
 # ── Logging ──────────────────────────────────────────────────────────────────

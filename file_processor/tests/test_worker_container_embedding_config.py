@@ -100,6 +100,24 @@ def test_openai_embedding_timeout_comes_from_config(monkeypatch):
 	assert embedder.timeout_seconds == 45
 
 
+def test_openai_embedding_batch_size_comes_from_config(monkeypatch):
+	monkeypatch.delenv("EMBEDDING_PROVIDER", raising=False)
+	monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
+	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+
+	embedder = _create_embedder(
+		{
+			"embedding": {
+				"provider": "openai",
+				"model": "text-embedding-3-small",
+				"max_batch_size": 64,
+			}
+		}
+	)
+
+	assert embedder.max_batch_size == 64
+
+
 def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
 	class FakeBedrockEmbeddingAdapter:
 		def __init__(self, bedrock_client, config):

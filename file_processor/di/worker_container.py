@@ -168,9 +168,11 @@ def _create_embedder(config):
 			config, "embedding.model", "text-embedding-3-small"
 		)
 		timeout_seconds=float(_get_config_value(config, "embedding.timeout_seconds", 60.0))
+		max_batch_size=int(_get_config_value(config, "embedding.max_batch_size", 128))
 		logger.info("Using OpenAIEmbedder", component="WorkerContainer", provider=provider, model=model,
-					timeout_seconds=timeout_seconds)
-		return OpenAIEmbedder(api_key=api_key, model=model, timeout_seconds=timeout_seconds)
+					timeout_seconds=timeout_seconds, max_batch_size=max_batch_size)
+		return OpenAIEmbedder(api_key=api_key, model=model, timeout_seconds=timeout_seconds,
+							  max_batch_size=max_batch_size)
 	if provider == "bedrock":
 		from file_processor.processing.bedrock_adapter import BedrockEmbeddingAdapter
 		from shared_layer.core_container import CoreContainer

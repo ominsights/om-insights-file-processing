@@ -15,6 +15,7 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 PIP ?= $(PYTHON) -m pip
 PYTEST ?= $(PYTHON) -m pytest
 UVICORN ?= $(if $(wildcard .venv/bin/uvicorn),.venv/bin/uvicorn,$(PYTHON) -m uvicorn)
+CDK_APP_PYTHON ?= $(if $(wildcard .venv/bin/python),../.venv/bin/python,python3)
 PORT ?= 8002
 
 # Project Metadata
@@ -182,21 +183,21 @@ deploy-infra:
 
 deploy-file-processing: check-aws
 	@echo "Deploying File Processing Lambda..."
-	cd infra && $(CDK) deploy --app "python app.py" --require-approval never \
+	cd infra && $(CDK) deploy --app "$(CDK_APP_PYTHON) app.py" --require-approval never \
 	    OmInsightsFileProcessingStack
 	@echo "✅ File Processing Deployment Complete!"
 
 cdk-synth:
 	@echo "Synthesizing active File Processing CDK stack..."
-	cd infra && $(CDK) synth --app "python app.py" OmInsightsFileProcessingStack
+	cd infra && $(CDK) synth --app "$(CDK_APP_PYTHON) app.py" OmInsightsFileProcessingStack
 
 cdk-diff:
 	@echo "Diffing active File Processing CDK stack..."
-	cd infra && $(CDK) diff --app "python app.py" OmInsightsFileProcessingStack
+	cd infra && $(CDK) diff --app "$(CDK_APP_PYTHON) app.py" OmInsightsFileProcessingStack
 
 cdk-destroy:
 	@echo "Destroying active File Processing CDK stack..."
-	cd infra && $(CDK) destroy --app "python app.py" OmInsightsFileProcessingStack
+	cd infra && $(CDK) destroy --app "$(CDK_APP_PYTHON) app.py" OmInsightsFileProcessingStack
 
 verify-deployment:
 	@echo "Verifying deployment status..."

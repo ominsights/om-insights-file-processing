@@ -16,7 +16,7 @@ from file_processor.core.embedder_protocol import EmbedderProtocol
 from file_processor.core.parser_protocol import ParserProtocol
 from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.core.vector_store_protocol import VectorStoreProtocol
-from file_processor.exceptions import EmbeddingError
+from file_processor.exceptions import EmbeddingError, VectorStoreError
 from file_processor.models.document import (DocumentProcessingContext, DocumentChunk, DocumentProcessingResult, )
 from shared_layer.logging import StructuredLogger
 
@@ -171,6 +171,9 @@ class DocumentProcessor(DocumentProcessorProtocol):
 					reason=DOCUMENT_DELETED_DURING_PROCESSING,
 				)
 				return self._abort_deleted_during_processing(context, started_at, durations)
+
+			if vectors_written:
+				self._publish_vector_stores(context, expected_count=len(chunks))
 			
 			# Step 7: Mark completed
 			self._update_status(context, "completed", chunks_count=len(chunks))
@@ -486,6 +489,34 @@ class DocumentProcessor(DocumentProcessorProtocol):
 				logger.error("Vector rollback failed", component="DocumentProcessor",
 							 document_id=ctx.document_id, store=store.__class__.__name__, error=str(e),
 							 rollback_reason=reason)
+
+	def _publish_vector_stores(self, ctx: DocumentProcessingContext, *, expected_count: int) -> None:
+		"""Publish staged chunks in stores that support fail-closed publishing."""
+		index_name=self._vector_index_name(ctx)
+		for position, store in enumerate(self.vector_stores):
+			publisher=getattr(store, "publish_vectors", None)
+			if not callable(publisher):
+				continue
+			try:
+				published=publisher(ctx.document_id, ctx.business_id, index_name)
+				logger.info("Published vector writes", component="DocumentProcessor",
+							document_id=ctx.document_id, store=store.__class__.__name__,
+							published_vectors=published)
+				if position == 0 and published != expected_count:
+					raise VectorStoreError(
+						message=f"Primary vector publish count mismatch: expected {expected_count}, published {published}",
+						store_type=store.__class__.__name__,
+						operation="publish_vectors",
+						index_name=index_name,
+						document_id=ctx.document_id,
+					)
+			except Exception as e:
+				if position == 0:
+					logger.error("Primary vector publish failed", component="DocumentProcessor",
+								 document_id=ctx.document_id, store=store.__class__.__name__, error=str(e))
+					raise
+				logger.error("Secondary vector publish failed", component="DocumentProcessor",
+							 document_id=ctx.document_id, store=store.__class__.__name__, error=str(e))
 
 	def _delete_reference_files(self, ctx: DocumentProcessingContext, *, reason: str = "pipeline_rollback") -> None:
 		"""Best-effort cleanup for processed files written before completion."""

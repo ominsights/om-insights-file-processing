@@ -34,6 +34,7 @@ class MongoDBVectorStore(VectorStoreProtocol):
 		"""
 		self._config=config
 		db_name=self._get_config_value("mongodb.database", "ominsights")
+		self.insert_batch_size=max(1, int(self._get_config_value("mongodb.chunk_insert_batch_size", 100)))
 		self.db=mongo_client.get_database(db_name)
 		self.chunks_collection=self.db["document_chunks"]
 		
@@ -66,13 +67,19 @@ class MongoDBVectorStore(VectorStoreProtocol):
 				logger.info("Cleared existing chunks", component="MongoDBVectorStore", document_id=doc_id,
 							deleted=deleted.deleted_count, )
 			
-			# Build MongoDB documents from vector dicts
+			# Build MongoDB documents from vector dicts. New chunks are staged
+			# under a non-queryable business_id first so MCP cannot retrieve
+			# partial chunks while the parent document is still uploaded/processing.
 			chunk_docs=[]
 			for v in vectors:
 				meta=v["metadata"]
+				business_id=meta.get("business_id")
 				chunk_docs.append(
 					{"_id": v["id"], "document_id": meta.get("document_id"), "user_id": meta.get("user_id"),
-					 "business_id": meta.get("business_id"), "chunk_index": meta.get("chunk_index"),
+					 "business_id": self._staging_business_id(business_id),
+					 "target_business_id": business_id,
+					 "searchable": False,
+					 "chunk_index": meta.get("chunk_index"),
 					 "content": meta.get("content"), "content_length": len(meta.get("content", "")),
 					 "start_char": meta.get("start_char"), "end_char": meta.get("end_char"),
 					 "page_number": meta.get("page_number"), "heading": meta.get("heading"), "embedding": v["vector"],
@@ -81,13 +88,38 @@ class MongoDBVectorStore(VectorStoreProtocol):
 					 "document_type": meta.get("document_type"), "vertical": meta.get("vertical"),
 					 "created_at": datetime.now(timezone.utc), })
 			
-			self.chunks_collection.insert_many(chunk_docs)
+			for start in range(0, len(chunk_docs), self.insert_batch_size):
+				self.chunks_collection.insert_many(chunk_docs[start:start + self.insert_batch_size], ordered=False)
 			logger.info("Chunks written to MongoDB", component="MongoDBVectorStore", document_id=doc_id,
-						count=len(chunk_docs), )
+						count=len(chunk_docs), insert_batch_size=self.insert_batch_size, searchable=False, )
 		
 		except Exception as e:
 			raise VectorStoreError(message=f"Failed to store vectors in MongoDB: {str(e)}", store_type="MongoDB",
 								   operation="store_vectors", index_name=index_name, cause=e, )
+
+	def publish_vectors(self, document_id: str, business_id: str, index_name: str) -> int:
+		"""Make staged chunks queryable after processing artifacts are durable.
+
+		MCP searches are scoped by business_id. Keeping staged chunks under a
+		non-queryable business_id prevents partial results from leaking during
+		long MongoDB writes; this publish step moves them into the tenant scope.
+		"""
+		try:
+			result=self.chunks_collection.update_many(
+				{"document_id": document_id, "target_business_id": business_id},
+				{"$set": {
+					"business_id": business_id,
+					"searchable": True,
+					"published_at": datetime.now(timezone.utc),
+				}, "$unset": {"target_business_id": ""}},
+			)
+			logger.info("Chunks published to MongoDB", component="MongoDBVectorStore",
+						document_id=document_id, business_id=business_id, count=result.modified_count)
+			return result.modified_count
+		except Exception as e:
+			raise VectorStoreError(message=f"Failed to publish vectors in MongoDB: {str(e)}", store_type="MongoDB",
+								   operation="publish_vectors", index_name=index_name, document_id=document_id,
+								   cause=e, )
 	
 	def delete_vectors(self, document_id: str, index_name: str) -> int:
 		"""
@@ -172,3 +204,7 @@ class MongoDBVectorStore(VectorStoreProtocol):
 		
 		except Exception:
 			return default
+
+	@staticmethod
+	def _staging_business_id(business_id: Any) -> str:
+		return f"__indexing__:{business_id or 'unknown'}"

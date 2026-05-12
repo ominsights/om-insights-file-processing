@@ -155,7 +155,11 @@ class FileProcessingStack(Stack):
                 **docker_asset_defaults,
             ),
             memory_size=1024,
-            timeout=Duration.seconds(300),
+            # Large legal uploads can spend several minutes in provider retries
+            # and MongoDB chunk writes. The shared worker queue visibility is
+            # 30 minutes, so a 15-minute worker timeout avoids false DLQ moves
+            # without changing the shell pipeline.
+            timeout=Duration.seconds(900),
             vpc=vpc,
             vpc_subnets=ec2.SubnetSelection(subnets=vpc.private_subnets),
             security_groups=[lambda_sg],
