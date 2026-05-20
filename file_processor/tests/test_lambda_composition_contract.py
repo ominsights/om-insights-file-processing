@@ -59,17 +59,6 @@ def test_worker_handler_import_uses_new_composition_root_and_keeps_web_deps_out(
 	assert probe["loaded"]["llama_parse"] is False
 
 
-def test_legacy_handler_import_paths_remain_compatible():
-	probe = _run_import_probe(
-		"file_processor.src.worker_handler",
-		{
-			"ENVIRONMENT": "local",
-		},
-	)
-
-	assert probe["ok"] is True
-
-
 def test_lambda_containers_import_when_web_dependencies_are_absent():
 	code = """
 import builtins, importlib

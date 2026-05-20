@@ -40,7 +40,7 @@ class DocumentProcessingMessage(BaseModel):
 	s3_bucket: str=Field(..., description="S3 bucket (from Business Service config)")
 	s3_key: str=Field(..., description="S3 object key (from Business Service storage_key)")
 	file_size: int=Field(..., gt=0, description="File size in bytes")
-	vertical: str=Field("all", description="User vertical: all | legal | ca | consulting")
+	vertical: str=Field("all", description="Vertical identifier supplied by Business Service")
 	metadata: Optional[Dict[str, Any]]=Field(None, description="User-provided tags, folder, etc.")
 	processing_mode: str=Field("default", description="Processing mode: default | knowledge_base")
 	idempotency_key: Optional[str]=Field(None, description="Document-action key for FIFO deduplication on DLQ replay")

@@ -28,7 +28,7 @@ logger=StructuredLogger.get_logger("router-service")
 class RouterService:
 	"""Business logic for the Router Lambda.
 
-	Injected by RouterContainer with gate_service and sqs_client.
+	Wired by file_processor/lambdas/router/container.py with gate_service and sqs_client.
 	Handler calls process_record() for each SQS record.
 	"""
 	

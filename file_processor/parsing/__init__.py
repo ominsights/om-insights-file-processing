@@ -7,7 +7,7 @@ Implementations of ParserProtocol:
   - BasicTextParser: PyMuPDF/python-docx fallback
 
 To add a new parser: create a new file here, implement ParserProtocol,
-and register it in the WorkerContainer DI config.
+and wire it through file_processor/factories/parser.py.
 """
 
 from file_processor.parsing.basic_text_parser import BasicTextParser

@@ -9,7 +9,7 @@ Provides:
 Usage:
     from file_processor.config import get_vertical_config
     
-    config = get_vertical_config("legal")
+    config = get_vertical_config("default")
     print(config.limits.max_file_size_mb)  # 100
     print(config.parsing.llamaparse_mode)  # premium
 """

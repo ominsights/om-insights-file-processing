@@ -9,7 +9,7 @@ Usage:
     from file_processor.config.vertical_loader import VerticalConfigLoader
     
     loader = VerticalConfigLoader()
-    config = loader.get_vertical_config("legal")
+    config = loader.get_vertical_config("default")
     limits = config.limits
     parsing = config.parsing
 """
@@ -119,7 +119,7 @@ class VerticalConfigLoader:
 		- Vertical field is empty
 		
 		Args:
-			vertical: Vertical name (e.g., "legal", "ca")
+			vertical: Vertical name from Business Service metadata
 			
 		Returns:
 			VerticalConfig with all settings
