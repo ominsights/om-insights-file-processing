@@ -11,7 +11,7 @@ values in your shell.
 - Downloads raw files from S3 (or local disk in dev)
 - Parses documents to Markdown (local/dev can use LlamaParse; prod CDK currently pins BasicText for legal data boundary safety)
 - Chunks text into RAG-ready segments (header-based, paragraph, recursive)
-- Generates vector embeddings (OpenAI text-embedding-3-small)
+- Generates vector embeddings (local/default OpenAI; prod-entry CDK pins Bedrock Titan)
 - Writes chunks + embeddings to MongoDB `document_chunks`
 - Writes reference files (extracted text + metadata) to S3
 - Updates document status in MongoDB `documents`
@@ -67,9 +67,21 @@ above.
 | File | Purpose |
 |------|---------|
 | `app.py` | Local FastAPI entrypoint |
-| `file_processor/src/router_handler.py` | Router Lambda handler |
-| `file_processor/src/worker_handler.py` | Worker Lambda handler |
+| `file_processor/lambdas/router/handler.py` | Router Lambda handler |
+| `file_processor/lambdas/worker/handler.py` | Worker Lambda handler |
+| `file_processor/lambdas/reindex/handler.py` | Reindex Lambda import path (delegates to Worker today) |
+| `file_processor/src/*_handler.py` | Compatibility shims for older handler imports |
+| `file_processor/factories/` | Parser/embedder/storage/vector-store factories |
+| `file_processor/bootstrap/` | Config overrides and cold-start validation |
 | `file_processor/processing/pipeline.py` | Core 7-step processing pipeline |
 | `file_processor/ingestion/gate.py` | Gate validation (duplicates, limits, rate) |
 | `file_processor/config/verticals_config.yaml` | Vertical-specific settings |
 | `infra/stacks/file_processing_stack.py` | CDK deployment stack |
+
+## Dependency Split
+
+| File | Use |
+|------|-----|
+| `requirements-runtime.txt` | Docker Lambda image dependencies only |
+| `requirements-dev.txt` | Local FastAPI app, tests, CDK, optional OpenAI/LlamaParse |
+| `requirements.txt` | Compatibility entry point for local installs |

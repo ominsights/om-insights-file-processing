@@ -224,6 +224,14 @@ def make_processor(vector_stores, *, chunker=None, embedder=None, document_exist
 				"model": "text-embedding-3-small",
 				"dimensions": 1536,
 			},
+			"context_metadata": {
+				"allowed_keys": [
+					"document_type",
+					"matter_id",
+					"project_id",
+					"source_order_id",
+				],
+			},
 		},
 	)
 	return processor, documents, storage

@@ -43,7 +43,7 @@ default_limits:
 lambda:
   memory_mb: 256
   timeout_seconds: 30
-  reserved_concurrency: 100
+  reserved_concurrency: 10
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging:

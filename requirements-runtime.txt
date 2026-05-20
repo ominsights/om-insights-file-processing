@@ -1,0 +1,21 @@
+# Production Lambda runtime dependencies.
+# Keep this file thin: local APIs, CDK, tests, and optional hosted parsers belong
+# in requirements-dev.txt so Router/Worker image builds do not carry demo weight.
+
+ominsights-shared==0.6.4
+
+boto3>=1.40.61,<1.40.62
+botocore>=1.40.61,<1.40.62
+certifi>=2024.0.0
+dependency-injector~=4.46.0
+pydantic~=2.11.3
+PyYAML~=6.0.2
+urllib3~=2.7.0
+
+# Secure prod parser path: BasicTextParser for PDF/DOCX/TXT.
+PyMuPDF~=1.25.5
+python-docx~=1.1.2
+chardet>=5.0.0
+
+# Authoritative retrieval store. Prod embeddings are Bedrock through boto3.
+pymongo~=4.16.0

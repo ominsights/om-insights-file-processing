@@ -12,7 +12,6 @@ Responsibilities:
   4. Delegate to DocumentProcessor.process()
   5. Error classification (retryable vs non-retryable)
 """
-import json
 from typing import Any, Dict
 
 from pydantic import ValidationError
@@ -21,6 +20,7 @@ from file_processor.core.processor_protocol import DocumentProcessorProtocol
 from file_processor.exceptions import (ParsingError, ChunkingError, EmbeddingError, VectorStoreError,
 									   FileProcessorException, )
 from file_processor.models.document import (DocumentProcessingMessage, DocumentProcessingContext, )
+from shared_layer.lambda_runtime import parse_record_body
 from shared_layer.logging import StructuredLogger
 
 logger=StructuredLogger.get_logger("worker-service")
@@ -104,8 +104,8 @@ class WorkerService:
 		
 		# ── Step 1: Parse SQS body ──────────────────────────────────────
 		try:
-			sqs_body=json.loads(record["body"])
-		except (json.JSONDecodeError, KeyError) as e:
+			sqs_body = parse_record_body(record)
+		except ValueError as e:
 			logger.error("Invalid SQS record", component="WorkerService", message_id=message_id, error=str(e))
 			return {"message_id": message_id, "status": "failed", "reason": f"Invalid SQS record: {e}",
 					"retryable": False}

@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from file_processor.di.worker_container import WorkerContainer, validate_worker_configuration
+from file_processor.lambdas.worker.container import WorkerContainer, validate_worker_configuration
 from file_processor.ingestion.gate import DocumentGate
 from file_processor.models.document import DocumentProcessingMessage
 from shared_layer.logging import StructuredLogger, DevLoggingMiddleware

@@ -12,7 +12,6 @@ Responsibilities:
   4. Interpret gate result (process/skip/reject/requeue)
   5. Forward valid messages to Worker SQS queue
 """
-import json
 from typing import Any, Dict
 
 from pydantic import ValidationError
@@ -20,6 +19,7 @@ from pydantic import ValidationError
 from file_processor.core.gate_protocol import GateProtocol
 from file_processor.exceptions import GateValidationError
 from file_processor.models.document import DocumentProcessingMessage, GateResult
+from shared_layer.lambda_runtime import parse_record_body
 from shared_layer.logging import StructuredLogger
 
 logger=StructuredLogger.get_logger("router-service")
@@ -59,8 +59,8 @@ class RouterService:
 		
 		# ── Step 1: Parse SQS body ──────────────────────────────────────
 		try:
-			sqs_body=json.loads(record["body"])
-		except (json.JSONDecodeError, KeyError) as e:
+			sqs_body = parse_record_body(record)
+		except ValueError as e:
 			logger.error("Invalid SQS record", component="RouterService", message_id=message_id, error=str(e))
 			return {"message_id": message_id, "status": "error", "reason": f"Invalid SQS record: {e}",
 					"retryable": False}

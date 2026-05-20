@@ -10,7 +10,7 @@ Parser and chunker implementations live in their own domain folders:
   - file_processor.chunking  → DocumentChunker
   - file_processor.embedding → BedrockEmbeddingAdapter
 
-Lambda handler lives in file_processor/src/worker_handler.py
+Lambda handler lives in file_processor/lambdas/worker/handler.py
 """
 from file_processor.processing.pipeline import DocumentProcessor
 

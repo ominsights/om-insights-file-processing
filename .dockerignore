@@ -13,6 +13,10 @@ pip-wheel-metadata/
 *.egg-info/
 dist/
 build/
+cdk.out/
+cdk.out.*/
+infra/cdk.out/
+infra/cdk.out.*/
 
 # Ignore test directories and files
 file_processor/tests/
