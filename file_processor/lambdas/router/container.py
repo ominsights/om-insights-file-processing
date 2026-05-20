@@ -13,10 +13,10 @@ from file_processor.factories.mongo import create_fp_mongo_client
 from file_processor.ingestion.gate import DocumentGate
 from file_processor.services.router_service import RouterService
 from file_processor.storage.s3_adapter import S3Adapter
-from shared_layer.aws_clients import AWSClientProvider
+from shared_layer.aws.clients import AwsClientProvider
 
 
-def _sqs_client(aws_clients: AWSClientProvider):
+def _sqs_client(aws_clients: AwsClientProvider):
 	return aws_clients.sqs_client
 
 
@@ -27,7 +27,7 @@ class RouterContainer(containers.DeclarativeContainer):
 	router_config.from_yaml(router_config_path())
 	router_config.from_dict(build_router_overrides())
 
-	aws_clients = providers.Singleton(AWSClientProvider, config=router_config)
+	aws_clients = providers.Singleton(AwsClientProvider, config=router_config)
 	sqs_client = providers.Singleton(_sqs_client, aws_clients=aws_clients)
 
 	s3_adapter = providers.Singleton(S3Adapter, config=router_config)

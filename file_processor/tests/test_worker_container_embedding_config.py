@@ -126,25 +126,59 @@ def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
 	class FakeAwsClients:
 		bedrock_client = "fake-bedrock-client"
 
-	class FakeCoreContainer:
-		def aws_clients(self):
-			return FakeAwsClients()
-
 	bedrock_module = types.ModuleType("file_processor.processing.bedrock_adapter")
 	bedrock_module.BedrockEmbeddingAdapter = FakeBedrockEmbeddingAdapter
-	core_container_module = types.ModuleType("shared_layer.core_container")
-	core_container_module.CoreContainer = FakeCoreContainer
 
 	monkeypatch.setitem(sys.modules, "file_processor.processing.bedrock_adapter", bedrock_module)
-	monkeypatch.setitem(sys.modules, "shared_layer.core_container", core_container_module)
 	monkeypatch.setenv("EMBEDDING_PROVIDER", "bedrock")
 
 	embedder = create_embedder(
-		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}}
+		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}},
+		aws_clients=FakeAwsClients(),
 	)
 
 	assert isinstance(embedder, FakeBedrockEmbeddingAdapter)
 	assert embedder.bedrock_client == "fake-bedrock-client"
+
+
+def test_bedrock_provider_uses_deferred_aws_clients_provider(monkeypatch):
+	class FakeBedrockEmbeddingAdapter:
+		def __init__(self, bedrock_client, config):
+			self.bedrock_client = bedrock_client
+			self.config = config
+
+	class FakeAwsClients:
+		bedrock_client = "deferred-bedrock-client"
+
+	bedrock_module = types.ModuleType("file_processor.processing.bedrock_adapter")
+	bedrock_module.BedrockEmbeddingAdapter = FakeBedrockEmbeddingAdapter
+
+	monkeypatch.setitem(sys.modules, "file_processor.processing.bedrock_adapter", bedrock_module)
+	monkeypatch.setenv("EMBEDDING_PROVIDER", "bedrock")
+
+	embedder = create_embedder(
+		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}},
+		aws_clients=lambda: FakeAwsClients(),
+	)
+
+	assert isinstance(embedder, FakeBedrockEmbeddingAdapter)
+	assert embedder.bedrock_client == "deferred-bedrock-client"
+
+
+def test_openai_provider_does_not_resolve_deferred_aws_clients(monkeypatch):
+	monkeypatch.delenv("EMBEDDING_PROVIDER", raising=False)
+	monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
+	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+
+	def fail_if_called():
+		raise AssertionError("AWS clients should not be resolved for OpenAI embeddings")
+
+	embedder = create_embedder(
+		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}},
+		aws_clients=fail_if_called,
+	)
+
+	assert embedder.__class__.__name__ == "OpenAIEmbedder"
 
 
 def test_openai_validation_does_not_require_bedrock_model():

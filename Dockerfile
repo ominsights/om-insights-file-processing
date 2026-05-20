@@ -4,7 +4,7 @@
 # Always build for x86_64 (Lambda default) regardless of host architecture.
 # ----------------------------------------------------------------
 FROM --platform=linux/amd64 python:3.11-slim AS build
-ARG OMINSIGHTS_SHARED_VERSION=0.6.4
+ARG OMINSIGHTS_SHARED_VERSION=0.6.5
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \

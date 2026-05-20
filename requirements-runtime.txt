@@ -2,7 +2,7 @@
 # Keep this file thin: local APIs, CDK, tests, and optional hosted parsers belong
 # in requirements-dev.txt so Router/Worker image builds do not carry demo weight.
 
-ominsights-shared==0.6.4
+ominsights-shared==0.6.5
 
 boto3>=1.40.61,<1.40.62
 botocore>=1.40.61,<1.40.62

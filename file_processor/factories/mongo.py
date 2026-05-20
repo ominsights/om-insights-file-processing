@@ -6,7 +6,7 @@ from typing import Any
 
 from file_processor.bootstrap.config import get_config_value
 from shared_layer.logging import StructuredLogger
-from shared_layer.mongo_client_factory import create_mongo_client
+from shared_layer.mongodb.client_factory import create_mongo_client
 
 logger = StructuredLogger.get_logger("fp-mongo-factory")
 
