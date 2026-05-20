@@ -28,8 +28,10 @@ class BasicTextParser(ParserProtocol):
 			return self._parse_txt(file_bytes)
 		elif ext==".pdf":
 			return self._parse_pdf(file_bytes)
-		elif ext in (".docx", ".doc"):
+		elif ext == ".docx":
 			return self._parse_docx(file_bytes)
+		elif ext == ".doc":
+			raise ValueError("Unsupported legacy Word format: .doc. Upload .docx instead.")
 		else:
 			raise ValueError(f"Unsupported file format: {ext}")
 	

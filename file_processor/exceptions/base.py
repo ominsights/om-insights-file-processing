@@ -8,7 +8,7 @@ across the platform.
 
 from typing import Any, Dict, Optional
 
-from shared_layer.exceptions import OmInsightsException
+from shared_layer.exceptions.base import OmInsightsException
 
 
 class FileProcessorException(OmInsightsException):

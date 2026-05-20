@@ -1,10 +1,8 @@
 # file_processor/di/__init__.py
 """
-Dependency Injection Containers for File Processing.
+Compatibility exports for File Processing containers.
 
-Two containers for two Lambda entry points:
-- RouterContainer: Lightweight, for gate validation only
-- WorkerContainer: Heavy, for full processing pipeline
+Active Lambda composition roots live under file_processor/lambdas/.
 """
 from file_processor.di.router_container import RouterContainer
 from file_processor.di.worker_container import WorkerContainer

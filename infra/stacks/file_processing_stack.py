@@ -15,7 +15,7 @@ from aws_cdk import (
 )
 from constructs import Construct
 
-SHARED_LAYER_VERSION = "0.6.2"
+SHARED_LAYER_VERSION = "0.6.4"
 
 
 class FileProcessingStack(Stack):
@@ -23,7 +23,6 @@ class FileProcessingStack(Stack):
         super().__init__(scope, construct_id, **kwargs)
 
         repo_root = Path(__file__).resolve().parents[2]
-        workspace_root = repo_root.parent  # Om_Projects/
         shared_build_secret = os.environ.get("PIP_INDEX_URL_SECRET_FILE")
         docker_asset_defaults = {
             "build_args": {
@@ -83,17 +82,15 @@ class FileProcessingStack(Stack):
             "MONGODB_SECRET_NAME": "ominsights/prod/mongodb-uri",
             "S3_DOCUMENTS_BUCKET": documents_bucket,
             # Prod is Bedrock-first before the first real corpus so OmInsights
-            # avoids an OpenAI->Bedrock reindex of confidential legal data.
+            # avoids an OpenAI->Bedrock reindex of confidential document data.
             "EMBEDDING_PROVIDER": "bedrock",
             "REQUIRED_EMBEDDING_PROVIDER": "bedrock",
             "REQUIRED_EMBEDDING_MODEL": embedding_model,
             "REQUIRED_EMBEDDING_DIMENSIONS": embedding_dimensions,
-            "OPENAI_EMBEDDING_MODEL": "text-embedding-3-small",
             "EMBEDDING_DIMENSIONS": embedding_dimensions,
             "EMBEDDING_TIMEOUT_SECONDS": "60",
-            "OPENAI_API_KEY_SECRET_NAME": "ominsights/prod/openai-api-key",
             # Secure prod default: do not let a LlamaParse secret's presence decide
-            # whether real legal documents leave the AWS boundary.
+            # whether real client documents leave the AWS boundary.
             "PARSER_PROVIDER": "basic_text",
             "ALLOWED_PARSER_PROVIDERS": "basic_text",
             "LLAMAPARSE_TIMEOUT_SECONDS": "240",
@@ -122,9 +119,9 @@ class FileProcessingStack(Stack):
             self,
             "RouterLambda",
             code=_lambda.DockerImageCode.from_image_asset(
-                str(workspace_root),
-                file="om-insights-file-processing/Dockerfile",
-                cmd=["file_processor.src.router_handler.lambda_handler"],
+                str(repo_root),
+                file="Dockerfile",
+                cmd=["file_processor.lambdas.router.handler.lambda_handler"],
                 **docker_asset_defaults,
             ),
             memory_size=256,
@@ -149,13 +146,13 @@ class FileProcessingStack(Stack):
             self,
             "WorkerLambda",
             code=_lambda.DockerImageCode.from_image_asset(
-                str(workspace_root),
-                file="om-insights-file-processing/Dockerfile",
-                cmd=["file_processor.src.worker_handler.lambda_handler"],
+                str(repo_root),
+                file="Dockerfile",
+                cmd=["file_processor.lambdas.worker.handler.lambda_handler"],
                 **docker_asset_defaults,
             ),
             memory_size=1024,
-            # Large legal uploads can spend several minutes in provider retries
+            # Large document uploads can spend several minutes in provider retries
             # and MongoDB chunk writes. The shared worker queue visibility is
             # 30 minutes, so a 15-minute worker timeout avoids false DLQ moves
             # without changing the shell pipeline.
@@ -185,9 +182,9 @@ class FileProcessingStack(Stack):
             self,
             "ReindexLambda",
             code=_lambda.DockerImageCode.from_image_asset(
-                str(workspace_root),
-                file="om-insights-file-processing/Dockerfile",
-                cmd=["file_processor.src.worker_handler.lambda_handler"],
+                str(repo_root),
+                file="Dockerfile",
+                cmd=["file_processor.lambdas.reindex.handler.lambda_handler"],
                 **docker_asset_defaults,
             ),
             memory_size=1024,

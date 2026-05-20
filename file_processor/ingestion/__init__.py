@@ -10,7 +10,7 @@ Handles document ingestion validation from Business Service:
 Components:
 - gate.py: DocumentGate (validation logic)
 
-Note: Lambda handler moved to file_processor/src/router_handler.py
+Note: Lambda handler lives in file_processor/lambdas/router/handler.py
 """
 
 from file_processor.ingestion.gate import DocumentGate

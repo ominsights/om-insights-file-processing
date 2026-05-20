@@ -27,16 +27,10 @@ logger=StructuredLogger.get_logger("document-processor")
 
 DOCUMENT_DELETED_DURING_PROCESSING="document_deleted_during_processing"
 
-_SAFE_CONTEXT_METADATA_KEYS={
+_DEFAULT_CONTEXT_METADATA_KEYS={
 	"document_type",
-	"matter_id",
-	"matter_title",
-	"matter_cnr_number",
-	"matter_case_number",
-	"matter_court_name",
 	"project_id",
 	"source",
-	"source_order_id",
 	"order_date",
 	"order_number",
 	"source_ref",
@@ -83,7 +77,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 	def _get_vector_index_prefix(self, vertical: str) -> str:
 		"""Get vector index prefix for a vertical.
 
-		Returns prefix like 'legal' or 'ca' from verticals_config.yaml.
+		Returns the configured prefix from verticals_config.yaml.
 		Falls back to 'default' if vertical not found.
 		"""
 		if self.vertical_loader:
@@ -304,7 +298,6 @@ class DocumentProcessor(DocumentProcessorProtocol):
 
 		Uses vertical-specific index prefix from verticals_config.yaml.
 		Index format: {vertical_prefix}/{business_id}/documents
-		Example: legal/biz_123/documents
 		"""
 		logger.info(f"[Step 5/7] Writing {len(chunks)} chunks to {len(self.vector_stores)} vector store(s)",
 					component="DocumentProcessor", document_id=ctx.document_id, )
@@ -409,11 +402,21 @@ class DocumentProcessor(DocumentProcessorProtocol):
 		"""Return small scalar metadata that retrieval can use for scope and provenance."""
 		metadata=ctx.metadata or {}
 		safe={}
-		for key in _SAFE_CONTEXT_METADATA_KEYS:
+		for key in self._context_metadata_keys():
 			value=metadata.get(key)
 			if isinstance(value, (str, int, float, bool)) or value is None:
 				safe[key]=value
 		return safe
+
+	def _context_metadata_keys(self) -> set[str]:
+		"""Return config-owned metadata passthrough keys without domain branching."""
+		keys=self._cfg("context_metadata.allowed_keys", _DEFAULT_CONTEXT_METADATA_KEYS)
+		if isinstance(keys, str):
+			return {key.strip() for key in keys.split(",") if key.strip()}
+		try:
+			return {str(key) for key in keys if str(key)}
+		except TypeError:
+			return set(_DEFAULT_CONTEXT_METADATA_KEYS)
 
 	def _document_ownership_filter(self, ctx: DocumentProcessingContext) -> dict[str, Any]:
 		"""Tenant-scoped document filter shared by status and deletion checks."""

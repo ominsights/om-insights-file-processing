@@ -28,8 +28,26 @@ s3_vectors:
 parser:
   # auto keeps current local/dev behavior: use LlamaParse when credentials exist,
   # otherwise fall back to BasicText. Prod should set this explicitly before real
-  # client legal data flows so parser choice is deliberate, not secret-presence driven.
+  # confidential client data flows so parser choice is deliberate, not secret-presence driven.
   provider: ${PARSER_PROVIDER:auto}  # auto | llamaparse | basic_text
+
+# ── Metadata Passthrough ─────────────────────────────────────────────────────
+# Keep retrieval scope/provenance fields config-owned so the pipeline shell does
+# not encode vertical-specific metadata names. Values must be small scalars.
+context_metadata:
+  allowed_keys:
+    - document_type
+    - project_id
+    - source
+    - source_order_id
+    - order_date
+    - order_number
+    - source_ref
+    - matter_id
+    - matter_title
+    - matter_cnr_number
+    - matter_case_number
+    - matter_court_name
 
 llamaparse:
   api_key_param: /ominsights/llamaparse/api-key
@@ -43,9 +61,9 @@ llamaparse:
   verbose: false                 # disable SDK printouts in Lambda logs
 
 # ── Embeddings ────────────────────────────────────────────────────────────────
-# Current production runtime uses OpenAI text-embedding-3-small.
-# Provider changes are cross-service changes and require MCP query-time
-# embedding alignment plus a reindex plan.
+# Local/default runtime uses OpenAI text-embedding-3-small for test data.
+# Prod-entry CDK pins Bedrock Titan before the first real corpus. Provider
+# changes are cross-service changes requiring MCP/query/index alignment.
 embedding:
   provider: ${EMBEDDING_PROVIDER:openai}
   model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
@@ -55,14 +73,13 @@ embedding:
 
 # ── Runtime Guardrails ───────────────────────────────────────────────────────
 guardrails:
-  # Optional fail-fast contract for prod cutover. Leave empty today because the
-  # active FP stack still runs OpenAI; set to bedrock when the fresh prod corpus
-  # and MCP query-time provider are intentionally Bedrock-only.
+  # Optional fail-fast contract. YAML defaults stay empty for local/dev; prod
+  # CDK sets Bedrock values before the first real corpus is written.
   required_embedding_provider: ${REQUIRED_EMBEDDING_PROVIDER:}
   required_embedding_model: ${REQUIRED_EMBEDDING_MODEL:}
   required_embedding_dimensions: ${REQUIRED_EMBEDDING_DIMENSIONS:0}
-  # Comma-separated allowlist. Prod legal defaults to basic_text in CDK so raw
-  # client files cannot leave AWS just because a managed-parser secret exists.
+  # Comma-separated allowlist. Prod defaults to basic_text in CDK so raw client
+  # files cannot leave AWS just because a managed-parser secret exists.
   # Local/dev leaves this empty so agents can use auto/LlamaParse with test data.
   allowed_parser_providers: ${ALLOWED_PARSER_PROVIDERS:}
 
@@ -100,7 +117,7 @@ default_limits:
 lambda:
   memory_mb: 1024
   timeout_seconds: 900  # 15 minutes; queue visibility is 1800s in shared infra
-  reserved_concurrency: 20
+  reserved_concurrency: 5
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging:

@@ -1,0 +1,46 @@
+name: File Processing CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r infra/requirements.txt pyyaml
+
+      - name: Verify source and runtime dependency policy
+        run: |
+          python -m compileall -q app.py file_processor
+          python - <<'PY'
+          from pathlib import Path
+          forbidden = {
+              "openai", "llama-parse", "fastapi", "starlette", "uvicorn",
+              "pytest", "aws-cdk-lib", "constructs", "redis",
+          }
+          runtime = Path("requirements-runtime.txt").read_text()
+          found = sorted(item for item in forbidden if item in runtime)
+          if found:
+              raise SystemExit(f"Forbidden runtime dependencies: {found}")
+          PY
+
+      - name: Verify CDK production synthesis
+        run: |
+          cd infra
+          npx cdk synth --context env=prod

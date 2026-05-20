@@ -41,12 +41,16 @@ CDK := cdk
 # Function & ECR Naming
 # Generate a hash of `requirements.txt` to track changes
 DOCKERFILE_HASH = $(shell (command -v sha256sum >/dev/null 2>&1 && sha256sum Dockerfile || shasum -a 256 Dockerfile) | awk '{print $$1}' | cut -c1-8)
-REQS_HASH = $(shell (command -v sha256sum >/dev/null 2>&1 && sha256sum requirements.txt || shasum -a 256 requirements.txt) | awk '{print $$1}' | cut -c1-8)
+REQS_HASH = $(shell (command -v sha256sum >/dev/null 2>&1 && sha256sum requirements-runtime.txt || shasum -a 256 requirements-runtime.txt) | awk '{print $$1}' | cut -c1-8)
 LAMBDA_FUNCTION_NAME := $(shell echo $(notdir $(CURDIR)) | tr '[:upper:]' '[:lower:]')
 ECR_REPO_NAME := $(PROJECT_NAME)-$(LAMBDA_FUNCTION_NAME)
 LAMBDA_IMAGE_NAME := $(LAMBDA_FUNCTION_NAME)
 IMAGE_TAG = $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
 NAT_GATEWAY_ENABLED ?= false
+WORKSPACE_ROOT ?= $(abspath ..)
+DOCKERFILE_PATH ?= om-insights-file-processing/Dockerfile
+OMINSIGHTS_SHARED_VERSION ?= 0.6.4
+DOCKER_BUILD_SECRET_ARGS = $(if $(PIP_INDEX_URL_SECRET_FILE),--secret id=pip_index_url,src=$(PIP_INDEX_URL_SECRET_FILE),)
 # AWS CDK Context Parameters
 CDK_CONTEXT = --context project_name=$(PROJECT_NAME) \
                --context environment=$(ENV) \
@@ -128,7 +132,12 @@ ensure-docker: docker-start docker-login install-skopeo
 
 docker-build: ensure-docker
 	@echo "Building Docker image..."
-	$(DOCKER) build --platform linux/amd64 -t $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) .
+	$(DOCKER) build --platform linux/amd64 \
+		-f $(WORKSPACE_ROOT)/$(DOCKERFILE_PATH) \
+		--build-arg OMINSIGHTS_SHARED_VERSION=$(OMINSIGHTS_SHARED_VERSION) \
+		$(DOCKER_BUILD_SECRET_ARGS) \
+		-t $(LAMBDA_IMAGE_NAME):$(IMAGE_TAG) \
+		$(WORKSPACE_ROOT)
 
 create-ecr-repo:
 	@echo "Checking if ECR repository exists..."

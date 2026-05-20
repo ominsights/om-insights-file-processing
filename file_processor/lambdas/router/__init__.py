@@ -1,0 +1,1 @@
+"""Router Lambda composition root."""

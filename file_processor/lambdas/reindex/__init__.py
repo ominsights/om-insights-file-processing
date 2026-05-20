@@ -1,0 +1,1 @@
+"""Reindex Lambda composition root."""
