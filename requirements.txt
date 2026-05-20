@@ -1,4 +1,4 @@
-# Compatibility entry point for local development installs.
+# Local development install entry point.
 # Docker uses requirements-runtime.txt directly.
 
 -r requirements-dev.txt

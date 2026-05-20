@@ -8,7 +8,7 @@ The DocumentProcessor orchestrates the full RAG pipeline:
 Parser and chunker implementations live in their own domain folders:
   - file_processor.parsing   → LlamaParseParser, BasicTextParser
   - file_processor.chunking  → DocumentChunker
-  - file_processor.embedding → BedrockEmbeddingAdapter
+  - file_processor.processing → OpenAIEmbedder, BedrockEmbeddingAdapter
 
 Lambda handler lives in file_processor/lambdas/worker/handler.py
 """

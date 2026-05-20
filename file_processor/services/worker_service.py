@@ -75,7 +75,7 @@ def extract_file_format(filename: str) -> str:
 class WorkerService:
 	"""Business logic for the Worker Lambda.
 
-	Injected by WorkerContainer with document_processor.
+	Wired by file_processor/lambdas/worker/container.py with document_processor.
 	Handler calls process_record() for each SQS record.
 	"""
 	

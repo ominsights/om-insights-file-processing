@@ -4,12 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-import file_processor.di.worker_container as worker_container
-from file_processor.di.worker_container import (
-	_create_embedder,
-	_create_llamaparse_parser,
-	_select_parser,
-	validate_worker_configuration,
+from file_processor.bootstrap.validation import validate_worker_configuration
+from file_processor.factories.embedder import create_embedder
+from file_processor.factories.parser import (
+	create_llamaparse_parser,
+	select_parser,
 )
 from file_processor.exceptions import ConfigurationError
 
@@ -61,7 +60,7 @@ def test_default_embedding_config_uses_openai_small(monkeypatch):
 	monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
 	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
 
-	embedder = _create_embedder(
+	embedder = create_embedder(
 		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}}
 	)
 
@@ -74,7 +73,7 @@ def test_openai_embedding_model_env_override(monkeypatch):
 	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
 	monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-large")
 
-	embedder = _create_embedder(
+	embedder = create_embedder(
 		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}}
 	)
 
@@ -87,7 +86,7 @@ def test_openai_embedding_timeout_comes_from_config(monkeypatch):
 	monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
 	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
 
-	embedder = _create_embedder(
+	embedder = create_embedder(
 		{
 			"embedding": {
 				"provider": "openai",
@@ -105,7 +104,7 @@ def test_openai_embedding_batch_size_comes_from_config(monkeypatch):
 	monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
 	monkeypatch.setenv("OPENAI_API_KEY", "test-key")
 
-	embedder = _create_embedder(
+	embedder = create_embedder(
 		{
 			"embedding": {
 				"provider": "openai",
@@ -140,7 +139,7 @@ def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
 	monkeypatch.setitem(sys.modules, "shared_layer.core_container", core_container_module)
 	monkeypatch.setenv("EMBEDDING_PROVIDER", "bedrock")
 
-	embedder = _create_embedder(
+	embedder = create_embedder(
 		{"embedding": {"provider": "openai", "model": "text-embedding-3-small"}}
 	)
 
@@ -148,28 +147,25 @@ def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
 	assert embedder.bedrock_client == "fake-bedrock-client"
 
 
-def test_openai_validation_does_not_require_bedrock_model(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_openai_validation_does_not_require_bedrock_model():
 	container = make_validation_container(provider="openai", bedrock_model=None)
 
-	validate_worker_configuration(container)
+	validate_worker_configuration(container, is_local_override=False)
 
 
-def test_bedrock_validation_requires_bedrock_model(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_bedrock_validation_requires_bedrock_model():
 	container = make_validation_container(provider="bedrock", bedrock_model=None)
 
 	with pytest.raises(ConfigurationError):
-		validate_worker_configuration(container)
+		validate_worker_configuration(container, is_local_override=False)
 
 
-def test_required_embedding_provider_guard_fails_fast(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_required_embedding_provider_guard_fails_fast():
 	container = make_validation_container(provider="openai", bedrock_model=None)
 	container.worker_config.guardrails.required_embedding_provider = ConfigValue("bedrock")
 
 	with pytest.raises(ConfigurationError) as exc:
-		validate_worker_configuration(container)
+		validate_worker_configuration(container, is_local_override=False)
 
 	assert exc.value.details["required_provider"] == "bedrock"
 	assert exc.value.details["actual_provider"] == "openai"
@@ -179,7 +175,7 @@ def test_parser_provider_basic_text_forces_local_parser(monkeypatch):
 	monkeypatch.delenv("LLAMAPARSE_API_KEY", raising=False)
 	monkeypatch.delenv("LLAMAPARSE_SECRET_NAME", raising=False)
 
-	parser = _select_parser(
+	parser = select_parser(
 		llamaparse="llama",
 		basic_text="basic",
 		config={"parser": {"provider": "basic_text"}},
@@ -191,7 +187,7 @@ def test_parser_provider_basic_text_forces_local_parser(monkeypatch):
 def test_llamaparse_parser_receives_configured_timeout(monkeypatch):
 	monkeypatch.setenv("LLAMAPARSE_API_KEY", "test-key")
 
-	parser = _create_llamaparse_parser(
+	parser = create_llamaparse_parser(
 		{
 			"llamaparse": {
 				"result_type": "markdown",
@@ -214,7 +210,7 @@ def test_parser_provider_basic_text_does_not_resolve_managed_parser(monkeypatch)
 	def fail_if_resolved():
 		raise AssertionError("LlamaParse provider should not be resolved when basic_text is selected")
 
-	parser = _select_parser(
+	parser = select_parser(
 		llamaparse=fail_if_resolved,
 		basic_text=lambda: "basic",
 		config={"parser": {"provider": "basic_text"}},
@@ -227,7 +223,7 @@ def test_parser_provider_allowlist_blocks_llamaparse(monkeypatch):
 	monkeypatch.setenv("LLAMAPARSE_API_KEY", "test-key")
 
 	with pytest.raises(ConfigurationError) as exc:
-		_select_parser(
+		select_parser(
 			llamaparse="llama",
 			basic_text="basic",
 			config={
@@ -245,7 +241,7 @@ def test_parser_provider_llamaparse_requires_credentials(monkeypatch):
 	monkeypatch.delenv("LLAMAPARSE_SECRET_NAME", raising=False)
 
 	with pytest.raises(ConfigurationError):
-		_select_parser(
+		select_parser(
 			llamaparse="llama",
 			basic_text="basic",
 			config={"parser": {"provider": "llamaparse"}},
@@ -255,7 +251,7 @@ def test_parser_provider_llamaparse_requires_credentials(monkeypatch):
 def test_parser_provider_auto_preserves_llamaparse_when_credentials_exist(monkeypatch):
 	monkeypatch.setenv("LLAMAPARSE_SECRET_NAME", "ominsights/prod/llamaparse-api-key")
 
-	parser = _select_parser(
+	parser = select_parser(
 		llamaparse="llama",
 		basic_text="basic",
 		config={"parser": {"provider": "auto"}},
@@ -264,21 +260,19 @@ def test_parser_provider_auto_preserves_llamaparse_when_credentials_exist(monkey
 	assert parser == "llama"
 
 
-def test_non_local_parser_allowlist_blocks_auto_when_prod_requires_basic_text(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_non_local_parser_allowlist_blocks_auto_when_prod_requires_basic_text():
 	container = make_validation_container(
 		parser_provider="auto",
 		allowed_parser_providers="basic_text",
 	)
 
 	with pytest.raises(ConfigurationError) as exc:
-		validate_worker_configuration(container)
+		validate_worker_configuration(container, is_local_override=False)
 
 	assert exc.value.details["provider"] == "auto"
 
 
-def test_embedding_dimension_contract_catches_openai_model_mismatch(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_embedding_dimension_contract_catches_openai_model_mismatch():
 	container = make_validation_container(
 		provider="openai",
 		model="text-embedding-3-large",
@@ -286,31 +280,29 @@ def test_embedding_dimension_contract_catches_openai_model_mismatch(monkeypatch)
 	)
 
 	with pytest.raises(ConfigurationError) as exc:
-		validate_worker_configuration(container)
+		validate_worker_configuration(container, is_local_override=False)
 
 	assert exc.value.details["expected_dimensions"] == 3072
 	assert exc.value.details["actual_dimensions"] == 1536
 
 
-def test_required_embedding_model_guard_fails_fast(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_required_embedding_model_guard_fails_fast():
 	container = make_validation_container(provider="openai", model="text-embedding-3-small")
 	container.worker_config.guardrails.required_embedding_model = ConfigValue("text-embedding-3-large")
 
 	with pytest.raises(ConfigurationError) as exc:
-		validate_worker_configuration(container)
+		validate_worker_configuration(container, is_local_override=False)
 
 	assert exc.value.details["required_model"] == "text-embedding-3-large"
 	assert exc.value.details["actual_model"] == "text-embedding-3-small"
 
 
-def test_required_embedding_dimensions_guard_fails_fast(monkeypatch):
-	monkeypatch.setattr(worker_container, "_IS_LOCAL", False)
+def test_required_embedding_dimensions_guard_fails_fast():
 	container = make_validation_container(provider="openai", dimensions=1536)
 	container.worker_config.guardrails.required_embedding_dimensions = ConfigValue(1024)
 
 	with pytest.raises(ConfigurationError) as exc:
-		validate_worker_configuration(container)
+		validate_worker_configuration(container, is_local_override=False)
 
 	assert exc.value.details["required_dimensions"] == 1024
 	assert exc.value.details["actual_dimensions"] == 1536

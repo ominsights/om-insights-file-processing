@@ -10,13 +10,13 @@ from typing import List, Any, Optional
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+from file_processor.core.embedder_protocol import EmbedderProtocol
 from shared_layer.logging import StructuredLogger
-from file_processor.processing.bedrock_repository import BedRockRepository
 
 logger = StructuredLogger.get_logger("bedrock-adapter")
 
 
-class BedrockEmbeddingAdapter(BedRockRepository):
+class BedrockEmbeddingAdapter(EmbedderProtocol):
     """
     Adapter for generating embeddings using Amazon Titan via AWS Bedrock.
     
@@ -36,8 +36,8 @@ class BedrockEmbeddingAdapter(BedRockRepository):
         config: Optional[Any] = None,
         batch_size: int = 10,
     ):
-        super().__init__(bedrock_client, config)
         self.client = bedrock_client
+        self.config = config
         
         # Read model_id from config (supports both dict and DI Configuration)
         self.model_id = self._get_config_value("bedrock.model_id", "amazon.titan-embed-text-v2:0")

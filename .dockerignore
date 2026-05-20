@@ -20,7 +20,6 @@ infra/cdk.out.*/
 
 # Ignore test directories and files
 file_processor/tests/
-fastApi/tests/
 
 # Ignore local environment and configuration files
 .env

@@ -9,7 +9,7 @@ values in your shell.
 ## What This Service Does
 
 - Downloads raw files from S3 (or local disk in dev)
-- Parses documents to Markdown (local/dev can use LlamaParse; prod CDK currently pins BasicText for legal data boundary safety)
+- Parses documents to Markdown (local/dev can use LlamaParse; prod CDK currently pins BasicText for confidential data boundary safety)
 - Chunks text into RAG-ready segments (header-based, paragraph, recursive)
 - Generates vector embeddings (local/default OpenAI; prod-entry CDK pins Bedrock Titan)
 - Writes chunks + embeddings to MongoDB `document_chunks`
@@ -70,7 +70,6 @@ above.
 | `file_processor/lambdas/router/handler.py` | Router Lambda handler |
 | `file_processor/lambdas/worker/handler.py` | Worker Lambda handler |
 | `file_processor/lambdas/reindex/handler.py` | Reindex Lambda import path (delegates to Worker today) |
-| `file_processor/src/*_handler.py` | Compatibility shims for older handler imports |
 | `file_processor/factories/` | Parser/embedder/storage/vector-store factories |
 | `file_processor/bootstrap/` | Config overrides and cold-start validation |
 | `file_processor/processing/pipeline.py` | Core 7-step processing pipeline |
@@ -84,4 +83,4 @@ above.
 |------|-----|
 | `requirements-runtime.txt` | Docker Lambda image dependencies only |
 | `requirements-dev.txt` | Local FastAPI app, tests, CDK, optional OpenAI/LlamaParse |
-| `requirements.txt` | Compatibility entry point for local installs |
+| `requirements.txt` | Local install entry point that includes `requirements-dev.txt` |

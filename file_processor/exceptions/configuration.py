@@ -26,5 +26,5 @@ class ConfigurationError(FileProcessorException):
 		if config_key:
 			details["config_key"]=config_key
 		
-		super().__init__(message=message, details=details, stage="initialization", component="ConfigValidator",
+		super().__init__(message=message, details=details, stage="initialization", component="Configuration",
 						 cause=cause, )
