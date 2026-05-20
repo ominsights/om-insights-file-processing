@@ -18,6 +18,7 @@ from file_processor.factories.vector_stores import create_vector_stores
 from file_processor.parsing import BasicTextParser
 from file_processor.processing.pipeline import DocumentProcessor
 from file_processor.services.worker_service import WorkerService
+from shared_layer.aws.clients import AwsClientProvider
 
 
 class WorkerContainer(containers.DeclarativeContainer):
@@ -27,8 +28,9 @@ class WorkerContainer(containers.DeclarativeContainer):
 	worker_config.from_yaml(worker_config_path())
 	worker_config.from_dict(build_worker_overrides())
 
+	aws_clients = providers.Singleton(AwsClientProvider, config=worker_config)
 	storage_adapter = providers.Singleton(create_storage_adapter, config=worker_config)
-	embedder = providers.Singleton(create_embedder, config=worker_config)
+	embedder = providers.Singleton(create_embedder, config=worker_config, aws_clients=aws_clients.provider)
 	mongo_client = providers.Singleton(create_fp_mongo_client, config=worker_config, component="WorkerContainer")
 
 	llamaparse_parser = providers.Factory(create_llamaparse_parser, config=worker_config)

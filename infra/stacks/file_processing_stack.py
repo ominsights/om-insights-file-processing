@@ -15,7 +15,7 @@ from aws_cdk import (
 )
 from constructs import Construct
 
-SHARED_LAYER_VERSION = "0.6.4"
+SHARED_LAYER_VERSION = "0.6.5"
 
 
 class FileProcessingStack(Stack):

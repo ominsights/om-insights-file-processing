@@ -13,7 +13,7 @@ from shared_layer.secrets import load_secret_value
 logger = StructuredLogger.get_logger("fp-embedder-factory")
 
 
-def create_embedder(config: Any) -> Any:
+def create_embedder(config: Any, *, aws_clients: Any | None = None, bedrock_client: Any | None = None) -> Any:
 	"""Create the configured embedding adapter without leaking provider logic into the pipeline."""
 	provider = str(os.environ.get("EMBEDDING_PROVIDER") or get_config_value(config, "embedding.provider", "openai")).lower()
 	if provider == "openai":
@@ -42,13 +42,24 @@ def create_embedder(config: Any) -> Any:
 
 	if provider == "bedrock":
 		from file_processor.processing.bedrock_adapter import BedrockEmbeddingAdapter
-		from shared_layer.core_container import CoreContainer
 
 		logger.info("Using BedrockEmbeddingAdapter", component="WorkerContainer", provider=provider)
-		core = CoreContainer()
-		return BedrockEmbeddingAdapter(bedrock_client=core.aws_clients().bedrock_client, config=config)
+		resolved_bedrock_client = _resolve_bedrock_client(aws_clients=aws_clients, bedrock_client=bedrock_client)
+		return BedrockEmbeddingAdapter(bedrock_client=resolved_bedrock_client, config=config)
 
 	raise ConfigurationError(
 		message=f"Unsupported embedding provider: {provider}",
 		details={"config_key": "embedding.provider", "provider": provider},
 	)
+
+
+def _resolve_bedrock_client(*, aws_clients: Any | None, bedrock_client: Any | None) -> Any:
+	if bedrock_client is not None:
+		return bedrock_client() if callable(bedrock_client) else bedrock_client
+	if aws_clients is None:
+		raise ConfigurationError(
+			message="Bedrock embedding provider requires an injected AWS client provider",
+			details={"config_key": "embedding.provider", "provider": "bedrock"},
+		)
+	resolved_clients = aws_clients() if callable(aws_clients) else aws_clients
+	return resolved_clients.bedrock_client
