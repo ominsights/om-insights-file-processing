@@ -84,3 +84,6 @@ above.
 | `requirements-runtime.txt` | Docker Lambda image dependencies only |
 | `requirements-dev.txt` | Local FastAPI app, tests, CDK, optional OpenAI/LlamaParse |
 | `requirements.txt` | Local install entry point that includes `requirements-dev.txt` |
+
+Before a Lambda image release, run `make setup-codeartifact` and `make docker-build`.
+The image build uses the configured pip index as a Docker BuildKit secret.
