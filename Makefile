@@ -39,7 +39,7 @@ LAMBDA_IMAGE_NAME := om-insights-file-processing
 IMAGE_TAG = $(ENV)-latest-$(DOCKERFILE_HASH)-$(REQS_HASH)
 DOCKER_CONTEXT ?= .
 DOCKERFILE_PATH ?= Dockerfile
-OMINSIGHTS_SHARED_VERSION ?= 0.6.5
+OMINSIGHTS_SHARED_VERSION ?= 0.6.7
 DOCKER_BUILD_SECRET_ARGS = $(if $(PIP_INDEX_URL_SECRET_FILE),--secret id=pip_index_url,src=$(PIP_INDEX_URL_SECRET_FILE),)
 
 # Ensure AWS credentials are set before proceeding
