@@ -17,7 +17,7 @@ def create_embedder(config: Any, *, aws_clients: Any | None = None, bedrock_clie
 	"""Create the configured embedding adapter without leaking provider logic into the pipeline."""
 	provider = str(os.environ.get("EMBEDDING_PROVIDER") or get_config_value(config, "embedding.provider", "openai")).lower()
 	if provider == "openai":
-		from file_processor.processing.openai_embedder import OpenAIEmbedder
+		from file_processor.adapters.embeddings.openai import OpenAIEmbedder
 
 		api_key = os.environ.get("OPENAI_API_KEY") or load_secret_value("OPENAI_API_KEY_SECRET_NAME") or ""
 		model = os.environ.get("OPENAI_EMBEDDING_MODEL") or get_config_value(
@@ -41,7 +41,7 @@ def create_embedder(config: Any, *, aws_clients: Any | None = None, bedrock_clie
 		)
 
 	if provider == "bedrock":
-		from file_processor.processing.bedrock_adapter import BedrockEmbeddingAdapter
+		from file_processor.adapters.embeddings.bedrock import BedrockEmbeddingAdapter
 
 		logger.info("Using BedrockEmbeddingAdapter", component="WorkerContainer", provider=provider)
 		resolved_bedrock_client = _resolve_bedrock_client(aws_clients=aws_clients, bedrock_client=bedrock_client)

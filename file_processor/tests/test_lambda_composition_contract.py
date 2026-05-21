@@ -2,6 +2,10 @@ import json
 import subprocess
 import sys
 
+from file_processor.contracts.record_processor import RecordProcessorProtocol
+from file_processor.services.router_service import RouterService
+from file_processor.services.worker_service import WorkerService
+
 
 def _run_import_probe(module: str, extra_env: dict[str, str] | None = None) -> dict:
 	code = f"""
@@ -34,6 +38,11 @@ def test_router_container_import_does_not_load_worker_parser_or_embedder_modules
 	assert probe["loaded"]["docx"] is False
 	assert probe["loaded"]["openai"] is False
 	assert probe["loaded"]["llama_parse"] is False
+
+
+def test_router_and_worker_services_satisfy_record_processor_contract():
+	assert isinstance(RouterService.__new__(RouterService), RecordProcessorProtocol)
+	assert isinstance(WorkerService.__new__(WorkerService), RecordProcessorProtocol)
 
 
 def test_worker_handler_import_uses_new_composition_root_and_keeps_web_deps_out():

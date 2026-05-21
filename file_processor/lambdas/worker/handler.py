@@ -1,8 +1,9 @@
 """Worker Lambda handler."""
 
 from file_processor.bootstrap.validation import validate_worker_configuration
+from file_processor.lambdas.common.sqs_record_loop import process_sqs_records
 from file_processor.lambdas.worker.container import WorkerContainer
-from shared_layer.lambda_runtime import batch_item_failure, lambda_observer, records_from_event
+from shared_layer.lambda_runtime import lambda_observer, records_from_event
 from shared_layer.logging import StructuredLogger
 
 container = WorkerContainer()
@@ -20,13 +21,11 @@ def lambda_handler(event, context):
 	if not records:
 		return {"status": "NoRecords", "batchItemFailures": []}
 
-	results = []
-	batch_item_failures = []
-	for record in records:
-		result = worker_service.process_record(record)
-		results.append(result)
-		if result.get("status") == "failed" and result.get("retryable", False):
-			batch_item_failures.append(batch_item_failure(record))
+	results, batch_item_failures = process_sqs_records(
+		records,
+		worker_service,
+		should_retry=lambda result: result.get("status") == "failed" and result.get("retryable", False),
+	)
 
 	successful = sum(1 for result in results if result.get("status") == "completed")
 	failed = sum(1 for result in results if result.get("status") == "failed")

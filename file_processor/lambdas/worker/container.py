@@ -13,10 +13,10 @@ from file_processor.config.vertical_loader import VerticalConfigLoader
 from file_processor.factories.embedder import create_embedder
 from file_processor.factories.mongo import create_fp_mongo_client
 from file_processor.factories.parser import create_llamaparse_parser, select_parser
-from file_processor.factories.storage import create_storage_adapter
-from file_processor.factories.vector_stores import create_vector_stores
-from file_processor.parsing import BasicTextParser
-from file_processor.processing.pipeline import DocumentProcessor
+from file_processor.factories.object_storage import create_object_storage_adapter
+from file_processor.factories.chunk_indexes import create_chunk_indexes
+from file_processor.adapters.parsers import BasicTextParser
+from file_processor.processing.document_processor import DocumentProcessor
 from file_processor.services.worker_service import WorkerService
 from shared_layer.aws.clients import AwsClientProvider
 
@@ -29,7 +29,7 @@ class WorkerContainer(containers.DeclarativeContainer):
 	worker_config.from_dict(build_worker_overrides())
 
 	aws_clients = providers.Singleton(AwsClientProvider, config=worker_config)
-	storage_adapter = providers.Singleton(create_storage_adapter, config=worker_config)
+	object_storage = providers.Singleton(create_object_storage_adapter, config=worker_config, aws_clients=aws_clients.provider)
 	embedder = providers.Singleton(create_embedder, config=worker_config, aws_clients=aws_clients.provider)
 	mongo_client = providers.Singleton(create_fp_mongo_client, config=worker_config, component="WorkerContainer")
 
@@ -48,17 +48,17 @@ class WorkerContainer(containers.DeclarativeContainer):
 		overlap_tokens=worker_config.chunking.overlap_tokens,
 		strategy=worker_config.chunking.strategy,
 	)
-	vector_stores = providers.Singleton(create_vector_stores, mongo_client=mongo_client, config=worker_config)
+	chunk_indexes = providers.Singleton(create_chunk_indexes, mongo_client=mongo_client, config=worker_config)
 	vertical_config_loader = providers.Singleton(VerticalConfigLoader)
 
 	document_processor = providers.Factory(
 		DocumentProcessor,
 		parser=document_parser,
 		chunker=document_chunker,
-		bedrock_adapter=embedder,
-		s3_adapter=storage_adapter,
+		embedder=embedder,
+		object_storage=object_storage,
 		mongo_client=mongo_client,
-		vector_stores=vector_stores,
+		chunk_indexes=chunk_indexes,
 		config=worker_config,
 		vertical_loader=vertical_config_loader,
 	)

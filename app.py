@@ -7,22 +7,20 @@ Local: BS → POST /process → same WorkerService.process_record()
 This is a thin HTTP wrapper around the same worker pipeline that Lambda runs.
 Only used for local development — prod uses Lambda handlers directly.
 """
-import json
 import os
+from typing import Any
 
 from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
 load_dotenv()
 os.environ.setdefault("ENVIRONMENT", "local")
 
-from fastapi import FastAPI, HTTPException
-from typing import Any
-
-from pydantic import BaseModel
-
-from file_processor.lambdas.worker.container import WorkerContainer, validate_worker_configuration
-from file_processor.ingestion.gate import DocumentGate
-from file_processor.models.document import DocumentProcessingMessage
-from shared_layer.logging import StructuredLogger, DevLoggingMiddleware
+from file_processor.ingestion.gate import DocumentGate  # noqa: E402
+from file_processor.lambdas.worker.container import WorkerContainer, validate_worker_configuration  # noqa: E402
+from file_processor.models.document import DocumentProcessingMessage  # noqa: E402
+from shared_layer.logging import DevLoggingMiddleware, StructuredLogger  # noqa: E402
 
 logger = StructuredLogger.get_logger("file-processing-api")
 
@@ -32,7 +30,7 @@ validate_worker_configuration(container)
 worker_service = container.worker_service()
 gate_service = DocumentGate(
     mongo_client=container.mongo_client(),
-    s3_adapter=container.storage_adapter(),
+    object_storage=container.object_storage(),
     config=container.worker_config,
     vertical_loader=container.vertical_config_loader(),
 )

@@ -117,7 +117,7 @@ def test_openai_embedding_batch_size_comes_from_config(monkeypatch):
 	assert embedder.max_batch_size == 64
 
 
-def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
+def test_bedrock_provider_env_override_selects_bedrock_embedding_adapter(monkeypatch):
 	class FakeBedrockEmbeddingAdapter:
 		def __init__(self, bedrock_client, config):
 			self.bedrock_client = bedrock_client
@@ -126,10 +126,10 @@ def test_bedrock_provider_env_override_selects_bedrock_adapter(monkeypatch):
 	class FakeAwsClients:
 		bedrock_client = "fake-bedrock-client"
 
-	bedrock_module = types.ModuleType("file_processor.processing.bedrock_adapter")
+	bedrock_module = types.ModuleType("file_processor.adapters.embeddings.bedrock")
 	bedrock_module.BedrockEmbeddingAdapter = FakeBedrockEmbeddingAdapter
 
-	monkeypatch.setitem(sys.modules, "file_processor.processing.bedrock_adapter", bedrock_module)
+	monkeypatch.setitem(sys.modules, "file_processor.adapters.embeddings.bedrock", bedrock_module)
 	monkeypatch.setenv("EMBEDDING_PROVIDER", "bedrock")
 
 	embedder = create_embedder(
@@ -150,10 +150,10 @@ def test_bedrock_provider_uses_deferred_aws_clients_provider(monkeypatch):
 	class FakeAwsClients:
 		bedrock_client = "deferred-bedrock-client"
 
-	bedrock_module = types.ModuleType("file_processor.processing.bedrock_adapter")
+	bedrock_module = types.ModuleType("file_processor.adapters.embeddings.bedrock")
 	bedrock_module.BedrockEmbeddingAdapter = FakeBedrockEmbeddingAdapter
 
-	monkeypatch.setitem(sys.modules, "file_processor.processing.bedrock_adapter", bedrock_module)
+	monkeypatch.setitem(sys.modules, "file_processor.adapters.embeddings.bedrock", bedrock_module)
 	monkeypatch.setenv("EMBEDDING_PROVIDER", "bedrock")
 
 	embedder = create_embedder(

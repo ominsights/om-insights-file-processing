@@ -9,10 +9,10 @@ from dependency_injector import containers, providers
 from file_processor.bootstrap.config import build_router_overrides, router_config_path
 from file_processor.bootstrap.validation import validate_router_configuration
 from file_processor.config.vertical_loader import VerticalConfigLoader
+from file_processor.factories.object_storage import create_object_storage_adapter
 from file_processor.factories.mongo import create_fp_mongo_client
 from file_processor.ingestion.gate import DocumentGate
 from file_processor.services.router_service import RouterService
-from file_processor.storage.s3_adapter import S3Adapter
 from shared_layer.aws.clients import AwsClientProvider
 
 
@@ -30,14 +30,14 @@ class RouterContainer(containers.DeclarativeContainer):
 	aws_clients = providers.Singleton(AwsClientProvider, config=router_config)
 	sqs_client = providers.Singleton(_sqs_client, aws_clients=aws_clients)
 
-	s3_adapter = providers.Singleton(S3Adapter, config=router_config)
+	object_storage = providers.Singleton(create_object_storage_adapter, config=router_config, aws_clients=aws_clients.provider)
 	mongo_client = providers.Singleton(create_fp_mongo_client, config=router_config, component="RouterContainer")
 	vertical_config_loader = providers.Singleton(VerticalConfigLoader)
 
 	gate_service = providers.Factory(
 		DocumentGate,
 		mongo_client=mongo_client,
-		s3_adapter=s3_adapter,
+		object_storage=object_storage,
 		config=router_config,
 		vertical_loader=vertical_config_loader,
 	)

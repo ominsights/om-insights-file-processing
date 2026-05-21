@@ -16,7 +16,7 @@ logger = StructuredLogger.get_logger("fp-parser-factory")
 
 def create_llamaparse_parser(config: Any) -> Any:
 	"""Create the managed parser only when selected."""
-	from file_processor.parsing import LlamaParseParser
+	from file_processor.adapters.parsers import LlamaParseParser
 
 	api_key = os.environ.get("LLAMAPARSE_API_KEY") or load_secret_value("LLAMAPARSE_SECRET_NAME") or ""
 	return LlamaParseParser(

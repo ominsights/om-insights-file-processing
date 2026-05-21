@@ -17,7 +17,7 @@ Quality features:
 import re
 from typing import List
 
-from file_processor.core.chunker_protocol import ChunkerProtocol
+from file_processor.contracts.chunker import ChunkerProtocol
 from file_processor.models.document import DocumentChunk
 from shared_layer.logging import StructuredLogger
 

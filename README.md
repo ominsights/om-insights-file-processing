@@ -70,9 +70,12 @@ above.
 | `file_processor/lambdas/router/handler.py` | Router Lambda handler |
 | `file_processor/lambdas/worker/handler.py` | Worker Lambda handler |
 | `file_processor/lambdas/reindex/handler.py` | Reindex Lambda import path (delegates to Worker today) |
-| `file_processor/factories/` | Parser/embedder/storage/vector-store factories |
+| `file_processor/contracts/` | Protocol boundaries for processors, adapters, repositories, and handlers |
+| `file_processor/adapters/` | External provider and storage adapters |
+| `file_processor/repositories/` | MongoDB persistence with FP domain semantics |
+| `file_processor/factories/` | Parser/embedder/object-storage/chunk-index factories |
 | `file_processor/bootstrap/` | Config overrides and cold-start validation |
-| `file_processor/processing/pipeline.py` | Core 7-step processing pipeline |
+| `file_processor/processing/document_processor.py` | Core 7-step processing pipeline |
 | `file_processor/ingestion/gate.py` | Gate validation (duplicates, limits, rate) |
 | `file_processor/config/verticals_config.yaml` | Vertical-specific settings |
 | `infra/stacks/file_processing_stack.py` | CDK deployment stack |
