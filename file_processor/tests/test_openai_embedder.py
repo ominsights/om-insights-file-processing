@@ -1,7 +1,7 @@
 import sys
 import types
 
-from file_processor.processing.openai_embedder import OpenAIEmbedder
+from file_processor.adapters.embeddings.openai import OpenAIEmbedder
 
 
 class _EmbeddingItem:

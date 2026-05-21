@@ -77,7 +77,7 @@ def test_gate_uses_neutral_all_fallback_when_vertical_missing():
 	vertical_loader = RecordingVerticalLoader()
 	gate = DocumentGate(
 		mongo_client=FakeMongoClient(documents),
-		s3_adapter=SimpleNamespace(s3_client=FakeS3Client()),
+		object_storage=SimpleNamespace(s3_client=FakeS3Client()),
 		config={"mongodb": {"database": "test"}},
 		vertical_loader=vertical_loader,
 	)
@@ -93,7 +93,7 @@ def test_gate_check_dry_run_does_not_mark_processing():
 	documents = FakeDocumentsCollection()
 	gate = DocumentGate(
 		mongo_client=FakeMongoClient(documents),
-		s3_adapter=SimpleNamespace(s3_client=FakeS3Client()),
+		object_storage=SimpleNamespace(s3_client=FakeS3Client()),
 		config={"mongodb": {"database": "test"}},
 		vertical_loader=RecordingVerticalLoader(),
 	)

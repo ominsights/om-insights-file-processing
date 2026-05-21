@@ -16,7 +16,8 @@ from typing import Any, Dict
 
 from pydantic import ValidationError
 
-from file_processor.core.gate_protocol import GateProtocol
+from file_processor.contracts.gate import GateProtocol
+from file_processor.contracts.record_processor import RecordProcessorProtocol
 from file_processor.exceptions import GateValidationError
 from file_processor.models.document import DocumentProcessingMessage, GateResult
 from shared_layer.lambda_runtime import parse_record_body
@@ -25,7 +26,7 @@ from shared_layer.logging import StructuredLogger
 logger=StructuredLogger.get_logger("router-service")
 
 
-class RouterService:
+class RouterService(RecordProcessorProtocol):
 	"""Business logic for the Router Lambda.
 
 	Wired by file_processor/lambdas/router/container.py with gate_service and sqs_client.

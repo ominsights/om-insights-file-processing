@@ -74,7 +74,7 @@ test: ## Run the File Processing test suite
 	$(PYTEST) -q
 
 verify: ## Verify core modules import without starting the worker app
-	bash -lc '$(LOAD_ENV); $(PYTHON) -c "from file_processor.models.document import DocumentProcessingMessage; from file_processor.processing.pipeline import DocumentProcessor; print('\''file-processing import smoke passed'\'')"'
+	bash -lc '$(LOAD_ENV); $(PYTHON) -c "from file_processor.models.document import DocumentProcessingMessage; from file_processor.processing.document_processor import DocumentProcessor; print('\''file-processing import smoke passed'\'')"'
 
 # ===============================
 # 🐳 Docker Utilities

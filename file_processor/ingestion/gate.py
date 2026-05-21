@@ -11,12 +11,12 @@ Checks:
 4. Rate limiting — too many concurrent processing tasks?
 
 Limits are loaded from verticals_config.yaml based on the message's vertical field.
-Implements GateProtocol from core/interfaces.py.
+
 """
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 
-from file_processor.core.gate_protocol import GateProtocol
+from file_processor.contracts.gate import GateProtocol
 from file_processor.models.document import DocumentProcessingMessage, GateResult
 from shared_layer.logging import StructuredLogger
 
@@ -29,16 +29,16 @@ logger=StructuredLogger.get_logger("document-gate")
 class DocumentGate(GateProtocol):
 	"""
 	Validation gate for document processing requests.
-	
+
 	Uses vertical-specific limits from verticals_config.yaml.
-	Implements GateProtocol from core/interfaces.py.
+
 	"""
 	
-	def __init__(self, mongo_client, s3_adapter, config: dict = None, vertical_loader: "VerticalConfigLoader" = None, ):
+	def __init__(self, mongo_client, object_storage, config: dict = None, vertical_loader: "VerticalConfigLoader" = None, ):
 		self.mongo_client=mongo_client
 		self.config=config or {}
 		self.vertical_loader=vertical_loader
-		self.s3_adapter=s3_adapter
+		self.object_storage=object_storage
 		
 		# Read DB name from config
 		db_name=self._cfg("mongodb.database", "ominsights")
@@ -158,7 +158,7 @@ class DocumentGate(GateProtocol):
 	def _check_file_exists(self, message: DocumentProcessingMessage) -> Optional[GateResult]:
 		"""Verify file exists in S3."""
 		try:
-			self.s3_adapter.s3_client.head_object(Bucket=message.s3_bucket, Key=message.s3_key)
+			self.object_storage.s3_client.head_object(Bucket=message.s3_bucket, Key=message.s3_key)
 			return None
 		except Exception:
 			return GateResult(action="reject", reason="file_not_found_in_s3", document_id=message.document_id)

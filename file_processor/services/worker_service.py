@@ -16,7 +16,8 @@ from typing import Any, Dict
 
 from pydantic import ValidationError
 
-from file_processor.core.processor_protocol import DocumentProcessorProtocol
+from file_processor.contracts.document_processor import DocumentProcessorProtocol
+from file_processor.contracts.record_processor import RecordProcessorProtocol
 from file_processor.exceptions import (ParsingError, ChunkingError, EmbeddingError, VectorStoreError,
 									   FileProcessorException, )
 from file_processor.models.document import (DocumentProcessingMessage, DocumentProcessingContext, )
@@ -72,7 +73,7 @@ def extract_file_format(filename: str) -> str:
 	return "unknown"
 
 
-class WorkerService:
+class WorkerService(RecordProcessorProtocol):
 	"""Business logic for the Worker Lambda.
 
 	Wired by file_processor/lambdas/worker/container.py with document_processor.

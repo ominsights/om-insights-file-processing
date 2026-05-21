@@ -3,7 +3,7 @@ import json
 
 from file_processor.exceptions import VectorStoreError
 from file_processor.models.document import DocumentChunk, DocumentProcessingContext
-from file_processor.processing.pipeline import DocumentProcessor
+from file_processor.processing.document_processor import DocumentProcessor
 
 
 class FakeDocumentsCollection:
@@ -171,6 +171,18 @@ class FakeVectorStore:
 		return 1
 
 
+class PartialWriteFailureStore(FakeVectorStore):
+	def store_vectors(self, vectors, index_name):
+		self.calls += 1
+		self.vectors = vectors[:1]
+		self.index_name = index_name
+		raise VectorStoreError(
+			message="partial write failed",
+			store_type="fake",
+			operation="store_vectors",
+		)
+
+
 class PublishingVectorStore(FakeVectorStore):
 	def __init__(self, *, publish_should_fail=False, publish_count=1):
 		super().__init__()
@@ -206,16 +218,16 @@ def make_context(*, processing_mode="default", metadata=None):
 	)
 
 
-def make_processor(vector_stores, *, chunker=None, embedder=None, document_exists=True, storage=None):
+def make_processor(chunk_indexes, *, chunker=None, embedder=None, document_exists=True, storage=None):
 	documents = FakeDocumentsCollection(exists=document_exists)
 	storage = storage or FakeStorageAdapter()
 	processor = DocumentProcessor(
 		parser=FakeParser(),
 		chunker=chunker or FakeChunker(),
-		bedrock_adapter=embedder or FakeEmbedder(),
-		s3_adapter=storage,
+		embedder=embedder or FakeEmbedder(),
+		object_storage=storage,
 		mongo_client=FakeMongoClient(documents),
-		vector_stores=vector_stores,
+		chunk_indexes=chunk_indexes,
 		config={
 			"mongodb": {"database": "test"},
 			"s3": {"documents_bucket": "processed"},
@@ -249,6 +261,20 @@ def test_primary_vector_store_failure_marks_document_failed():
 	assert "processing_error" in documents.last_set
 	assert primary.calls == 1
 	assert secondary.calls == 0
+	assert storage.puts == []
+
+
+def test_primary_chunk_index_partial_failure_triggers_rollback():
+	primary = PartialWriteFailureStore()
+	processor, documents, storage = make_processor([primary])
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert documents.last_set["status"] == "failed"
+	assert "partial write failed" in documents.last_set["processing_error"]
+	assert primary.calls == 1
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
 	assert storage.puts == []
 
 
@@ -371,7 +397,7 @@ def test_empty_vector_store_list_completes_with_chunks():
 	assert len(storage.puts) == 3
 
 
-def test_knowledge_base_mode_skips_chunk_embed_and_vector_stores():
+def test_knowledge_base_mode_skips_chunk_embed_and_chunk_indexes():
 	class FailingIfCalledChunker:
 		def chunk(self, _text):
 			pytest.fail("knowledge_base mode should skip chunking")
@@ -491,6 +517,33 @@ def test_deleted_document_after_reference_write_rolls_back_vectors_and_reference
 	assert primary.calls == 1
 	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
 	assert storage.puts == []
+	assert [key for _bucket, key in storage.deleted] == [
+		"processed/biz_1/doc_1/extracted.md",
+		"processed/biz_1/doc_1/metadata.json",
+		"processed/biz_1/doc_1/chunks.jsonl",
+	]
+
+
+def test_deleted_document_after_publish_rolls_back_published_chunks_and_reference_files():
+	primary = PublishingVectorStore()
+	processor, documents, storage = make_processor([primary])
+	original_find_one = documents.find_one
+	remaining_checks = {"count": 4}
+
+	def find_one_then_deleted(query, projection=None):
+		if remaining_checks["count"] > 0:
+			remaining_checks["count"] -= 1
+			return original_find_one(query, projection)
+		return None
+
+	documents.find_one = find_one_then_deleted
+
+	result = processor.process(make_context())
+
+	assert result.status == "failed"
+	assert result.error_message == "document_deleted_during_processing"
+	assert primary.publish_calls == [("doc_1", "biz_1", "default/biz_1/documents")]
+	assert primary.delete_calls == [("doc_1", "default/biz_1/documents")]
 	assert [key for _bucket, key in storage.deleted] == [
 		"processed/biz_1/doc_1/extracted.md",
 		"processed/biz_1/doc_1/metadata.json",

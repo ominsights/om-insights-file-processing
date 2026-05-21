@@ -42,7 +42,6 @@ class FileProcessingStack(Stack):
             ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/private-subnet-ids"),
         )
         lambda_sg_id = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/lambda-sg-id")
-        input_queue_url = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/input-queue-url")
         input_queue_arn = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/input-queue-arn")
         worker_queue_url = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/worker-queue-url")
         worker_queue_arn = ssm.StringParameter.value_for_string_parameter(self, "/ominsights/prod/infra/worker-queue-arn")
