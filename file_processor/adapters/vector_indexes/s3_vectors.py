@@ -38,8 +38,8 @@ class S3VectorsStore:
     S3 Vectors implementation using the dedicated s3vectors boto3 client.
     
     Implements File Processing's ChunkIndexProtocol for processed document embeddings.
-    When disabled, logs operations without actual writes (safe for testing).
-    When enabled, uses real S3 Vectors API.
+    When disabled, this secondary index is skipped by configuration.
+    When enabled, it uses the real S3 Vectors API.
     
     Usage:
         from file_processor.adapters.vector_indexes.s3_vectors import S3VectorsStore
@@ -78,7 +78,7 @@ class S3VectorsStore:
             )
         else:
             logger.info(
-                "S3 Vectors store DISABLED (stub mode)",
+                "S3 Vectors store disabled by configuration",
                 component="S3VectorsStore",
             )
     
@@ -127,7 +127,7 @@ class S3VectorsStore:
         """
         if not self.enabled:
             logger.debug(
-                "S3 Vectors stub: would store vectors",
+                "S3 Vectors disabled; skipping secondary vector store write",
                 component="S3VectorsStore",
                 index_name=index_name,
                 count=len(vectors),
@@ -226,7 +226,7 @@ class S3VectorsStore:
         """
         if not self.enabled:
             logger.debug(
-                "S3 Vectors stub: would delete vectors",
+                "S3 Vectors disabled; skipping secondary vector delete",
                 component="S3VectorsStore",
                 document_id=document_id,
             )
@@ -343,7 +343,7 @@ class S3VectorsStore:
         """
         if not self.enabled:
             logger.debug(
-                "S3 Vectors stub: would query vectors",
+                "S3 Vectors disabled; returning no secondary vector results",
                 component="S3VectorsStore",
                 index_name=index_name,
                 top_k=top_k,
