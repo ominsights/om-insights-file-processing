@@ -244,7 +244,7 @@ class DocumentProcessor(DocumentProcessorProtocol):
 
 		Current chunk index strategy:
 		  - MongoChunkIndexRepository: primary (always writes)
-		  - S3VectorsStore: stub (logs when disabled, writes when enabled)
+		  - S3VectorsStore: secondary index, skipped when disabled, writes when enabled
 
 		Uses vertical-specific index prefix from verticals_config.yaml.
 		Index format: {vertical_prefix}/{business_id}/documents
