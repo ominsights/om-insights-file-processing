@@ -40,6 +40,8 @@ pip install -r requirements.txt
 
 # Configure required values in the current shell, using .env.example as the
 # reference template.
+# Keep LOCAL_UPLOAD_DIR pointed at ../om-insights-business-service/uploads/documents
+# so local FP reads the raw files written by Business Service.
 
 # Run (port 8002)
 uvicorn app:app --port 8002 --reload
