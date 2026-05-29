@@ -173,7 +173,10 @@ class DocumentProcessor(DocumentProcessorProtocol):
 					)
 					return self._abort_deleted_during_processing(context, started_at, durations)
 			
-			# Step 7: Mark completed
+			# Step 7: Mark completed. Future callback/event work should emit the
+			# completed/failed document state to Business Service after this write.
+			# BS Legal then reconciles linked matter source ledgers; FP must not
+			# import Legal code or decide brief-source materiality here.
 			self.document_status.mark_completed(context, chunks_count=len(chunks))
 			
 			logger.info("[Step 7/7] Pipeline complete", component="DocumentProcessor", document_id=doc_id,
@@ -191,6 +194,9 @@ class DocumentProcessor(DocumentProcessorProtocol):
 				reference_write_started=reference_write_started,
 				reason="pipeline_failed_before_completion",
 			)
+			# Future completion/failure event work must be placed after the
+			# following status write, using a BS-owned callback or outbox contract.
+			# FP emits document state; BS-owned services decide product consequences.
 			self.document_status.mark_failed(context, error=str(e))
 			return DocumentProcessingResult(document_id=doc_id, user_id=context.user_id, filename=context.filename,
 											chunks_count=0, status="failed", error_message=str(e), )
@@ -311,6 +317,9 @@ class DocumentProcessor(DocumentProcessorProtocol):
 	def _fail(self, ctx: DocumentProcessingContext, reason: str) -> DocumentProcessingResult:
 		"""Helper for non-exception pipeline failures."""
 		logger.warning("Pipeline issue", component="DocumentProcessor", document_id=ctx.document_id, reason=reason, )
+		# Keep future completion/failure callbacks after the persisted status
+		# mutation so BS consumers never react to an event the document record
+		# does not yet prove.
 		self.document_status.mark_failed(ctx, error=reason)
 		return DocumentProcessingResult(document_id=ctx.document_id, user_id=ctx.user_id, filename=ctx.filename,
 										chunks_count=0, status="failed", error_message=reason, )
