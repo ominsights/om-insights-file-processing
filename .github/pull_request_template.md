@@ -1,21 +1,40 @@
-## Description
-Please include a summary of the change and which issue is fixed. Please also include relevant motivation and context.
+## Change Summary
+- 
 
-Fixes # (issue)
+## Repos / Services Touched
+- [ ] Shared package
+- [ ] Business Service
+- [ ] Context Engine
+- [ ] MCP Server
+- [ ] File Processing
+- [ ] UI
+- [ ] Infra
+- [ ] Docs / GitHub operations
 
-## Type of change
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
+## Risk Level
+- [ ] Low
+- [ ] Medium
+- [ ] High
 
-## How Has This Been Tested?
-Please describe the tests that you ran to verify your changes. Provide instructions so we can reproduce.
+## Verification
+- [ ] I ran the relevant `make test`, `make verify`, `npm run build`, or `cdk synth` command.
+- Commands run:
+  - 
 
-## Checklist:
-- [ ] My code follows the style guidelines of this project
-- [ ] I have performed a self-review of my own code
-- [ ] I have commented my code, particularly in hard-to-understand areas
-- [ ] I have made corresponding changes to the documentation
-- [ ] My changes generate no new warnings
-- [ ] I have added tests that prove my fix is effective or that my feature works
-- [ ] New and existing unit tests pass locally with my changes
+## Config / Secrets / Env
+- [ ] No new config or secret
+- [ ] `.env.example` / docs updated for new config
+- [ ] No real secret values committed
+
+## Shared Layer Impact
+- [ ] No shared-layer impact
+- [ ] Shared API changed and downstream services were checked
+- [ ] Service shared pin changed and downstream tests were run
+
+## Docs / Playbooks
+- [ ] No docs needed
+- [ ] Docs/playbooks updated
+- [ ] Stale docs checked
+
+## Screenshots / Build Evidence
+- UI screenshots/build output, if applicable:
